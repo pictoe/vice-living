@@ -1,0 +1,35 @@
+/* Vice Living phone apps: cards with a photo, a price and a line; 345 x 603 CSS px, drawn at 2x. */
+body { margin: 0; }
+.sv-screen { padding: 14px 12px 40px; }
+.hd h1 { font-size: 24px; line-height: 30px; margin: 4px 2px 2px; font-weight: 700; letter-spacing: -0.01em; }
+.hd .sub { font-size: 13px; opacity: .65; margin: 0 2px 12px; }
+.sec { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; opacity: .55; margin: 16px 4px 6px; }
+.row, .card { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; border-radius: 14px;
+  background: rgba(255,255,255,.06); margin: 0 0 7px; outline: none; border: 2px solid transparent; }
+.row { padding: 13px 12px; font-size: 16px; }
+.row .grow { flex: 1; }
+.row .r { opacity: .6; font-size: 14px; }
+.row .chev { opacity: .4; font-size: 18px; }
+.card { padding: 7px; position: relative; }
+.row:focus, .card:focus, .row.sv-focus, .card.sv-focus { border-color: var(--sv-primary, #3dd68c); background: rgba(255,255,255,.12); }
+.ph { width: 120px; height: 68px; border-radius: 9px; overflow: hidden; flex: none; background: rgba(255,255,255,.08);
+  display: grid; place-items: center; position: relative; }
+.ph img, .hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ph span, .hero span { font-size: 26px; font-weight: 700; opacity: .35; }
+.tx { min-width: 0; flex: 1; }
+.tx .t { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tx .p { font-size: 15px; color: var(--sv-primary, #3dd68c); font-weight: 700; margin-top: 2px; }
+.tx .l { font-size: 13px; opacity: .6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.hero { width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; position: relative; background: rgba(255,255,255,.08);
+  display: grid; place-items: center; margin: 2px 0 10px; }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+.facts div { background: rgba(255,255,255,.06); border-radius: 10px; padding: 8px; text-align: center; font-size: 13px; }
+.facts b { display: block; font-size: 16px; }
+.line { font-size: 14px; opacity: .7; margin: 2px 2px 6px; }
+.price { font-size: 26px; font-weight: 800; margin: 6px 2px 12px; color: var(--sv-primary, #3dd68c); }
+.note { font-size: 13px; opacity: .6; margin: 10px 2px; }
+.sv-button { margin-bottom: 8px; }
+.empty { opacity: .6; text-align: center; padding: 40px 12px; font-size: 15px; }
+#toast { position: fixed; left: 12px; right: 12px; bottom: 14px; background: rgba(20,20,24,.95); border-radius: 12px; padding: 12px 14px;
+  font-size: 14px; opacity: 0; transform: translateY(20px); transition: all .2s; border: 1px solid rgba(255,255,255,.12); }
+#toast.on { opacity: 1; transform: none; }
