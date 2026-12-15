@@ -2,10 +2,10 @@
 
 Buy homes, furniture, businesses and cars from the game's own phone, then live in them.
 
-Vice Living adds four apps to the iFruit phone's home screen: **Real Estate**, **Cars**, **Furniture** and **Businesses**. Each one lists what you can buy, with a photo, the price and the details.
+Vice Living adds five apps to the iFruit phone's home screen: **Real Estate**, **Cars**, **Furniture**, **Businesses** and **Rearrange House**. Each one lists what you can buy, with a photo, the price and the details.
 
 - **Homes:** buy one outright, or as a cheaper fixer-upper. You can look inside before you buy, go there, go inside once it's yours, and sell it for 70%.
-- **Furniture:** delivered in front of you, inside a home you own.
+- **Furniture:** bought inside a home you own. It goes into that home's storage until you place it with Rearrange House.
 - **Cars:** delivered beside you and kept in your garage with their paint and parts. You can bring any saved car to you.
 - **Businesses:** shops, restaurants, gas stations, motels and clubs. Each pays its income into BuckMe every in-game day.
 
@@ -24,7 +24,7 @@ Big purchases are paid from BuckMe (the bank). Pocket cash covers the rest.
 
 ## On the phone
 
-Open the phone (D-pad up, or the Up arrow on a keyboard). The home screen has room for only one added app at a time. Use its **Next Page** tile to flip between the four.
+Open the phone (D-pad up, or the Up arrow on a keyboard). The home screen has room for only one added app at a time. Use its **Next Page** tile to flip between the five.
 
 Inside an app, use the D-pad (or the arrows), A (or Enter) and B (or Backspace).
 
@@ -39,6 +39,26 @@ Everything else happens in the world, with no menu. Look at something and its na
 - **Fixer-uppers:** every job puts its tool out in the room: a broom to sweep, a mop bucket, a toolbox, a drill, a spray bottle or a cleaning trolley. Use the tool to do the job. Each finished job leaves the home in better shape.
 
 The button does nothing while LB or RB is held, while the phone is out, or while the Kerosene or Character Creator menu is open. So their button combinations never trigger it.
+
+## Rearrange House
+
+A free camera over the home you're in, as in The Sims. Open the app and choose **Start Rearranging**. The phone goes back to its home screen; put it away (B, or R on a keyboard) and the camera starts.
+
+| | Pad | Keyboard and mouse |
+|---|---|---|
+| Fly | left stick | WASD |
+| Up / down | RT / LT | Space / Q |
+| Look | right stick | mouse |
+| Faster | LB held | Shift |
+| Pick up the thing under the crosshair, then put it down | A | Enter or left click |
+| Turn what you hold (tap: 15°, hold: keeps turning) | LB / RB | Z / X |
+| Put it in storage | X | Delete |
+| Storage: choose, then A / Enter to place | Y, then d-pad | Tab, then arrows |
+| Put back what you hold, close storage, or finish | B | Esc or right click |
+
+- **The house's own furniture works too**, as long as the game made it a separate object; walls and built-in pieces can't be moved. A moved house item is hidden where it stood and a copy goes where you put it. Hidden items are found and hidden again whenever the game reloads the house.
+- **Storage** holds what you bought and haven't placed yet, plus what you put away. Pressing X / Delete twice on an item in storage sells your own pieces for half price, or throws away the house's.
+- Selling the home brings all of the house's own furniture back.
 
 ## Photos
 
