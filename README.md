@@ -17,6 +17,8 @@ Get the zips from the [Releases](../../releases) page:
 - For Vice Living's phone apps: [VISE](https://github.com/letilav0/VISE) 0.5.2 or newer and [phone-kit](https://github.com/dazacode/phone-kit) 0.3.0.
 - For the app installer: Python 3.
 
+Kerosene doesn't need to be installed: the parts of it the mods use are built into them.
+
 ## Vice Living
 
 Five apps on the iFruit phone: **Real Estate**, **Cars**, **Furniture**, **Businesses** and **Rearrange House**.
@@ -52,15 +54,17 @@ More: [character-creator/README.md](character-creator/README.md).
 
 ## Building from source
 
-Both mods are built with Visual Studio's C++ tools (`build.bat` in each folder). They compile in parts of [Kerosene](https://github.com/ACDevkit/Kerosene) (shared helpers, the menu, the clothing engine).
+Everything needed is in this repository. You need Visual Studio's C++ tools (the "Desktop development with C++" workload).
 
-`build.bat` looks for the Kerosene source in `kerosene-src`, next to this repository's folder. Set the `KEROSENE` variable to use another place.
+1. Download or clone the repository.
+2. Run `vice-living\build.bat` and `character-creator\build.bat`.
+3. Each writes its mod to its own `build\` folder.
 
-The mods were built against a newer Kerosene than any published one, so the public Kerosene may not build them. The downloads on the Releases page are ready to use.
+Both mods compile in parts of [Kerosene](https://github.com/ACDevkit/Kerosene) (shared helpers, the menu, the clothing engine), which are in the `kerosene` folder. Kerosene doesn't need to be installed to play.
 
 ## Credits and licence
 
-Both mods use Kerosene's code under the MIT License, © ACDevkit and the Kerosene contributors (see `LICENSE-Kerosene` in each folder). The phone apps run on VISE and phone-kit.
+Both mods use Kerosene's code with its developer's permission, under the MIT License, © ACDevkit and the Kerosene contributors (see `kerosene/LICENSE`). The ViceHook SDK is MIT, © Ethan Aldrich; its native list comes from the GTA VI NativeDB (CC BY 4.0). See `kerosene/README.md`. The phone apps run on VISE and phone-kit.
 
 The photos in ViceLiving.zip are screenshots taken in the game by the mod's own photo studio.
 
