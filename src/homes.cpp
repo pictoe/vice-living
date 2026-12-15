@@ -671,6 +671,7 @@ void safeMove(int hi, bool deposit) {
 }
 
 // ---- buying and selling ----
+void clearHomeThings(const std::string& id);  // its safe and job items, out of the world
 void buy(int i, bool asFixer) {
     jobs::post("buy home", [i, asFixer] {
         Home& h = g_homes[size_t(i)];
@@ -698,8 +699,9 @@ void sell(int i) {
         saveFurniture();
         const int64_t safe = _atoi64(g_ini.get("safe." + h.id, "0").c_str());
         refund(back + safe);
-        for (const char* k : {"own.", "paid.", "fixer.", "cond.", "done.", "safe.", "door."}) g_ini.set(std::string(k) + h.id, "");
+        for (const char* k : {"own.", "paid.", "fixer.", "cond.", "done.", "safe.", "door.", "safeat."}) g_ini.set(std::string(k) + h.id, "");
         saveIni();
+        clearHomeThings(h.id);
         dropBlip(h);
         updateBlips();
         g_selPiece = -1;
@@ -1099,6 +1101,15 @@ bool safeSpot(Home& h, Vector3* at_, float* hd) {
     g_ini.set("safeat." + h.id, util::fmt("%.2f,%.2f,%.2f,%.3f", at_->x, at_->y, at_->z, *hd)), saveIni();
     return true;
 }
+void clearHomeThings(const std::string& id) {
+    auto s = g_safes.find(id);
+    if (s != g_safes.end()) game::deleteEntity(s->second), g_safes.erase(s);
+    for (auto it = g_jobItems.begin(); it != g_jobItems.end();)
+        if (it->first.rfind(id + "#", 0) == 0) game::deleteEntity(it->second), it = g_jobItems.erase(it);
+        else ++it;
+    g_jobSpots.erase(id);
+    g_jobSpotsDone.clear();
+}
 void keepSafe(Home& h) {
     Entity& e = g_safes[h.id];
     if (game::exists(e)) return;
@@ -1416,8 +1427,9 @@ std::string lab(const std::string& sub, const std::string& arg) {
         for (size_t k = g_pieces.size(); k-- > 0;)
             if (g_pieces[k].home == id) { game::deleteEntity(g_pieces[k].e); g_pieces.erase(g_pieces.begin() + long(k)); }
         saveFurniture();
-        for (const char* k : {"own.", "paid.", "fixer.", "cond.", "done.", "safe.", "door.", "test."}) g_ini.set(std::string(k) + id, "");
+        for (const char* k : {"own.", "paid.", "fixer.", "cond.", "done.", "safe.", "door.", "test.", "safeat."}) g_ini.set(std::string(k) + id, "");
         saveIni();
+        clearHomeThings(id);
         dropBlip(g_homes[size_t(i)]);
         updateBlips();
         return "test home wiped: " + g_homes[size_t(i)].label;
