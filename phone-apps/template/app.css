@@ -14,7 +14,7 @@ body { margin: 0; }
 .row:focus, .card:focus, .row.sv-focus, .card.sv-focus { border-color: var(--sv-primary, #3dd68c); background: rgba(255,255,255,.12); }
 .ph { width: 120px; height: 68px; border-radius: 9px; overflow: hidden; flex: none; background: rgba(255,255,255,.08);
   display: grid; place-items: center; position: relative; }
-.ph img, .hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ph img, .hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }  /* over the letter, which shows only when there is no photo */
 .ph span, .hero span { font-size: 26px; font-weight: 700; opacity: .35; }
 .tx { min-width: 0; flex: 1; }
 .tx .t { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
