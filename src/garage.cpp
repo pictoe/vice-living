@@ -166,6 +166,7 @@ void saveCurrent(const std::string& typed) {
 
 void buy(const models::Model& m) {
     const int64_t price = priceOf(m);
+    if (price <= 0) return util::notify("%s isn't for sale", models::prettyName(m.name).c_str());  // police, military, trailers, trains
     const uint64_t key = m.key;
     const std::string name = models::prettyName(m.name);
     jobs::post("Buying a car", [key, name, price] {
@@ -297,7 +298,7 @@ int buildMenu() {
         std::vector<uint64_t> seen;
         for (int i : cats[size_t(g_curCat)].items) {
             const models::Model& md = all[size_t(i)];
-            if (!md.setup.empty() || md.state < 0 || std::find(seen.begin(), seen.end(), md.key) != seen.end()) continue;
+            if (!md.setup.empty() || md.state < 0 || priceOf(md) <= 0 || std::find(seen.begin(), seen.end(), md.key) != seen.end()) continue;  // 0: not for sale
             const std::string pretty = models::prettyName(md.name);
             if (!f.empty() && util::lower(pretty).find(f) == std::string::npos) continue;
             seen.push_back(md.key);
@@ -401,7 +402,7 @@ std::string phoneJson() {
     for (auto& cat : cats)
         for (int i : cat.items) {
             const models::Model& md = all[size_t(i)];
-            if (!md.setup.empty() || md.state < 0 || std::find(seen.begin(), seen.end(), md.key) != seen.end()) continue;
+            if (!md.setup.empty() || md.state < 0 || priceOf(md) <= 0 || std::find(seen.begin(), seen.end(), md.key) != seen.end()) continue;  // 0: not for sale
             seen.push_back(md.key);
             s += util::fmt("%s{\"id\":\"%016llx\",\"name\":%s,\"cat\":%s,\"price\":%lld}", first ? "" : ",", (unsigned long long)md.key,
                            phone::js(models::prettyName(md.name)).c_str(), phone::js(cat.name).c_str(), (long long)priceOf(md));
