@@ -1,0 +1,240 @@
+// Vice Living's apps for the game's own phone (phone-kit). One script for the four apps; APP (index.html) says which.
+// Vice Living writes {game}/mods/ViceLiving/phone/catalog.json; a purchase is a line appended to requests.txt, which Vice Living
+// carries out in the game the way its menus do, and answers in results.json.
+const $ = (s) => document.querySelector(s);
+const money = (n) => '$' + Math.round(Number(n)).toLocaleString('en-US');
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let C = null;           // the catalogue
+let busy = false;
+let lastErr = '';
+
+async function load() {
+  try {
+    C = JSON.parse(await phone.call('file.read', 'catalog'));
+    lastErr = '';
+  } catch (e) {
+    C = null;
+    lastErr = String(e && (e.message || e));
+    phone.log('catalog: ' + lastErr);
+  }
+  render();
+}
+
+async function ask(what, act, id, label) {
+  if (busy) return;
+  busy = true;
+  const seq = Date.now();
+  toast(label + '…');
+  try {
+    await phone.call('file.append', 'requests', `${seq}|${what}|${act}|${id}\n`);
+    for (let k = 0; k < 30; k++) {
+      await new Promise((r) => setTimeout(r, 200));
+      try {
+        const r = JSON.parse(await phone.call('file.read', 'results'));
+        if (r.seq === seq) { toast(r.text); break; }
+      } catch (e) {}
+    }
+  } catch (e) {
+    toast('Vice Living didn\'t answer: is ViceLiving.asi in the mods folder?');
+  }
+  busy = false;
+  setTimeout(load, 3000);
+}
+
+// Rearrange House starts once the phone is put away: back to the phone's home screen, where B (R) puts it away.
+async function startRearrange() {
+  await ask('homes', 'rearrange', 'x', 'Starting');
+  phone.close();
+}
+
+let toastTimer = 0;
+function toast(t) {
+  const el = $('#toast');
+  el.textContent = t;
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('on'), 3500);
+}
+
+// ---- views: the hash is the place in the app, so B (history back) goes back a page ----
+function go(h) { location.hash = h; }
+window.addEventListener('hashchange', render);
+
+function card(o) {
+  // o: {href, photo, title, price, line, badge}
+  return `<a class="card" href="${o.href}">
+    <div class="ph">${o.photo ? `<img loading="lazy" src="${esc(o.photo)}" onerror="this.remove()">` : ''}<span>${esc((o.title || '?')[0])}</span></div>
+    <div class="tx"><div class="t">${esc(o.title)}</div>${o.price ? `<div class="p">${esc(o.price)}</div>` : ''}<div class="l">${esc(o.line || '')}</div></div>
+    ${o.badge ? `<span class="bd">${esc(o.badge)}</span>` : ''}</a>`;
+}
+function row(href, title, right) {
+  return `<a class="row" href="${href}"><span class="grow">${esc(title)}</span><span class="r">${esc(right ?? '')}</span><span class="chev">›</span></a>`;
+}
+function btn(label, onclick, cls = '') {
+  return `<button class="sv-button sv-block ${cls}" onclick="${onclick}">${esc(label)}</button>`;
+}
+function page(title, body, sub) {
+  $('#app').innerHTML = `<header class="hd"><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</header>${body}`;
+  const first = $('#app a, #app button');
+  if (first) first.focus();
+  window.scrollTo(0, 0);
+}
+function bank() { return C && C.bank >= 0 ? 'BuckMe ' + money(C.bank) : ''; }
+function groups(list, key) {
+  const m = new Map();
+  for (const x of list) { const k = x[key] || 'Other'; if (!m.has(k)) m.set(k, []); m.get(k).push(x); }
+  return m;
+}
+function hero(photo, title) {
+  return `<div class="hero">${photo ? `<img src="${esc(photo)}" onerror="this.remove()">` : ''}<span>${esc((title || '?')[0])}</span></div>`;
+}
+
+function render() {
+  if (!C) { page(APP.title, '<div class="empty">Waiting for Vice Living…<br><br>Vice Living writes this app\'s list a few seconds after the game starts.<br><br><small>' + esc(lastErr) + '</small></div>'); return; }
+  const h = decodeURIComponent(location.hash.slice(1)).split('/');
+  VIEWS[APP.id](h);
+}
+
+// ---- Real Estate ----
+function homeCard(x) {
+  return card({ href: '#home/' + x.id, photo: 'photos/' + x.id + '.jpg', title: x.name,
+    price: x.owned ? 'Yours' : money(x.price), line: `${x.kind}, ${x.rooms} rooms, ${x.m2} m² · ${x.area}` });
+}
+const VIEWS = {
+  realestate(h) {
+    const homes = C.homes || [];
+    if (h[0] === 'home') {
+      const x = homes.find((y) => y.id === h[1]);
+      if (!x) return page('Gone', '<div class="empty">This home is not in the list any more.</div>');
+      const id = JSON.stringify(x.id).replace(/"/g, '&quot;'), n = esc(x.name).replace(/'/g, '');
+      let b = hero('photos/' + x.id + '.jpg', x.name) +
+        `<div class="facts"><div><b>${x.rooms}</b> rooms</div><div><b>${x.m2}</b> m²</div><div><b>${esc(x.kind)}</b></div></div>
+         <div class="line">${esc(x.area)}, ${esc(x.region)}</div>`;
+      if (x.owned) {
+        b += `<div class="price">Yours${x.repair < 100 ? ` · ${x.repair}% repaired` : ''}</div>` +
+          btn('Go Home', `ask('homes','enter',${id},'Going home')`) + btn('Go Outside', `ask('homes','go',${id},'Going outside')`, 'sv-outline') +
+          btn('Sell for 70%', `confirm2(this, () => ask('homes','sell',${id},'Selling'))`, 'sv-destructive');
+      } else {
+        b += `<div class="price">${money(x.price)}</div>` +
+          btn('Buy · ' + money(x.price), `confirm2(this, () => ask('homes','buy',${id},'Buying'), 'Press again to buy')`) +
+          btn('Buy as a fixer-upper · ' + money(x.fixer), `confirm2(this, () => ask('homes','fixer',${id},'Buying'), 'Press again to buy')`, 'sv-outline') +
+          btn('Look Inside', `ask('homes','look',${id},'Going inside')`, 'sv-outline') +
+          btn('Go There', `ask('homes','go',${id},'Going there')`, 'sv-outline');
+      }
+      return page(x.name, b, bank());
+    }
+    if (h[0] === 'mine') return page('My Homes', homes.filter((x) => x.owned).map(homeCard).join('') || '<div class="empty">None yet.</div>', bank());
+    if (h[0] === 'area') {
+      const list = homes.filter((x) => !x.owned && (h[1] === '*' || x.region === h[1])).sort((a, b) => a.price - b.price);
+      return page(h[1] === '*' ? 'All Listings' : h[1], list.map(homeCard).join(''), `${list.length} for sale, cheapest first`);
+    }
+    const mine = homes.filter((x) => x.owned).length;
+    const reg = groups(homes.filter((x) => !x.owned), 'region');
+    let b = row('#mine', 'My Homes', mine) + row('#area/*', 'All Listings', homes.length - mine);
+    b += '<div class="sec">By Area</div>' + [...reg].map(([k, v]) => row('#area/' + encodeURIComponent(k), k, v.length)).join('');
+    page('Real Estate', b, bank());
+  },
+
+  // ---- Cars ----
+  cars(h) {
+    const dealer = C.dealer || [], mine = C.cars || [];
+    const photo = (key) => 'photos/' + key + '.jpg';
+    if (h[0] === 'car') {
+      const x = dealer.find((y) => y.id === h[1]);
+      if (!x) return page('Gone', '<div class="empty">Not sold any more.</div>');
+      return page(x.name, hero(photo(x.id), x.name) + `<div class="line">${esc(x.cat)}</div><div class="price">${money(x.price)}</div>` +
+        btn('Buy · ' + money(x.price), `confirm2(this, () => ask('garage','buy','${x.id}','Buying'), 'Press again to buy')`) +
+        '<div class="note">Delivered beside you and kept in your garage, with its paint and parts.</div>', bank());
+    }
+    if (h[0] === 'mycar') {
+      const x = mine[Number(h[1])];
+      if (!x) return page('Gone', '<div class="empty">This car was removed.</div>');
+      return page(x.name, hero(photo(x.key), x.name) + `<div class="line">${esc(x.model)}</div><div class="price">${esc(x.where)}</div>` +
+        btn('Bring It Here', `ask('garage','bring','${x.i}','Bringing it')`), bank());
+    }
+    if (h[0] === 'cat') {
+      const list = dealer.filter((x) => x.cat === h[1]).sort((a, b) => a.price - b.price);
+      return page(h[1], list.map((x) => card({ href: '#car/' + x.id, photo: photo(x.id), title: x.name, price: money(x.price), line: x.cat })).join(''), `${list.length} models`);
+    }
+    if (h[0] === 'garage')
+      return page('My Garage', mine.map((x) => card({ href: '#mycar/' + x.i, photo: photo(x.key), title: x.name, price: x.where, line: x.model })).join('') ||
+        '<div class="empty">No cars saved yet.</div>', bank());
+    const cats = groups(dealer, 'cat');
+    page('Cars', row('#garage', 'My Garage', mine.length) + '<div class="sec">Dealer</div>' +
+      [...cats].map(([k, v]) => row('#cat/' + encodeURIComponent(k), k, v.length)).join(''), bank());
+  },
+
+  // ---- Furniture ----
+  furniture(h) {
+    const all = C.furniture || [];
+    const where = C.inHome ? `Goes into storage in ${C.inHome}` : 'Go inside one of your homes to buy';
+    if (h[0] === 'item') {
+      const x = all.find((y) => y.id === h[1]);
+      if (!x) return page('Gone', '');
+      page(x.name, hero('photos/' + x.id + '.jpg', x.name) + `<div class="line">${esc(x.cat)}</div><div class="price">${money(x.price)}</div>` +
+        (C.inHome ? btn('Buy · ' + money(x.price), `confirm2(this, () => ask('homes','furn','${x.id}','Buying'), 'Press again to buy')`) : '<div class="note">Go inside one of your homes first: it goes into that home\'s storage.</div>'), where);
+      if (C.inHome) $('#app').insertAdjacentHTML('beforeend', '<div class="note">It goes into storage. Open <b>Rearrange House</b> to put it where you want it.</div>');
+      return;
+    }
+    if (h[0] === 'cat') {
+      const list = all.filter((x) => x.cat === h[1]).sort((a, b) => a.price - b.price);
+      return page(h[1], list.map((x) => card({ href: '#item/' + x.id, photo: 'photos/' + x.id + '.jpg', title: x.name, price: money(x.price), line: x.cat })).join(''), where);
+    }
+    const cats = groups(all, 'cat');
+    page('Furniture', [...cats].map(([k, v]) => row('#cat/' + encodeURIComponent(k), k, v.length)).join(''), where);
+  },
+
+  // ---- Rearrange House: starts the free camera (the game does the rest) ----
+  rearrange(h) {
+    if (!C.inHome) return page('Rearrange House', '<div class="empty">Go inside one of your homes first.</div>');
+    const st = C.storage || [];
+    page('Rearrange House',
+      btn('Start Rearranging', `startRearrange()`) +
+      `<div class="note">The phone goes back to its home screen: put it away (B, or R on a keyboard). You get a free camera over the house: move, turn and put away anything in it, the house's own furniture too, and place what you bought.</div>` +
+      `<div class="sec">In Storage · ${st.length}</div>` +
+      (st.map((x) => `<div class="row"><span class="grow">${esc(x.name)}</span><span class="r">${x.house ? "The house's" : 'Bought'}</span></div>`).join('') ||
+        '<div class="empty">Nothing in storage. Furniture you buy waits here.</div>') +
+      `<div class="sec">Controls</div><div class="note">` +
+      'Fly: left stick (WASD). Up / down: RT / LT (Space / Q). Look: right stick (mouse).<br>' +
+      'A (Enter, click): pick up, then put down. LB / RB (Z / X): turn it.<br>' +
+      'X (Delete): put it in storage. Y (Tab): storage. B (Esc): put it back, or finish.</div>', C.inHome);
+  },
+
+  // ---- Businesses ----
+  biz(h) {
+    const all = C.biz || [];
+    const bc = (x) => card({ href: '#place/' + x.id, photo: 'photos/' + x.id + '.jpg', title: x.name,
+      price: x.owned ? 'Yours · ' + money(x.income) + ' a day' : money(x.price), line: `${x.cat} · ${x.area}` });
+    if (h[0] === 'place') {
+      const x = all.find((y) => y.id === h[1]);
+      if (!x) return page('Gone', '');
+      const id = JSON.stringify(x.id).replace(/"/g, '&quot;');
+      let b = hero('photos/' + x.id + '.jpg', x.name) + `<div class="line">${esc(x.cat)} · ${esc(x.area)}</div>` +
+        `<div class="price">${x.owned ? 'Yours' : money(x.price)}</div><div class="note">Pays ${money(x.income)} every in-game day, at midnight, into BuckMe.</div>`;
+      b += x.owned ? btn('Go There', `ask('biz','go',${id},'Going there')`) + btn('Sell for 70%', `confirm2(this, () => ask('biz','sell',${id},'Selling'))`, 'sv-destructive')
+                   : btn('Buy · ' + money(x.price), `confirm2(this, () => ask('biz','buy',${id},'Buying'), 'Press again to buy')`) + btn('Go There', `ask('biz','go',${id},'Going there')`, 'sv-outline');
+      return page(x.name, b, bank());
+    }
+    if (h[0] === 'mine') return page('My Businesses', all.filter((x) => x.owned).map(bc).join('') || '<div class="empty">None yet.</div>', `${money(C.bizIncome || 0)} a day`);
+    if (h[0] === 'cat') {
+      const list = all.filter((x) => !x.owned && x.cat === h[1]).sort((a, b) => a.price - b.price);
+      return page(h[1], list.map(bc).join(''), `${list.length} for sale`);
+    }
+    const cats = groups(all.filter((x) => !x.owned), 'cat');
+    page('Businesses', row('#mine', 'My Businesses', all.filter((x) => x.owned).length) + `<div class="sec">For Sale</div>` +
+      [...cats].map(([k, v]) => row('#cat/' + encodeURIComponent(k), k, v.length)).join(''), `Income ${money(C.bizIncome || 0)} a day · ${bank()}`);
+  },
+};
+
+// Selling: press twice.
+// Buying and selling take two presses: a detail page opens with its first button chosen, so one press too many
+// would otherwise spend real BuckMe money.
+function confirm2(el, fn, text) {
+  if (el.dataset.armed) { fn(); return; }
+  el.dataset.armed = '1';
+  el.textContent = text ? text + ' · ' + el.textContent.replace(/^Buy( as a fixer-upper)? · /, '') : 'Press again to sell';
+  setTimeout(() => { delete el.dataset.armed; render(); }, 4000);
+}
+
+load();
+setInterval(() => { if (!busy) phone.call('file.read', 'catalog').then((t) => { if (!C || t.length !== JSON.stringify(C).length) { C = JSON.parse(t); const f = document.activeElement && document.activeElement.getAttribute('href'); render(); if (f) { const e = document.querySelector(`[href="${f}"]`); if (e) e.focus(); } } }).catch(() => {}); }, 6000);

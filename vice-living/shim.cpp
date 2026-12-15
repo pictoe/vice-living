@@ -1,0 +1,92 @@
+// Vice Living: Kerosene's shared helpers (MIT, see LICENSE-Kerosene) are compiled into this mod; this file stands in for the
+// Kerosene parts they call that this mod doesn't have: the on-screen menu (the phone apps are this mod's screen) and
+// Kerosene's own features (freecam, noclip, ...), which from here are simply off.
+#include "kerosene.h"
+#include <deque>
+
+namespace ui {
+Settings settings;
+namespace {
+std::deque<Menu> g_menus;  // pages the feature code builds; nothing draws them
+}
+Menu& Menu::action(std::string l, std::string d, std::function<void()> fn) { Item it; it.label = l; it.fn = fn; items.push_back(it); return *this; }
+Menu& Menu::toggle(std::string l, bool*, std::string, std::function<void()>) { return *this; }
+Menu& Menu::integer(std::string, int*, int, int, int, const char*, std::string, std::function<void()>) { return *this; }
+Menu& Menu::real(std::string, float*, float, float, float, const char*, std::string, std::function<void()>) { return *this; }
+Menu& Menu::list(std::string, int*, std::vector<std::string>, std::string, std::function<void()>) { return *this; }
+Menu& Menu::link(std::string, int, std::string, std::function<void()>) { return *this; }
+Menu& Menu::info(std::string, std::string, std::function<std::string()>) { return *this; }
+Menu& Menu::exp() { return *this; }
+Menu& Menu::na() { return *this; }
+Menu& Menu::val(std::function<std::string()>) { return *this; }
+Menu& Menu::right(std::function<void()>, std::string) { return *this; }
+Menu& Menu::noWrap() { return *this; }
+Menu& Menu::onEnter(std::function<void()>) { return *this; }
+Menu& Menu::noSave() { return *this; }
+Menu& Menu::quietRestore() { return *this; }
+Menu& Menu::keyNames() { return *this; }
+Menu& Menu::saveAs(std::string) { return *this; }
+Menu& Menu::markNew(const char*) { return *this; }
+Menu& Menu::rememberUnder(const char*) { return *this; }
+Menu& Menu::photo(std::string) { return *this; }
+int create(const char* title, const char*) { g_menus.emplace_back(); g_menus.back().title = title ? title : ""; return int(g_menus.size()) - 1; }
+Menu& get(int id) { return g_menus.at(size_t(id)); }
+void push(int) {}
+void pop() {}
+void open() {}
+void close() {}
+bool isOpen() { return false; }
+void refresh() {}
+float winAspect() {
+    RECT r{};
+    HWND w = GetForegroundWindow();
+    if (w && GetClientRect(w, &r) && r.bottom > 0) return float(r.right) / float(r.bottom);
+    return 16.f / 9.f;
+}
+int currentMenu() { return -1; }
+void textInput(const std::string&, const std::string&, std::function<void(const std::string&)>) {}
+// The photo studio stops when you pick up the controller or press a key: a pad button, a trigger or a stick pushed
+// (XInput, the way the layer shows the pad), or any key.
+bool anyInputHeld() {
+    for (int vk = 8; vk < 256; vk++)
+        if (vk != VK_LBUTTON && vk != VK_RBUTTON && (GetAsyncKeyState(vk) & 0x8000)) return true;
+    struct XState { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
+    using GetState = DWORD(WINAPI*)(DWORD, XState*);
+    static GetState get = [] {
+        HMODULE m = GetModuleHandleW(L"xinput1_4.dll");
+        if (!m) m = LoadLibraryW(L"xinput1_4.dll");
+        return m ? reinterpret_cast<GetState>(reinterpret_cast<void*>(GetProcAddress(m, "XInputGetState"))) : nullptr;
+    }();
+    if (!get) return false;
+    for (DWORD i = 0; i < 4; ++i) {
+        XState x{};
+        if (get(i, &x) != 0) continue;
+        if (x.buttons || x.lt > 40 || x.rt > 40) return true;
+        for (SHORT v : {x.lx, x.ly, x.rx, x.ry})
+            if (v > 12000 || v < -12000) return true;
+    }
+    return false;
+}
+}  // namespace ui
+
+namespace pads { int connectedFamily() { return 0; } void padSeen() {} bool readHid(util::Pad*, int*) { return false; } }
+namespace wine { void noteToast() {} }
+namespace addons {
+void teleported(Vector3, bool) {}
+void entitySpawned(int, uint64_t, const Entity&) {}
+void playerModelChanged(uint64_t, uint64_t) {}
+std::vector<std::string> dataLines(int) { return {}; }
+}  // namespace addons
+namespace animals { bool controlling() { return false; } }
+namespace asplayer {
+Snapshot capture(const Ped&) { return {}; }
+void apply(const Ped&, const Snapshot&, bool, bool) {}
+void keepOwn(const Ped&) {}
+void release(const Ped&) {}
+}  // namespace asplayer
+namespace bodyguards { bool isBodyguard(const engine::Handle&) { return false; } }
+namespace failsafe { void beforeChange(const char*) {} }
+namespace freecam { bool active() { return false; } bool ghostOn() { return false; } }
+namespace noclip { bool active() { return false; } }
+namespace bookmarks { void rememberSpot() {} void forgetLastSpot() {} }
+namespace player { State& state() { static State s; return s; } }

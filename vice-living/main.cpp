@@ -1,0 +1,82 @@
+// Vice Living: homes, furniture, businesses and cars you buy, run from the phone's own apps (phone-kit).
+// A mod of its own. It is built with Kerosene's shared helpers (MIT, see LICENSE-Kerosene), not inside Kerosene.
+#include "kerosene.h"
+
+HMODULE g_module = nullptr;
+namespace homes { void frame(double now); void onKey(DWORD key, BOOL wasDown, BOOL isUp); }  // using the things in your homes (homes.cpp)
+
+namespace {
+// Developer commands without Kerosene's lab: a line in ViceLiving\command.txt ("phone shoot homes 5", "homes ...",
+// "garage ...", "biz ...") runs once, and its answer goes to ViceHook.log.
+void commands() {
+    const std::wstring path = util::dataDir() + L"command.txt";
+    if (!util::fileExists(path)) return;
+    const std::vector<std::string> lines = util::readLines(path);
+    DeleteFileW(path.c_str());
+    for (const std::string& raw : lines) {
+        const std::string line = util::trim(raw);
+        if (line.empty() || line[0] == '#') continue;
+        std::vector<std::string> w;
+        for (size_t a = 0, b; a < line.size(); a = b + 1) {
+            b = line.find(' ', a);
+            if (b == std::string::npos) b = line.size();
+            if (b > a) w.push_back(line.substr(a, b - a));
+        }
+        auto at = [&](size_t i) { return i < w.size() ? w[i] : std::string(); };
+        std::string rest;
+        for (size_t i = 2; i < w.size(); ++i) rest += (rest.empty() ? "" : " ") + w[i];
+        const std::string r = at(0) == "phone" ? phone::lab(at(1), rest) : at(0) == "homes" ? homes::lab(at(1), rest)
+                            : at(0) == "garage" ? garage::lab(at(1), rest) : at(0) == "biz" ? biz::lab(at(1), rest)
+                            : "unknown command";
+        util::log("command %s: %s", line.c_str(), r.c_str());
+    }
+}
+
+void mainScript() {
+    static bool started = false;
+    if (started) return;
+    started = true;
+    models::load();
+    homes::buildMenu();  // the features' own state; their pages aren't shown (the phone apps are)
+    garage::buildMenu();
+    biz::buildMenu();
+    phone::buildMenu();
+    util::log("Vice Living ready: homes %d, furniture %d, businesses %d (phone apps: Real Estate, Cars, Furniture, Businesses)",
+              homes::count(), homes::furnCount(), biz::placeCount());
+    double nextCmd = 0;
+    for (;;) {
+        const double now = util::now();
+        game::learnRotationUnits();
+        models::validateSome(40);
+        teleport::tick(now);
+        homes::tick(now);
+        homes::frame(now);
+        garage::tick(now);
+        biz::tick(now);
+        phone::tick(now);
+        if (now >= nextCmd) nextCmd = now + 1.0, commands();
+        WAIT(0);
+    }
+}
+}  // namespace
+
+namespace perflog {
+bool on() { return false; }
+void add(const char*, double) {}
+}  // namespace perflog
+
+void onKeyEvent(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDown, BOOL isUp) { homes::onKey(key, wasDown, isUp); }
+
+BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
+    if (reason == DLL_PROCESS_ATTACH) {
+        g_module = module;
+        DisableThreadLibraryCalls(module);
+        scriptRegister(module, mainScript);
+        scriptRegister(module, jobs::workerMain);
+        keyboardHandlerRegister(onKeyEvent);
+    } else if (reason == DLL_PROCESS_DETACH) {
+        keyboardHandlerUnregister(onKeyEvent);
+        scriptUnregister(module);
+    }
+    return TRUE;
+}
