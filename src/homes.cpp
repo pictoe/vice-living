@@ -12,6 +12,8 @@
 #include "kerosene.h"
 #include <cmath>
 #include <algorithm>
+#include <map>
+#include <atomic>
 
 namespace homes {
 namespace {
@@ -92,9 +94,30 @@ bool insideHome(const Home& h, const Vector3& p) {
     const float a = -h.turn * float(s), c = std::cos(a), sn = std::sin(a);
     const float dx = p.x - h.origin.x, dy = p.y - h.origin.y;
     const float x = dx * c - dy * sn, y = dx * sn + dy * c;
-    if (p.z < h.origin.z - 1.5f || p.z > h.origin.z + 7.0f) return false;
+    const float floorZ = h.origin.z + h.lz;  // the living room's floor: some homes sit metres below their origin (Mansion 3: 4 m)
+    if (p.z < floorZ - 1.5f || p.z > floorZ + 9.0f) return false;
     for (const Room& r : h.roomList)
         if (std::fabs(x - r.x) <= r.w / 2 + 0.3f && std::fabs(y - r.y) <= r.d / 2 + 0.3f) return true;
+    return false;
+}
+// Where the camera points. This game gives its angles in radians (the photo studio reads them back so); a value
+// past a radian range can only be degrees.
+Vector3 camDir() {
+    const Vector3 r = CAM::GET_FINAL_RENDERED_CAM_ROT(2);
+    const bool deg = game::rotUnitsKnown() ? game::rotIsDegrees() : (std::fabs(r.z) > 6.3f || std::fabs(r.x) > 1.6f);
+    const float k = deg ? 0.01745329252f : 1.0f, px = r.x * k, yz = r.z * k;
+    return game::vec(-std::sin(yz) * std::cos(px), std::cos(yz) * std::cos(px), std::sin(px));
+}
+// On the house's plan, with a margin (its outer walls and roof), from just under the floor to well above it.
+bool onFootprint(const Home& h, const Vector3& p, float margin) {
+    const int s = turnSign(h) ? turnSign(h) : 1;
+    const float a = -h.turn * float(s), c = std::cos(a), sn = std::sin(a);
+    const float dx = p.x - h.origin.x, dy = p.y - h.origin.y;
+    const float x = dx * c - dy * sn, y = dx * sn + dy * c;
+    const float floorZ = h.origin.z + h.lz;
+    if (p.z < floorZ - 2.f || p.z > floorZ + 15.f) return false;
+    for (const Room& r : h.roomList)
+        if (std::fabs(x - r.x) <= r.w / 2 + margin && std::fabs(y - r.y) <= r.d / 2 + margin) return true;
     return false;
 }
 // Outside: in front of the layout's lowest edge, 4 m out (the ground found there). A front door set by you wins.
@@ -152,7 +175,9 @@ int nearestHome(const Vector3& p, bool ownedOnly, float* dist) {
 int homeYouAreIn() {
     const Vector3 me = game::coords(game::me());
     for (int i = 0; i < int(g_homes.size()); ++i)
-        if (game::dist(me, g_homes[i].origin) < 40.f && insideHome(g_homes[i], me)) return i;
+        if (game::dist(me, g_homes[i].origin) < 40.f && insideHome(g_homes[i], me) &&
+            rayHit(game::vec(me.x, me.y, me.z + 0.5f), game::vec(me.x, me.y, me.z + 8.f), nullptr))  // a ceiling: not out on a patio
+            return i;
     return -1;
 }
 
@@ -339,15 +364,15 @@ bool partnerNear() {
 }
 
 // ---- repairs (optional: homes bought as fixer-uppers) ----
-struct Chore { const char* name; uint32_t scenarios[3]; int wall; };  // wall: 1 face a wall, 0 middle of the room. Tried in order.
+struct Chore { const char* name; uint32_t scenarios[3]; int wall; const char* item; const char* itemName; };  // wall: 1 face a wall, 0 middle of the room. Tried in order.
 // The game's own work animations (Animations > Work & Chores); most are made for men, so each job has fallbacks the game plays on women.
 const Chore kChores[] = {
-    {"Patch the wall", {0x9315BEADu, 0x4EDF0519u, 0xA1784D18u}, 1},          // Hammer Wall, Drill Wall, Inspect
-    {"Put up shelves", {0x4EDF0519u, 0x9315BEADu, 0xA1784D18u}, 1},          // Drill Wall, Hammer Wall, Inspect
-    {"Mop the floor", {0x2BAB131Eu, 0x6013A401u, 0x6FCA9678u}, 0},           // Mop Floor Bucket #1 / #4, Grabber Arm Pickup Trash (women)
-    {"Sweep up", {0x359B2A4Bu, 0x5D59F505u, 0x6FCA9678u}, 0},                // Straw Broom, Dustpan, Grabber
-    {"Clean the windows", {0x435A0DA1u, 0xBAE80858u, 0x0CD3EC7Bu}, 1},       // Clean Window, Clean Bar (women too), Table Spray
-    {"Wipe down the counters", {0xC1B4D5A9u, 0x0CD3EC7Bu, 0xBAE80858u}, 1},  // Clean Table, Table Spray, Clean Bar
+    {"Patch the wall", {0x9315BEADu, 0x4EDF0519u, 0xA1784D18u}, 1, "prop_am_toolbox_01a", "Toolbox"},          // Hammer Wall, Drill Wall, Inspect
+    {"Put up shelves", {0x4EDF0519u, 0x9315BEADu, 0xA1784D18u}, 1, "prop_am_tool_drill_01a", "Drill"},          // Drill Wall, Hammer Wall, Inspect
+    {"Mop the floor", {0x2BAB131Eu, 0x6013A401u, 0x6FCA9678u}, 0, "prop_am_mopbucket_01a", "Mop bucket"},           // Mop Floor Bucket #1 / #4, Grabber Arm Pickup Trash (women)
+    {"Sweep up", {0x359B2A4Bu, 0x5D59F505u, 0x6FCA9678u}, 0, "prop_am_tool_broom_01a", "Broom"},                // Straw Broom, Dustpan, Grabber
+    {"Clean the windows", {0x435A0DA1u, 0xBAE80858u, 0x0CD3EC7Bu}, 1, "prop_am_cleaning_trolley_01a", "Cleaning trolley"},       // Clean Window, Clean Bar (women too), Table Spray
+    {"Wipe down the counters", {0xC1B4D5A9u, 0x0CD3EC7Bu, 0xBAE80858u}, 1, "prop_am_bottle_spray_01a", "Spray bottle"},  // Clean Table, Table Spray, Clean Bar
 };
 const int kChoreCount = int(sizeof(kChores) / sizeof(kChores[0]));
 struct Task { int room; int chore; };
@@ -993,6 +1018,377 @@ void tick(double now) {
     }
 }
 
+
+// ---- living in a home (2026-12-15): things in the house are used where they are, with D-pad right (E on a keyboard,
+// which the game's own bindings give D-pad right). The phone apps only shop. Tap to use; some things also take a hold.
+namespace {
+enum class Use { DoorIn, DoorOut, Safe, Bed, Job, Piece, PutDown };
+struct Spot { Use kind; Vector3 at; float radius; int home, arg; std::string label, tap, hold; float heading = 0; bool seen = true; int piece = -1; };
+std::vector<Spot> g_spots;
+double g_spotsAt = 0;
+std::map<std::string, Entity> g_safes;          // home id -> its safe in the world
+std::map<std::string, std::vector<std::pair<int, Vector3>>> g_jobSpots;  // home id -> (job, where), worked out once you're in
+std::string g_jobSpotsDone;                     // the done list they were worked out for
+struct Bed { Vector3 at; float heading; int piece; };
+std::vector<Bed> g_beds;
+std::string g_bedsFor;
+double g_bedsAt = 0;
+std::map<std::string, Entity> g_jobItems;
+bool g_working = false;                         // a job is under way: its item stays away  // "<home id>#<job>" -> its item
+bool g_useWas = false;
+double g_useSince = 0;
+bool g_holdFired = false;
+double g_fadeUntil = 0, g_fadeStart = 0;
+const char* kSafeName = "prop_am_rob_safe_reinforced_medium_01a";
+
+// Another mod's menu is open (Kerosene F4 / RB + left, Character Creator End / RB + right): they use the d-pad then.
+bool otherMenuOpen() {
+    static int (*kero)() = nullptr, (*creator)() = nullptr;
+    static double next = 0;
+    if ((!kero || !creator) && util::now() >= next) {
+        next = util::now() + 5.0;
+        if (HMODULE m = GetModuleHandleW(L"Kerosene.asi")) kero = reinterpret_cast<int (*)()>(GetProcAddress(m, "KeroseneMenuOpen"));
+        if (HMODULE m = GetModuleHandleW(L"CharacterCreator.asi")) creator = reinterpret_cast<int (*)()>(GetProcAddress(m, "CreatorMenuOpen"));
+    }
+    return (kero && kero()) || (creator && creator());
+}
+// D-pad right, or E (the game's own binding for D-pad right). Not with LB or RB held (the mods' combos), not with Ctrl or
+// Alt, not while the phone is out or another mod's menu is open.
+std::atomic<bool> g_keyDown{false}, g_tapQueued{false}, g_shoulder{false};
+std::atomic<double> g_keyDownAt{0};
+bool useHeld() {
+    util::Pad pad{};
+    const bool havePad = util::padState(&pad);
+    if (havePad && (pad.buttons & 0x0300)) return false;  // LB, RB
+    const bool key = GetAsyncKeyState('E') < 0 && GetAsyncKeyState(VK_CONTROL) >= 0 && GetAsyncKeyState(VK_MENU) >= 0;
+    if (!key && !(havePad && (pad.buttons & 0x0008))) return false;  // XINPUT_GAMEPAD_DPAD_RIGHT
+    if (PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(game::me(), FALSE)) return false;
+    return !otherMenuOpen();
+}
+// The safe: against a wall of the first room, where you come in. Its place is kept, so it's always in the same spot.
+bool safeSpot(Home& h, Vector3* at_, float* hd) {
+    const std::string k = g_ini.get("safeat." + h.id);
+    float x, y, z, a;
+    if (!k.empty() && sscanf(k.c_str(), "%f,%f,%f,%f", &x, &y, &z, &a) == 4) { *at_ = game::vec(x, y, z), *hd = a; return true; }
+    if (homeYouAreIn() != int(&h - &g_homes[0])) return false;  // worked out from inside, where the walls are streamed
+    // By the way in: the nearest wall around where you come in, 1.5 to 5 m off, so it's in view when you arrive.
+    const int sg = turnSign(h) ? turnSign(h) : 1;
+    const Vector3 in = inside(h, sg);
+    const float standZ = game::coords(game::me()).z;
+    float bestD = 1e9f, bestA = 0;
+    Vector3 wall{};
+    for (int k = 0; k < 16; ++k) {
+        const float a = float(k) * 0.3926991f;
+        const float dx = -std::sin(a), dy = std::cos(a);
+        Vector3 hit;
+        if (!rayHit(game::vec(in.x, in.y, standZ + 0.1f), game::vec(in.x + dx * 5.f, in.y + dy * 5.f, standZ + 0.1f), &hit)) continue;
+        const float d = std::hypot(hit.x - in.x, hit.y - in.y);
+        if (d < 1.5f || d >= bestD) continue;
+        // a wall, not a table: it is there at head height too
+        if (!rayHit(game::vec(in.x, in.y, standZ + 0.9f), game::vec(in.x + dx * (d + 0.3f), in.y + dy * (d + 0.3f), standZ + 0.9f), nullptr)) continue;
+        bestD = d, bestA = a, wall = hit;
+    }
+    if (bestD > 100.f) return false;
+    const float dx = -std::sin(bestA), dy = std::cos(bestA);
+    Vector3 at = game::vec(wall.x - dx * 0.45f, wall.y - dy * 0.45f, standZ);
+    float fz = standZ - 1.f;
+    floorAt(at.x, at.y, standZ + 0.4f, &fz);
+    at.z = fz;
+    *at_ = at;
+    *hd = bestA + 3.14159265f;  // its door towards the room
+    g_ini.set("safeat." + h.id, util::fmt("%.2f,%.2f,%.2f,%.3f", at_->x, at_->y, at_->z, *hd)), saveIni();
+    return true;
+}
+void keepSafe(Home& h) {
+    Entity& e = g_safes[h.id];
+    if (game::exists(e)) return;
+    Vector3 at; float hd;
+    if (!safeSpot(h, &at, &hd)) return;
+    const uint64_t key = util::modelKey(kSafeName);
+    jobs::post("safe", [key, at, hd, id = h.id] {
+        Entity& ee = g_safes[id];
+        if (game::exists(ee)) return;
+        if (!game::loadModel(key, 6000)) return util::log("homes: no safe model");
+        Entity o;
+        std::string why;
+        const bool ok = vspawn::object(key, at, &o, &why);
+        game::releaseModel(key);
+        if (!ok) return util::log("homes: safe: %s", why.c_str());
+        ENTITY::SET_ENTITY_HEADING(o, hd);
+        ENTITY::FREEZE_ENTITY_POSITION(o, TRUE);
+        ee = o;
+    });
+}
+// Beds: ones you bought, and the home's own (the game's bed models within the home, found once you're in).
+bool isBedModel(const std::string& m) {
+    return m.find("_bed_") != std::string::npos && m.find("dog_bed") == std::string::npos && m.find("crib") == std::string::npos;
+}
+void findBeds(int hi) {
+    Home& h = g_homes[size_t(hi)];
+    g_beds.clear();
+    g_bedsFor = h.id;
+    for (int k = 0; k < int(g_pieces.size()); ++k) {
+        const Piece& p = g_pieces[size_t(k)];
+        if (p.home == h.id && isBedModel(p.model) && game::exists(p.e)) g_beds.push_back({game::coords(p.e), game::heading(p.e), k});
+    }
+}
+void sleepInBed(const Bed b) {
+    jobs::post("sleep", [b] {
+        const Ped me = game::me();
+        g_fadeStart = util::now(), g_fadeUntil = g_fadeStart + 9.0;
+        TASK::CLEAR_PED_TASKS_IMMEDIATELY(me, FALSE, TRUE);
+        WAIT(200);
+        const Vector3 top = game::vec(b.at.x, b.at.y, b.at.z + 0.55f);
+        TASK::TASK_START_SCENARIO_AT_POSITION(me, 0xCFA764BCu, top, b.heading, -1, FALSE, TRUE, 0, -1.0f, FALSE);  // Ground Sleep Pillow, on the bed
+        WAIT(4000);
+        const int now = CLOCK::GET_CLOCK_HOURS();
+        const int hours = now >= 20 ? 24 - now + 7 : now < 6 ? 7 - now : 3;  // the night through to 7:00; by day a nap
+        CLOCK::ADD_TO_CLOCK_TIME(hours, 0, 0);
+        ENTITY::SET_ENTITY_HEALTH(me, ENTITY::GET_ENTITY_MAX_HEALTH(me, FALSE), Entity{}, FALSE, FALSE);
+        PED::_RESTORE_PED_STAMINA(me, 100.f);
+        WAIT(2500);
+        TASK::CLEAR_PED_TASKS(me, TRUE, FALSE);
+        util::notify(hours == 3 ? "Napped. It's %02d:00" : "Good morning. It's %02d:00", CLOCK::GET_CLOCK_HOURS());
+    });
+}
+void putAwayItems(const std::string& prefix) {
+    for (auto it = g_jobItems.begin(); it != g_jobItems.end();) {
+        if (prefix.empty() || it->first.rfind(prefix, 0) == 0) { game::deleteEntity(it->second); it = g_jobItems.erase(it); }
+        else ++it;
+    }
+}
+void putOutItem(const std::string& key, const char* model, Vector3 at, float heading) {
+    if (g_jobItems.count(key) && game::exists(g_jobItems[key])) return;
+    g_jobItems[key] = Entity{};
+    jobs::post("job item", [key, m = std::string(model), at, heading] {
+        const uint64_t k = util::modelKey(m);
+        if (!game::loadModel(k, 6000)) return util::log("homes: no model %s", m.c_str());
+        float fz = at.z - 1.f;
+        floorAt(at.x, at.y, at.z + 0.3f, &fz);
+        Entity o;
+        std::string why;
+        const bool ok = vspawn::object(k, game::vec(at.x, at.y, fz), &o, &why);
+        game::releaseModel(k);
+        if (!ok) return util::log("homes: %s: %s", m.c_str(), why.c_str());
+        ENTITY::SET_ENTITY_HEADING(o, heading);
+        ENTITY::FREEZE_ENTITY_POSITION(o, TRUE);
+        if (!g_jobItems.count(key)) { game::deleteEntity(o); return; }  // put away meanwhile
+        g_jobItems[key] = o;
+    });
+}
+void rebuildSpots(double now) {
+    g_spots.clear();
+    const Vector3 me = game::coords(game::me());
+    if (game::vehicle().valid()) return;
+    const int in = homeYouAreIn();
+    for (int i = 0; i < int(g_homes.size()); ++i) {
+        Home& h = g_homes[size_t(i)];
+        if (!owned(h)) continue;
+        if (in == i) {
+            const int s = turnSign(h) ? turnSign(h) : 1;
+            g_spots.push_back({Use::DoorOut, inside(h, s), 1.6f, i, 0, "Front door", "Go outside", ""});
+            keepSafe(h);
+            Vector3 sa; float shd;
+            if (safeSpot(h, &sa, &shd)) {
+                const int64_t inSafe = _atoi64(g_ini.get("safe." + h.id, "0").c_str());
+                g_spots.push_back({Use::Safe, game::vec(sa.x, sa.y, sa.z + 0.5f), 1.5f, i, 0, "Safe: " + money(inSafe), "Put your cash in", inSafe ? "Take cash out" : ""});
+            }
+            if (g_bedsFor != h.id || now - g_bedsAt > 3.0) findBeds(i), g_bedsAt = now;
+            for (int b = 0; b < int(g_beds.size()); ++b) {
+                Spot sp{Use::Bed, g_beds[size_t(b)].at, 2.2f, i, b, "Bed", CLOCK::GET_CLOCK_HOURS() >= 20 || CLOCK::GET_CLOCK_HOURS() < 6 ? "Sleep till morning" : "Take a nap", ""};
+                if (g_carrying < 0 && g_beds[size_t(b)].piece >= 0) sp.hold = "Move it", sp.piece = g_beds[size_t(b)].piece;  // your own bed: it moves like other furniture
+                g_spots.push_back(sp);
+            }
+            if (fixer(h)) {
+                const std::string done = g_ini.get("done." + h.id);
+                auto& js = g_jobSpots[h.id];
+                if (g_jobSpotsDone != h.id + done) {
+                    js.clear();
+                    g_jobSpotsDone = h.id + done;
+                    const std::vector<Task> all = tasksOf(h);
+                    for (int t = 0; t < int(all.size()); ++t) {
+                        if (taskDone(h, t)) continue;
+                        Vector3 at; float hd;
+                        spotOf(h, all[size_t(t)], t, &at, &hd);
+                        at.z = me.z;
+                        fitSpot(h, all[size_t(t)], &at, &hd);
+                        // indoors, not out on a patio (no ceiling over it): moved towards the way in until there is one
+                        const Vector3 in = inside(h, turnSign(h) ? turnSign(h) : 1);
+                        auto roofed = [](const Vector3& p) { return rayHit(game::vec(p.x, p.y, p.z + 0.5f), game::vec(p.x, p.y, p.z + 7.f), nullptr); };
+                        for (int k = 0; k < 24 && !roofed(at); ++k) {
+                            const float dx = in.x - at.x, dy = in.y - at.y, l = std::hypot(dx, dy);
+                            if (l < 0.6f) break;
+                            at.x += dx / l * 0.5f, at.y += dy / l * 0.5f;
+                        }
+                        // clear of the other jobs, the safe and the way in (where you arrive): the nearest free floor around it
+                        Vector3 sa{}; float shd = 0;
+                        const bool hasSafe = safeSpot(h, &sa, &shd);
+                        auto clear = [&](const Vector3& p) {
+                            if (hasSafe && std::hypot(p.x - sa.x, p.y - sa.y) < 1.4f) return false;
+                            if (std::hypot(p.x - in.x, p.y - in.y) < 1.6f) return false;
+                            for (const auto& o : js) if (std::hypot(p.x - o.second.x, p.y - o.second.y) < 1.2f) return false;
+                            return true;
+                        };
+                        if (!clear(at)) {
+                            const Vector3 base = at;  // at the player's height (the middle of the body)
+                            float bz = base.z - 1.0f;
+                            floorAt(base.x, base.y, base.z + 0.5f, &bz);
+                            bool found = false;
+                            for (float r = 1.0f; r <= 4.1f && !found; r += 0.75f)
+                                for (int k = 0; k < 12 && !found; ++k) {
+                                    const float a = hd + float(k) * 0.5236f;
+                                    Vector3 q = game::vec(base.x + std::cos(a) * r, base.y + std::sin(a) * r, base.z);
+                                    float fz;
+                                    if (!floorAt(q.x, q.y, base.z + 0.5f, &fz) || std::fabs(fz - bz) > 0.4f) continue;
+                                    if (rayHit(game::vec(base.x, base.y, base.z + 0.5f), game::vec(q.x, q.y, q.z + 0.5f), nullptr)) continue;  // through a wall
+                                    if (!roofed(q) || !clear(q)) continue;
+                                    at = q, found = true;
+                                }
+                        }
+                        js.push_back({t, at});
+                    }
+                }
+                const std::vector<Task> all = tasksOf(h);
+                for (const auto& j : js) {
+                    const Chore& c = kChores[all[size_t(j.first)].chore];
+                    const std::string key = h.id + "#" + std::to_string(j.first);
+                    if (taskDone(h, j.first)) { if (g_jobItems.count(key)) game::deleteEntity(g_jobItems[key]), g_jobItems.erase(key); continue; }
+                    if (!g_working) putOutItem(key, c.item, j.second, float(j.first) * 1.3f);
+                    g_spots.push_back({Use::Job, j.second, 1.4f, i, j.first, std::string(c.itemName) + ": " + c.name, c.name, ""});
+                }
+            }
+            if (g_carrying >= 0) g_spots.push_back({Use::PutDown, me, 99.f, i, 0, "", "Put it down here", ""});
+            else
+                for (int k = 0; k < int(g_pieces.size()); ++k)
+                    if (g_pieces[size_t(k)].home == h.id && game::exists(g_pieces[size_t(k)].e) && !isBedModel(g_pieces[size_t(k)].model))
+                        g_spots.push_back({Use::Piece, g_pieces[size_t(k)].at, 1.6f, i, k, g_pieces[size_t(k)].label, "Pick up and move", ""});
+        } else if (in < 0) {
+            putAwayItems(h.id + "#");
+            Vector3 d; float hd;
+            if (doorOf(h, &d, &hd)) {
+                if (game::dist(me, d) < 60.f) g_spots.push_back({Use::DoorIn, d, 2.5f, i, 0, h.label, "Go inside", ""});
+            } else if (game::dist(me, centre(h)) < 30.f) {
+                Spot sp{Use::DoorIn, centre(h), 30.f, i, 0, "Your home: " + h.label, "Go inside", ""};
+                sp.heading = 1.f;  // no front door yet: the house looked at from anywhere near (where you stand becomes the door)
+                g_spots.push_back(sp);
+            }
+        }
+    }
+}
+// Which labels are in sight (no wall between the camera and the thing), checked twice a second.
+void checkSight() {
+    const Vector3 cam = CAM::GET_FINAL_RENDERED_CAM_COORD();
+    for (Spot& sp : g_spots) {
+        if (sp.kind == Use::PutDown || (sp.kind == Use::DoorIn && sp.heading > 0.f)) continue;
+        const Vector3 to = game::vec(sp.at.x, sp.at.y, sp.at.z + 0.4f);
+        Vector3 hit;
+        sp.seen = !rayHit(cam, to, &hit) || game::dist(hit, to) < 0.8f;
+    }
+}
+void act(const Spot& sp, bool hold) {
+    switch (sp.kind) {
+        case Use::DoorIn: enter(sp.home, true); break;
+        case Use::DoorOut: leave(sp.home); break;
+        case Use::Safe: g_safeAmount = 5; safeMove(sp.home, !hold); break;  // all of it: in up to your pocket, out up to $20,000
+        case Use::Bed:
+            if (hold && sp.piece >= 0) { g_selPiece = sp.piece; pickUp(sp.piece); g_bedsAt = 0; break; }
+            if (sp.arg < int(g_beds.size())) sleepInBed(g_beds[size_t(sp.arg)]);
+            break;
+        case Use::Job: {
+            const std::string key = g_homes[size_t(sp.home)].id + "#" + std::to_string(sp.arg);
+            if (g_jobItems.count(key)) game::deleteEntity(g_jobItems[key]), g_jobItems.erase(key);
+            g_working = true;
+            startRepair(sp.home, sp.arg);
+            jobs::post("job end", [] { g_working = false; });  // after the job (jobs run one at a time)
+            break;
+        }
+        case Use::Piece: g_selPiece = sp.arg; pickUp(sp.arg); break;
+        case Use::PutDown: putDown(); break;
+    }
+    g_spotsAt = 0;
+}
+}  // namespace
+
+// ViceHook's key events (pad buttons come as VK_GAMEPAD_*): E or D-pad right, not with LB/RB (the menus' combos).
+void onKey(DWORD key, BOOL wasDown, BOOL isUp) {
+    if (key == 0xC7 || key == 0xC8) { g_shoulder = !isUp; return; }  // RB, LB
+    if (key != 'E' && key != 0xCE) return;
+    if (!isUp && !wasDown) {
+        if (g_shoulder || GetAsyncKeyState(VK_CONTROL) < 0 || GetAsyncKeyState(VK_MENU) < 0) return;
+        g_keyDownAt = util::now(), g_keyDown = true;
+    } else if (isUp && g_keyDown) {
+        g_keyDown = false;
+        if (util::now() - g_keyDownAt < 0.7) g_tapQueued = true;
+    }
+}
+void frame(double now) {
+    if (!g_loaded) return;
+    if (now - g_spotsAt > 0.5) g_spotsAt = now, rebuildSpots(now), checkSight();
+    // sleeping: the screen goes dark and comes back
+    if (now < g_fadeUntil) {
+        const double t = now - g_fadeStart, left = g_fadeUntil - now;
+        const float a = float(std::min({1.0, t / 1.5, left / 1.5}));
+        drawRect(0.f, 0.f, 1.f, 1.f, uint32_t(a * 255.f) & 0xFF);
+        return;
+    }
+    if (PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(game::me(), FALSE) || otherMenuOpen() || g_working) {  // their buttons then; at work
+        g_useWas = false, g_tapQueued = false, g_holdFired = true;
+        return;
+    }  // at work: nothing to offer until it's done
+    const Vector3 me = game::coords(game::me());
+    const Spot* best = nullptr;
+    float bx = 0, by = 0, bs = 1e9f;
+    // what the camera's middle rests on (a house's wall or roof, for going in where no front door is known yet)
+    Vector3 lookHit{};
+    bool lookOk = false;
+    for (const Spot& sp : g_spots)
+        if (sp.kind == Use::DoorIn && sp.heading > 0.f) {
+            // the view's middle line, walked a metre at a time: the first point over the house (trees and hedges in the way don't matter)
+            const Vector3 cam = CAM::GET_FINAL_RENDERED_CAM_COORD(), dir = camDir();
+            for (float t = 1.f; t < 45.f && !lookOk; t += 1.f) {
+                lookHit = game::vec(cam.x + dir.x * t, cam.y + dir.y * t, cam.z + dir.z * t);
+                lookOk = onFootprint(g_homes[size_t(sp.home)], lookHit, 1.f);
+            }
+            break;
+        }
+    for (const Spot& sp : g_spots) {
+        if (sp.kind == Use::PutDown) continue;
+        const float d = std::hypot(sp.at.x - me.x, sp.at.y - me.y);
+        const bool wholeHouse = sp.kind == Use::DoorIn && sp.heading > 0.f;
+        if (wholeHouse) {
+            if (d > sp.radius || !lookOk) continue;
+            float x, y;
+            if (!game::worldToScreen(lookHit, &x, &y)) x = 0.5f, y = 0.5f;
+            const float score = 2.f + d * 0.3f;  // anything nearer that's looked at comes first
+            if (score < bs) bs = score, best = &sp, bx = x, by = y;
+            continue;
+        }
+        if (d > sp.radius + 1.2f || std::fabs(sp.at.z - me.z) > (wholeHouse ? 12.f : 2.0f) || !sp.seen) continue;
+        float x, y;
+        if (!game::worldToScreen(game::vec(sp.at.x, sp.at.y, sp.at.z + (sp.kind == Use::DoorIn || sp.kind == Use::DoorOut ? 0.8f : 0.4f)), &x, &y)) continue;
+        if (std::fabs(x - 0.5f) > (wholeHouse ? 0.25f : 0.17f) || y < (wholeHouse ? 0.05f : 0.2f) || y > 0.92f) continue;  // looked at
+        const float score = std::fabs(x - 0.5f) * 3.f + std::fabs(y - 0.5f) * 1.5f + d * 0.1f;  // the middle of the view first
+        if (score < bs) bs = score, best = &sp, bx = x, by = y;
+    }
+    if (g_carrying >= 0)
+        for (const Spot& sp : g_spots) if (sp.kind == Use::PutDown) best = &sp;
+    if (best && best->kind != Use::PutDown) {
+        drawRect(bx - 0.003f, by - 0.005f, 0.006f, 0.010f, 0xFFFFFFC0);
+        drawText(best->label.c_str(), bx, by + 0.008f, 0.017f, 0xFFFFFFE0, 1);
+    }
+    if (best) {
+        std::string line = "E / D-pad right:  " + best->tap;
+        if (!best->hold.empty()) line += "      Hold:  " + best->hold;
+        drawRect(0.30f, 0.76f, 0.40f, 0.045f, 0x000000A0);  // above the game's own prompts (bottom centre)
+        drawText(line.c_str(), 0.5f, 0.769f, 0.022f, 0xFFFFFFFF, 1);
+    }
+    const bool tap = g_tapQueued.exchange(false);
+    if (g_keyDown && !g_useWas) g_holdFired = false;
+    if (best && g_keyDown && !best->hold.empty() && !g_holdFired && now - g_keyDownAt > 0.7) g_holdFired = true, act(*best, true);
+    if (best && tap && !g_holdFired) act(*best, false);
+    g_useWas = g_keyDown;
+}
+
 // lab: homes list|enter ID|buy ID|leave|sign ID
 std::string lab(const std::string& sub, const std::string& arg) {
     if (!g_loaded) load();
@@ -1002,6 +1398,92 @@ std::string lab(const std::string& sub, const std::string& arg) {
     if (sub == "buy") { const int i = find(arg); if (i < 0) return "no such home"; buy(i, false); return "buying"; }
     if (sub == "fixer") { const int i = find(arg); if (i < 0) return "no such home"; buy(i, true); return "buying as a fixer-upper"; }
     if (sub == "sell") { const int i = find(arg); if (i < 0) return "no such home"; g_ini.seti("own." + g_homes[size_t(i)].id, 1); sell(i); return "selling"; }
+    if (sub == "test" || sub == "testfixer") {  // owned for testing, nothing paid; "homes untest <id>" wipes it, nothing refunded
+        const int i = find(arg);
+        if (i < 0) return "no such home";
+        const std::string id = g_homes[size_t(i)].id;
+        g_ini.seti("own." + id, 1), g_ini.seti("test." + id, 1), g_ini.set("paid." + id, "0");
+        if (sub == "testfixer") g_ini.seti("fixer." + id, 1), g_ini.seti("cond." + id, 35), g_ini.set("done." + id, "|");
+        saveIni();
+        updateBlips();
+        return "owned for testing: " + g_homes[size_t(i)].label;
+    }
+    if (sub == "untest") {
+        const int i = find(arg);
+        if (i < 0) return "no such home";
+        const std::string id = g_homes[size_t(i)].id;
+        if (g_ini.geti("test." + id, 0) != 1) return "not a test home";
+        for (size_t k = g_pieces.size(); k-- > 0;)
+            if (g_pieces[k].home == id) { game::deleteEntity(g_pieces[k].e); g_pieces.erase(g_pieces.begin() + long(k)); }
+        saveFurniture();
+        for (const char* k : {"own.", "paid.", "fixer.", "cond.", "done.", "safe.", "door.", "test."}) g_ini.set(std::string(k) + id, "");
+        saveIni();
+        dropBlip(g_homes[size_t(i)]);
+        updateBlips();
+        return "test home wiped: " + g_homes[size_t(i)].label;
+    }
+    if (sub == "list") {  // id=label $price @x,y (nearest first)
+        const Vector3 me = game::coords(game::me());
+        std::vector<int> o;
+        for (int i = 0; i < int(g_homes.size()); ++i) o.push_back(i);
+        std::sort(o.begin(), o.end(), [&](int a, int b) { return game::dist(me, g_homes[size_t(a)].origin) < game::dist(me, g_homes[size_t(b)].origin); });
+        std::string r;
+        for (int k = 0; k < 12 && k < int(o.size()); ++k) {
+            const Home& h = g_homes[size_t(o[size_t(k)])];
+            r += util::fmt("%s=%s $%lld %.0fm %s; ", h.id.c_str(), h.label.c_str(), (long long)h.price, game::dist(me, h.origin), fixer(h) || owned(h) ? "(owned)" : "");
+        }
+        return r;
+    }
+    if (sub == "closest") {  // closest <model> <radius>: does GET_CLOSEST_OBJECT_OF_TYPE find it, called which way
+        const size_t sp = arg.find(' ');
+        const std::string model = arg.substr(0, sp);
+        const float r = sp == std::string::npos ? 5.f : strtof(arg.c_str() + sp + 1, nullptr);
+        const Vector3 me = game::coords(game::me());
+        const uint32_t hsh = uint32_t(util::modelKey(model));
+        const Entity a = vh::invoke<Entity>(0xB6C9BC961EBC05DDull, me, r, hsh, FALSE, FALSE, FALSE);
+        const Entity b = vh::invoke<Entity>(0xB6C9BC961EBC05DDull, me.x, me.y, me.z, r, hsh, FALSE, FALSE, FALSE);
+        return util::fmt("%s %08X: vec %d (%.1f %.1f %.1f), xyz %d (%.1f %.1f %.1f)", model.c_str(), hsh, game::exists(a) ? 1 : 0, game::coords(a).x, game::coords(a).y,
+                         game::coords(a).z, game::exists(b) ? 1 : 0, game::coords(b).x, game::coords(b).y, game::coords(b).z);
+    }
+    if (sub == "testpiece") {  // a piece put in a test home for free (homes untest takes it away with the home)
+        const int hi = homeYouAreIn();
+        if (hi < 0 || g_ini.geti("test." + g_homes[size_t(hi)].id, 0) != 1) return "stand in a test home";
+        for (const Furn& f : g_furn)
+            if (f.model == arg) {
+                jobs::post("test piece", [f, hi] {
+                    Piece p;
+                    p.home = g_homes[size_t(hi)].id, p.model = f.model, p.label = f.label, p.key = util::modelKey(f.model), p.price = 0;
+                    p.at = floorAhead(g_ahead), p.heading = game::heading(game::me()) + 3.14159f;
+                    std::string why;
+                    if (!makePiece(&p, &why)) return util::log("homes: test piece: %s", why.c_str());
+                    g_pieces.push_back(p);
+                    saveFurniture();
+                });
+                return "placing " + f.label;
+            }
+        return "no such furniture";
+    }
+    if (sub == "spots") {
+        std::string o;
+        const Vector3 me = game::coords(game::me());
+        for (const Spot& sp : g_spots)
+            o += util::fmt("%d %s %.1f m (%.2f %.2f %.2f); ", int(sp.kind), sp.label.c_str(), game::dist(me, sp.at), sp.at.x, sp.at.y, sp.at.z);
+        for (const auto& kv : g_safes) o += util::fmt("safe %s exists %d at %.2f %.2f %.2f; ", kv.first.c_str(), game::exists(kv.second) ? 1 : 0,
+                                                     game::coords(kv.second).x, game::coords(kv.second).y, game::coords(kv.second).z);
+        const Vector3 cam = CAM::GET_FINAL_RENDERED_CAM_COORD(), dir = camDir();
+        o += util::fmt("cam %.1f %.1f %.1f dir %.2f %.2f %.2f; ", cam.x, cam.y, cam.z, dir.x, dir.y, dir.z);
+        for (const Spot& sp : g_spots)
+            if (sp.kind == Use::DoorIn)
+                for (float t = 1.f; t < 45.f; t += 1.f) {
+                    const Vector3 q = game::vec(cam.x + dir.x * t, cam.y + dir.y * t, cam.z + dir.z * t);
+                    if (onFootprint(g_homes[size_t(sp.home)], q, 1.f)) { o += util::fmt("over the house at %.0f m; ", t); break; }
+                }
+        { const Home& h0 = g_homes[size_t(g_spots.empty() ? 0 : g_spots[0].home)];
+          for (const Room& r : h0.roomList) o += util::fmt("room %.1f %.1f %.1fx%.1f; ", r.x, r.y, r.w, r.d);
+          o += util::fmt("origin %.1f %.1f %.1f turn %.2f lz %.1f; ", h0.origin.x, h0.origin.y, h0.origin.z, h0.turn, h0.lz); }
+        return o + util::fmt("beds %zu", g_beds.size());
+    }
+    if (sub == "resafe") { const int i = homeYouAreIn(); if (i < 0) return "not in a home"; g_ini.set("safeat." + g_homes[size_t(i)].id, ""); saveIni(); game::deleteEntity(g_safes[g_homes[size_t(i)].id]); g_jobSpotsDone.clear(); return "safe moves"; }
     if (sub == "repair") { const int i = homeYouAreIn(); if (i < 0) return "not in a home"; startRepair(i, nextTask(g_homes[size_t(i)], -1)); return "repairing"; }
     if (sub == "partner") { jobs::post("partner", [] { partnerPed(true); }); return "partner"; }
     if (sub == "sleep") { sleepHere(); return "sleeping"; }

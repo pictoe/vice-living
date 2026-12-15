@@ -643,6 +643,16 @@ std::string lab(const std::string& sub, const std::string& arg) {
         g_ini.save(iniPath(), "Vice Living phone studio: fail.<key>=1 is skipped next time (delete the line to try again)");
         return "studio set here";
     }
+    if (sub == "look") {  // look FX FY FZ TX TY TZ [secs]: a camera at F looking at T for a while (testing what's where; you aren't moved)
+        float v[7] = {0, 0, 0, 0, 0, 0, 6};
+        const int n = sscanf(arg.c_str(), "%f %f %f %f %f %f %f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6]);
+        if (n < 6) return "look FX FY FZ TX TY TZ [secs]";
+        jobs::post("look", [v] {
+            for (double t0 = util::now(); util::now() - t0 < v[6];) { camAt(game::vec(v[0], v[1], v[2]), game::vec(v[3], v[4], v[5]), 55.f); WAIT(0); }
+            camOff();
+        });
+        return "looking";
+    }
     if (sub == "stop") { g_stop = true; return "stopping"; }
     if (sub == "status")
         return g_on ? util::fmt("shooting %s: %d new, %d had, %d failed, %d left", g_what.c_str(), g_done, g_had, g_failed, g_left)

@@ -3,6 +3,7 @@
 #include "kerosene.h"
 
 HMODULE g_module = nullptr;
+namespace homes { void frame(double now); void onKey(DWORD key, BOOL wasDown, BOOL isUp); }  // using the things in your homes (homes.cpp)
 
 namespace {
 // Developer commands without Kerosene's lab: a line in ViceLiving\command.txt ("phone shoot homes 5", "homes ...",
@@ -49,6 +50,7 @@ void mainScript() {
         models::validateSome(40);
         teleport::tick(now);
         homes::tick(now);
+        homes::frame(now);
         garage::tick(now);
         biz::tick(now);
         phone::tick(now);
@@ -63,13 +65,17 @@ bool on() { return false; }
 void add(const char*, double) {}
 }  // namespace perflog
 
+void onKeyEvent(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDown, BOOL isUp) { homes::onKey(key, wasDown, isUp); }
+
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {
         g_module = module;
         DisableThreadLibraryCalls(module);
         scriptRegister(module, mainScript);
         scriptRegister(module, jobs::workerMain);
+        keyboardHandlerRegister(onKeyEvent);
     } else if (reason == DLL_PROCESS_DETACH) {
+        keyboardHandlerUnregister(onKeyEvent);
         scriptUnregister(module);
     }
     return TRUE;
