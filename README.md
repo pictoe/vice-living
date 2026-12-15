@@ -19,8 +19,8 @@ Big purchases are paid from BuckMe (the bank). Pocket cash covers the rest.
 ## Install
 
 1. Copy `ViceLiving.asi` into the runner's `mods\` folder.
-2. Copy the `ViceLiving` data folder into the same `mods\` folder. It holds the lists of homes, furniture and places, and the photos.
-3. Run `python phone-apps\install.py <runner folder>`. This writes the four apps into `scripts\phone_kit\apps\living-*`.
+2. Copy the `ViceLiving` data folder into the same `mods\` folder. It holds the lists of homes, furniture and places, and the photos (if you have them).
+3. Run `python phone-apps\install.py <runner folder>`. This writes the five apps into `scripts\phone_kit\apps\living-*`.
 
 ## On the phone
 
