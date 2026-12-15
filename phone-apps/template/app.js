@@ -110,8 +110,8 @@ const VIEWS = {
           btn('Sell for 70%', `confirm2(this, () => ask('homes','sell',${id},'Selling'))`, 'sv-destructive');
       } else {
         b += `<div class="price">${money(x.price)}</div>` +
-          btn('Buy · ' + money(x.price), `ask('homes','buy',${id},'Buying')`) +
-          btn('Buy as a fixer-upper · ' + money(x.fixer), `ask('homes','fixer',${id},'Buying')`, 'sv-outline') +
+          btn('Buy · ' + money(x.price), `confirm2(this, () => ask('homes','buy',${id},'Buying'), 'Press again to buy')`) +
+          btn('Buy as a fixer-upper · ' + money(x.fixer), `confirm2(this, () => ask('homes','fixer',${id},'Buying'), 'Press again to buy')`, 'sv-outline') +
           btn('Look Inside', `ask('homes','look',${id},'Going inside')`, 'sv-outline') +
           btn('Go There', `ask('homes','go',${id},'Going there')`, 'sv-outline');
       }
@@ -137,7 +137,7 @@ const VIEWS = {
       const x = dealer.find((y) => y.id === h[1]);
       if (!x) return page('Gone', '<div class="empty">Not sold any more.</div>');
       return page(x.name, hero(photo(x.id), x.name) + `<div class="line">${esc(x.cat)}</div><div class="price">${money(x.price)}</div>` +
-        btn('Buy · ' + money(x.price), `ask('garage','buy','${x.id}','Buying')`) +
+        btn('Buy · ' + money(x.price), `confirm2(this, () => ask('garage','buy','${x.id}','Buying'), 'Press again to buy')`) +
         '<div class="note">Delivered beside you and kept in your garage, with its paint and parts.</div>', bank());
     }
     if (h[0] === 'mycar') {
@@ -166,7 +166,7 @@ const VIEWS = {
       const x = all.find((y) => y.id === h[1]);
       if (!x) return page('Gone', '');
       return page(x.name, hero('photos/' + x.id + '.jpg', x.name) + `<div class="line">${esc(x.cat)}</div><div class="price">${money(x.price)}</div>` +
-        (C.inHome ? btn('Buy · ' + money(x.price), `ask('homes','furn','${x.id}','Buying')`) : '<div class="note">Go inside one of your homes first: it\'s delivered in front of you.</div>'), where);
+        (C.inHome ? btn('Buy · ' + money(x.price), `confirm2(this, () => ask('homes','furn','${x.id}','Buying'), 'Press again to buy')`) : '<div class="note">Go inside one of your homes first: it\'s delivered in front of you.</div>'), where);
     }
     if (h[0] === 'cat') {
       const list = all.filter((x) => x.cat === h[1]).sort((a, b) => a.price - b.price);
@@ -188,7 +188,7 @@ const VIEWS = {
       let b = hero('photos/' + x.id + '.jpg', x.name) + `<div class="line">${esc(x.cat)} · ${esc(x.area)}</div>` +
         `<div class="price">${x.owned ? 'Yours' : money(x.price)}</div><div class="note">Pays ${money(x.income)} every in-game day, at midnight, into BuckMe.</div>`;
       b += x.owned ? btn('Go There', `ask('biz','go',${id},'Going there')`) + btn('Sell for 70%', `confirm2(this, () => ask('biz','sell',${id},'Selling'))`, 'sv-destructive')
-                   : btn('Buy · ' + money(x.price), `ask('biz','buy',${id},'Buying')`) + btn('Go There', `ask('biz','go',${id},'Going there')`, 'sv-outline');
+                   : btn('Buy · ' + money(x.price), `confirm2(this, () => ask('biz','buy',${id},'Buying'), 'Press again to buy')`) + btn('Go There', `ask('biz','go',${id},'Going there')`, 'sv-outline');
       return page(x.name, b, bank());
     }
     if (h[0] === 'mine') return page('My Businesses', all.filter((x) => x.owned).map(bc).join('') || '<div class="empty">None yet.</div>', `${money(C.bizIncome || 0)} a day`);
@@ -203,10 +203,12 @@ const VIEWS = {
 };
 
 // Selling: press twice.
-function confirm2(el, fn) {
+// Buying and selling take two presses: a detail page opens with its first button chosen, so one press too many
+// would otherwise spend real BuckMe money.
+function confirm2(el, fn, text) {
   if (el.dataset.armed) { fn(); return; }
   el.dataset.armed = '1';
-  el.textContent = 'Press again to sell';
+  el.textContent = text ? text + ' · ' + el.textContent.replace(/^Buy( as a fixer-upper)? · /, '') : 'Press again to sell';
   setTimeout(() => { delete el.dataset.armed; render(); }, 4000);
 }
 
