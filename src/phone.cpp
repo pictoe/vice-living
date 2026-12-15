@@ -381,7 +381,7 @@ void shootThings(bool cars, int most) {
             const bool ok = vspawn::object(j.key, at, &o, &why);
             game::releaseModel(j.key);
             if (!ok) { fail(key, why); continue; }
-            ENTITY::SET_ENTITY_HEADING(o, faceHeading);
+            ENTITY::SET_ENTITY_HEADING(o, faceHeading + 3.14159265f);  // furniture's front is the other way round from a car's (sofas showed their backs)
             ENTITY::FREEZE_ENTITY_POSITION(o, TRUE);
             frame(o, d, toCam);
             wait(1.0);
