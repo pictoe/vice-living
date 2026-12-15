@@ -49,7 +49,7 @@ A free camera over the home you're in, as in The Sims. Open the app and choose *
 | Fly | left stick | WASD |
 | Up / down | RT / LT | Space / Q |
 | Look | right stick | mouse |
-| Faster | LB held | Shift |
+| Faster | left stick pressed in (L3) | Shift |
 | Pick up the thing under the crosshair, then put it down | A | Enter or left click |
 | Turn what you hold (tap: 15°, hold: keeps turning) | LB / RB | Z / X |
 | Put it in storage | X | Delete |
