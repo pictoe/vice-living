@@ -58,6 +58,9 @@ void add(const char*, double) {}
 // creator lets that change stand instead of putting its whole outfit back.
 extern "C" __declspec(dllexport) void CreatorWholeHold() { creator::wholeHold(); }
 
+// Other mods ask this before acting on a button (Vice Living: D-pad right, which menus use too).
+extern "C" __declspec(dllexport) int CreatorMenuOpen() { return ui::isOpen() || ui::textInputActive() ? 1 : 0; }
+
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     switch (reason) {
     case DLL_PROCESS_ATTACH:
