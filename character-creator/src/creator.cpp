@@ -1675,6 +1675,26 @@ int buildMenu() {
     return g_root;
 }
 
+void wholeHold();
+// A Kerosene that counts its look changes (KeroseneLookChanges, the public Kerosene once it has it): when the count has
+// moved, the player just picked clothes, an outfit or a body there, so that change is let stand as with CreatorWholeHold
+// (which older or other Kerosene builds call directly instead).
+void keroseneLooks() {
+    static HMODULE mod = nullptr;
+    static unsigned (*count)() = nullptr;
+    static unsigned last = 0;
+    static bool have = false;
+    HMODULE now = GetModuleHandleW(L"Kerosene.asi");
+    if (now != mod) mod = now, have = false, count = now ? reinterpret_cast<unsigned (*)()>(reinterpret_cast<void*>(GetProcAddress(now, "KeroseneLookChanges"))) : nullptr;
+    if (!count) return;
+    const unsigned n = count();
+    if (have && n != last) {
+        wholeHold();
+        util::log("creator: Kerosene changed your look: your pick stays");
+    }
+    last = n, have = true;
+}
+
 void tick(double now) {
     if (!g_loaded) { load(); g_iniTime = iniTime(); }
     if (g_dirtyAt && now - g_dirtyAt > 0.5) {
@@ -1689,6 +1709,7 @@ void tick(double now) {
     if (!g_catalogRead && game::me().valid()) readCatalog();
     testTick(now);
     keepTick(now);
+    keroseneLooks();
 }
 
 void wholeHold() {
