@@ -27,7 +27,10 @@ struct Home {
     std::vector<Room> roomList;
     int blip = 0;
 };
-struct Piece { std::string home, model, label; uint64_t key = 0; Vector3 at{}; float heading = 0; Entity e; bool trying = false; double next = 0; int price = 0; };
+// A piece of furniture in one of your homes. stored: in the home's storage (bought, not placed yet, or put away), not in the
+// world. house: one of the house's own things you moved or put away (its model is "0x<key>"; it can't be sold).
+struct Piece { std::string home, model, label; uint64_t key = 0; Vector3 at{}; float heading = 0; Entity e; bool trying = false; double next = 0; int price = 0;
+               bool stored = false, house = false; };
 struct Furn { std::string cat, model, label; int price; };
 
 std::vector<Home> g_homes;
@@ -220,7 +223,9 @@ void load() {
         const std::vector<std::string> f = util::split(l, '|');
         if (l.empty() || l[0] == '#' || f.size() < 7) continue;
         Piece p;
-        p.home = f[0], p.model = f[1], p.label = f[2], p.key = util::modelKey(f[1]);
+        p.home = f[0], p.model = f[1], p.label = f[2];
+        p.key = f[1].rfind("0x", 0) == 0 ? strtoull(f[1].c_str() + 2, nullptr, 16) : util::modelKey(f[1]);
+        p.stored = f.size() > 8 && f[8] == "1", p.house = f.size() > 9 && f[9] == "1";
         p.at = game::vec(strtof(f[3].c_str(), nullptr), strtof(f[4].c_str(), nullptr), strtof(f[5].c_str(), nullptr));
         p.heading = strtof(f[6].c_str(), nullptr), p.price = f.size() > 7 ? atoi(f[7].c_str()) : 0;
         g_pieces.push_back(p);
@@ -228,8 +233,10 @@ void load() {
     util::log("homes: %zu homes, %zu furniture models, %zu pieces placed", g_homes.size(), g_furn.size(), g_pieces.size());
 }
 void saveFurniture() {
-    std::string out = "# Vice Living: furniture in your homes. home|model|label|x|y|z|heading|price paid\n";
-    for (const Piece& p : g_pieces) out += util::fmt("%s|%s|%s|%.3f|%.3f|%.3f|%.3f|%d\n", p.home.c_str(), p.model.c_str(), p.label.c_str(), p.at.x, p.at.y, p.at.z, p.heading, p.price);
+    std::string out = "# Vice Living: furniture in your homes. home|model|label|x|y|z|heading|price paid|in storage|the house's own\n";
+    for (const Piece& p : g_pieces)
+        out += util::fmt("%s|%s|%s|%.3f|%.3f|%.3f|%.3f|%d|%d|%d\n", p.home.c_str(), p.model.c_str(), p.label.c_str(), p.at.x, p.at.y, p.at.z, p.heading, p.price,
+                         p.stored ? 1 : 0, p.house ? 1 : 0);
     util::writeFile(furnPath(), out);
 }
 
@@ -573,13 +580,13 @@ void buyPiece(const Furn f) {
         Piece p;
         p.home = g_homes[size_t(hi)].id, p.model = f.model, p.label = f.label, p.key = util::modelKey(f.model), p.price = f.price;
         p.at = floorAhead(g_ahead), p.heading = game::heading(game::me()) + 3.14159f;
-        std::string why;
-        if (!makePiece(&p, &why)) return util::notify("%s: %s", f.label.c_str(), why.c_str());
-        if (!pay(f.price, &how)) { game::deleteEntity(p.e); return util::notify("%s", how.c_str()); }
+        p.stored = true;  // into the home's storage: Rearrange House (the phone) puts it where you want it
+        if (!game::loadModel(p.key, 8000)) return util::notify("%s: the game has no model of that name", f.label.c_str());
+        game::releaseModel(p.key);
+        if (!pay(f.price, &how)) return util::notify("%s", how.c_str());
         g_pieces.push_back(p);
-        g_selPiece = int(g_pieces.size()) - 1;
         saveFurniture();
-        util::notify("%s delivered (%s, %s)", f.label.c_str(), money(f.price).c_str(), how.c_str());
+        util::notify("%s bought (%s, %s). It's in storage: open Rearrange House on the phone to place it", f.label.c_str(), money(f.price).c_str(), how.c_str());
         ui::refresh();
     });
 }
@@ -1003,7 +1010,7 @@ void tick(double now) {
         }
     }
     for (Piece& p : g_pieces) {
-        if (p.trying || now < p.next || game::exists(p.e) || game::dist(at, p.at) > 80.f) continue;
+        if (p.stored || p.trying || now < p.next || game::exists(p.e) || game::dist(at, p.at) > 80.f) continue;
         p.trying = true, p.next = now + 15.0;
         const uint64_t key = p.key;
         const Vector3 where = p.at;
@@ -1020,6 +1027,8 @@ void tick(double now) {
     }
 }
 
+
+namespace build { void forgetHome(const std::string& id); }  // Rearrange House (below)
 
 // ---- living in a home (2026-12-15): things in the house are used where they are, with D-pad right (E on a keyboard,
 // which the game's own bindings give D-pad right). The phone apps only shop. Tap to use; some things also take a hold.
@@ -1102,6 +1111,7 @@ bool safeSpot(Home& h, Vector3* at_, float* hd) {
     return true;
 }
 void clearHomeThings(const std::string& id) {
+    build::forgetHome(id);
     auto s = g_safes.find(id);
     if (s != g_safes.end()) game::deleteEntity(s->second), g_safes.erase(s);
     for (auto it = g_jobItems.begin(); it != g_jobItems.end();)
@@ -1320,8 +1330,507 @@ void act(const Spot& sp, bool hold) {
 }
 }  // namespace
 
+
+// ---- Rearrange House (2026-12-15): a free camera over the home you're in, as in The Sims. Opened from the phone's
+// Rearrange House app. Everything that's an object can be moved, turned or put in storage, the house's own furniture
+// too; what you buy waits in storage until you place it here. The house's own things are never changed in the game's
+// files: one you move is hidden where it stood and a copy of it is yours (a piece with house=1); one you put away is
+// hidden and waits in storage. The hidden ones are found again (and hidden again) whenever the game makes them anew.
+namespace build {
+struct Gone { std::string home; uint64_t key = 0; Vector3 at{}; Entity e; double next = 0; };
+std::vector<Gone> g_gone;
+bool g_goneLoaded = false;
+std::wstring gonePath() { return util::dataDir() + L"homes-rearranged.txt"; }
+void loadGone() {
+    g_goneLoaded = true;
+    g_gone.clear();
+    for (const std::string& raw : util::readLines(gonePath())) {
+        const std::vector<std::string> f = util::split(util::trim(raw), '|');
+        if (f.size() < 5 || f[0].empty() || f[0][0] == '#') continue;
+        Gone g;
+        g.home = f[0], g.key = strtoull(f[1].c_str(), nullptr, 16);
+        g.at = game::vec(strtof(f[2].c_str(), nullptr), strtof(f[3].c_str(), nullptr), strtof(f[4].c_str(), nullptr));
+        g_gone.push_back(g);
+    }
+}
+void saveGone() {
+    std::string out = "# Vice Living: the house's own things you moved or put away (hidden where they stood). home|model key|x|y|z\n";
+    for (const Gone& g : g_gone) out += util::fmt("%s|%016llX|%.3f|%.3f|%.3f\n", g.home.c_str(), (unsigned long long)g.key, g.at.x, g.at.y, g.at.z);
+    util::writeFile(gonePath(), out);
+}
+void hideObj(const Entity& e) {
+    ENTITY::SET_ENTITY_VISIBLE(e, FALSE);
+    ENTITY::SET_ENTITY_COLLISION(e, FALSE, FALSE, 0);
+}
+
+// A probe: what's first along a line (flags 1 the map, 16 objects), and the surface's slope.
+struct Hit { bool ok = false; Vector3 at{}, normal{}; Entity e; };
+Hit probe(Vector3 a, Vector3 b, int flags, const Entity& ignore) {
+    Hit r;
+    const int h = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(a, b, flags, ignore, 7);
+    alignas(16) uint64_t hit[2] = {}, ent[2] = {};
+    alignas(16) float end[4] = {}, nrm[4] = {};
+    if (vh::invoke<uint32_t>(0xAEF704E212175383ull, h, hit, end, nrm, ent, FALSE) != 2 || !(hit[0] & 0xFF) || !std::isfinite(end[2])) return r;
+    r.ok = true, r.at = game::vec(end[0], end[1], end[2]), r.normal = game::vec(nrm[0], nrm[1], nrm[2]);
+    r.e.a = ent[0], r.e.b = ent[1];
+    return r;
+}
+// The house's own object of this model at this spot, if the game has made it (lines through where it stands).
+Entity findObject(uint64_t key, Vector3 at) {
+    const Vector3 ends[][2] = {
+        {game::vec(at.x, at.y, at.z + 2.5f), game::vec(at.x, at.y, at.z - 0.3f)},
+        {game::vec(at.x + 1.2f, at.y, at.z + 0.4f), game::vec(at.x - 1.2f, at.y, at.z + 0.4f)},
+        {game::vec(at.x, at.y + 1.2f, at.z + 0.4f), game::vec(at.x, at.y - 1.2f, at.z + 0.4f)},
+        {game::vec(at.x - 1.2f, at.y, at.z + 0.9f), game::vec(at.x + 1.2f, at.y, at.z + 0.9f)},
+        {game::vec(at.x, at.y - 1.2f, at.z + 0.9f), game::vec(at.x, at.y + 1.2f, at.z + 0.9f)},
+    };
+    for (const auto& l : ends) {
+        const Hit h = probe(l[0], l[1], 16, game::me());
+        if (h.ok && game::exists(h.e) && game::modelOf(h.e) == key && std::hypot(game::coords(h.e).x - at.x, game::coords(h.e).y - at.y) < 0.4f) return h.e;
+    }
+    return Entity{};
+}
+// Twice a second: near your home, its moved and stored house things stay hidden (the game makes them again when the
+// house comes back into view).
+void keepGone(double now) {
+    if (!g_goneLoaded) loadGone();
+    const Vector3 me = game::coords(game::me());
+    for (Gone& g : g_gone) {
+        if (game::dist(me, g.at) > 50.f) { g.e = Entity{}; continue; }
+        if (game::exists(g.e) && game::modelOf(g.e) == g.key) {
+            if (ENTITY::IS_ENTITY_VISIBLE(g.e)) hideObj(g.e);
+            continue;
+        }
+        if (now < g.next) continue;
+        g.next = now + 2.0;
+        g.e = findObject(g.key, g.at);
+        if (game::exists(g.e)) hideObj(g.e);
+    }
+}
+void forgetHome(const std::string& id) {  // the home was sold: its own things come back
+    for (size_t k = g_gone.size(); k-- > 0;)
+        if (g_gone[k].home == id) {
+            if (game::exists(g_gone[k].e)) ENTITY::SET_ENTITY_VISIBLE(g_gone[k].e, TRUE), ENTITY::SET_ENTITY_COLLISION(g_gone[k].e, TRUE, TRUE, 0);
+            g_gone.erase(g_gone.begin() + long(k));
+        }
+    saveGone();
+}
+
+// A name for the house's own model: the furniture list's, if it's there.
+std::string houseName(uint64_t key) {
+    static std::map<uint64_t, std::string> names;
+    if (names.empty())
+        for (const Furn& f : g_furn) names[util::modelKey(f.model)] = f.label;
+    auto it = names.find(key);
+    return it != names.end() ? it->second : "The house's own";
+}
+
+// ---- the mode ----
+bool g_want = false, g_on = false;
+int g_home = -1;
+int g_cam = -1;
+Vector3 g_pos{}, g_vel{};
+float g_yaw = 0, g_pitch = 0;
+Vector3 g_lastGp{};
+bool g_haveGp = false;
+double g_last = 0;
+bool g_down[256] = {};
+std::vector<int> g_presses;  // keys and pad buttons pressed since the last frame
+Entity g_hover;
+int g_hoverPiece = -1;       // the piece under the crosshair, or -1 (the house's own thing: g_hover only)
+Hit g_aim;                   // where the crosshair rests
+int g_held = -1;             // the piece being moved
+Vector3 g_heldFrom{};
+float g_heldFromHd = 0, g_heldHd = 0, g_heldLift = 0;
+bool g_heldFromStore = false;
+bool g_busy = false;         // a copy or a piece from storage is being made
+bool g_tray = false;
+int g_traySel = 0;
+double g_discardArmed = 0;
+double g_turnSince = 0;
+bool g_mouseWas = false, g_rmouseWas = false;
+std::string g_msg;
+double g_msgUntil = 0;
+double g_afterUntil = 0;     // after leaving: the game gets no keys until the one that ended it is let go (Esc: the pause menu)
+
+void say(const std::string& m) { g_msg = m, g_msgUntil = util::now() + 3.0; util::log("rearrange: %s", m.c_str()); }
+bool held(int vk) { return vk > 0 && vk < 256 && g_down[vk]; }
+using AsyncFn = SHORT(WINAPI*)(int);
+bool mouseDown(int vk) {  // ViceHook's keyboard block hides keys from GetAsyncKeyState: its system call reads them all
+    static AsyncFn fn = [] {
+        HMODULE w = GetModuleHandleW(L"win32u.dll");
+        AsyncFn f = w ? reinterpret_cast<AsyncFn>(GetProcAddress(w, "NtUserGetAsyncKeyState")) : nullptr;
+        return f ? f : &GetAsyncKeyState;
+    }();
+    HWND fg = GetForegroundWindow();
+    DWORD pid = 0;
+    if (fg) GetWindowThreadProcessId(fg, &pid);
+    return pid == GetCurrentProcessId() && (fn(vk) & 0x8000) != 0;
+}
+bool rotDeg() { return game::rotUnitsKnown() && game::rotIsDegrees(); }
+Vector3 dir() { return game::vec(-std::sin(g_yaw) * std::cos(g_pitch), std::cos(g_yaw) * std::cos(g_pitch), std::sin(g_pitch)); }
+std::vector<int> stored() {
+    std::vector<int> v;
+    if (g_home < 0) return v;
+    for (int k = 0; k < int(g_pieces.size()); ++k)
+        if (g_pieces[size_t(k)].stored && g_pieces[size_t(k)].home == g_homes[size_t(g_home)].id) v.push_back(k);
+    return v;
+}
+
+void enterMode() {
+    const int i = homeYouAreIn();
+    if (i < 0 || !owned(g_homes[size_t(i)])) { g_want = false; return util::notify("Rearrange House works inside a home of yours"); }
+    g_cam = CAM::CREATE_CAMERA(util::joaat("DEFAULT_SCRIPTED_CAMERA"), FALSE);
+    if (g_cam < 0) { g_want = false; return util::notify("Rearrange House: the game made no camera"); }
+    g_home = i;
+    const Vector3 gp = CAM::GET_GAMEPLAY_CAM_COORD(), gr = CAM::GET_GAMEPLAY_CAM_ROT(2);
+    const bool deg = game::rotUnitsKnown() ? game::rotIsDegrees() : (std::fabs(gr.x) > 3.2f || std::fabs(gr.z) > 6.4f);
+    const float k = deg ? 0.01745329f : 1.f;
+    g_yaw = gr.z * k, g_pitch = -0.55f;
+    g_pos = game::vec(gp.x, gp.y, gp.z + 1.2f);
+    g_vel = game::vec(0, 0, 0);
+    g_haveGp = false;
+    CAM::SET_CAM_ACTIVE(g_cam, TRUE);
+    CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
+    const Ped me = game::me();
+    ENTITY::FREEZE_ENTITY_POSITION(me, TRUE);
+    ENTITY::SET_ENTITY_VISIBLE(me, FALSE);
+    g_on = true, g_want = false;
+    g_tray = false, g_held = -1, g_presses.clear();
+    say("Rearranging " + g_homes[size_t(i)].label);
+}
+void putBack();
+void leaveMode() {
+    if (g_held >= 0) putBack();
+    if (g_cam >= 0) CAM::SET_CAM_ACTIVE(g_cam, FALSE), CAM::DESTROY_CAM(g_cam, FALSE);
+    g_cam = -1;
+    CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0);
+    STREAMING::CLEAR_FOCUS();
+    const Ped me = game::me();
+    ENTITY::SET_ENTITY_VISIBLE(me, TRUE);
+    ENTITY::FREEZE_ENTITY_POSITION(me, FALSE);
+    g_on = false, g_tray = false;
+    g_afterUntil = util::now() + 3.0;
+    saveFurniture();
+    g_bedsAt = 0, g_spotsAt = 0;
+}
+
+// Picking up: your piece as it is; the house's own thing becomes a piece of yours (a copy where it stands, the original
+// hidden), then is picked up.
+void hold(int k, bool fromStore) {
+    Piece& p = g_pieces[size_t(k)];
+    g_held = k, g_heldFrom = p.at, g_heldFromHd = p.heading, g_heldHd = p.heading, g_heldFromStore = fromStore;
+    float fz = 0;
+    g_heldLift = !fromStore && floorAt(p.at.x, p.at.y, p.at.z + 0.3f, &fz) ? std::clamp(p.at.z - fz, -0.3f, 0.6f) : 0.f;
+    if (game::exists(p.e)) ENTITY::SET_ENTITY_COLLISION(p.e, FALSE, FALSE, 0);
+}
+void takeOver(Entity e, bool thenHold, bool toStore) {
+    const uint64_t key = game::modelOf(e);
+    const Vector3 at = game::coords(e);
+    const float hd = game::heading(e);
+    const std::string id = g_homes[size_t(g_home)].id;
+    Piece p;
+    p.home = id, p.model = util::fmt("0x%016llX", (unsigned long long)key), p.label = houseName(key), p.key = key, p.at = at, p.heading = hd, p.house = true;
+    Gone g;
+    g.home = id, g.key = key, g.at = at, g.e = e;
+    if (toStore) {
+        hideObj(e);
+        p.stored = true;
+        g_pieces.push_back(p), g_gone.push_back(g);
+        saveFurniture(), saveGone();
+        return say(p.label + " put in storage");
+    }
+    g_busy = true;
+    jobs::post("take over", [p, g, thenHold]() mutable {
+        g_busy = false;
+        std::string why;
+        if (!makePiece(&p, &why)) return say(p.label + ": " + why);
+        if (game::exists(g.e)) hideObj(g.e);
+        g_pieces.push_back(p), g_gone.push_back(g);
+        saveFurniture(), saveGone();
+        if (thenHold && g_on) hold(int(g_pieces.size()) - 1, false);
+    });
+}
+void toStorage(int k) {
+    Piece& p = g_pieces[size_t(k)];
+    if (game::exists(p.e)) game::deleteEntity(p.e);
+    p.e = Entity{}, p.stored = true;
+    if (g_held == k) g_held = -1;
+    saveFurniture();
+    say(p.label + " put in storage");
+}
+void takeOut(int k) {  // from storage to the crosshair, picked up
+    Piece& p = g_pieces[size_t(k)];
+    p.at = g_aim.ok ? g_aim.at : game::vec(g_pos.x + dir().x * 3.f, g_pos.y + dir().y * 3.f, g_pos.z - 1.f);
+    p.heading = g_yaw + 3.14159f;
+    g_busy = true;
+    const uint64_t key = p.key;
+    jobs::post("take out", [k, key] {
+        g_busy = false;
+        if (k >= int(g_pieces.size()) || g_pieces[size_t(k)].key != key) return;
+        Piece& q = g_pieces[size_t(k)];
+        std::string why;
+        if (!makePiece(&q, &why)) return say(q.label + ": " + why);
+        q.stored = false;
+        if (g_on) hold(k, true);
+    });
+}
+void putBack() {  // what's held goes back where it was (from storage: back in storage)
+    if (g_held < 0 || g_held >= int(g_pieces.size())) { g_held = -1; return; }
+    Piece& p = g_pieces[size_t(g_held)];
+    if (g_heldFromStore) { const int k = g_held; g_held = -1; toStorage(k); return; }
+    p.at = g_heldFrom, p.heading = g_heldFromHd;
+    if (game::exists(p.e)) {
+        ENTITY::SET_ENTITY_COORDS_NO_OFFSET(p.e, p.at, FALSE, FALSE, FALSE, 0.f);
+        ENTITY::SET_ENTITY_HEADING(p.e, p.heading);
+        ENTITY::SET_ENTITY_COLLISION(p.e, TRUE, TRUE, 0);
+    }
+    g_held = -1;
+}
+void place() {
+    Piece& p = g_pieces[size_t(g_held)];
+    if (game::exists(p.e)) {
+        ENTITY::SET_ENTITY_COLLISION(p.e, TRUE, TRUE, 0);
+        ENTITY::FREEZE_ENTITY_POSITION(p.e, TRUE);
+    }
+    g_held = -1;
+    saveFurniture();
+}
+void discard(int k) {  // from storage: yours sold for half, the house's thrown away
+    const Piece p = g_pieces[size_t(k)];
+    if (!p.house && p.price > 0) refund(p.price / 2);
+    g_pieces.erase(g_pieces.begin() + long(k));
+    g_selPiece = -1, g_carrying = -1;
+    saveFurniture();
+    say(p.house ? p.label + " thrown away" : p.label + " sold for " + money(p.price / 2));
+}
+
+// Where the held piece goes: on what the crosshair rests on (a floor, a table), out from a wall it's pointed at.
+bool placeAt(Vector3* out) {
+    if (!g_aim.ok) return false;
+    Vector3 a = g_aim.at;
+    if (g_aim.normal.z < 0.6f) a = game::vec(a.x + g_aim.normal.x * 0.4f, a.y + g_aim.normal.y * 0.4f, a.z);
+    float z = 0;
+    if (g_aim.normal.z >= 0.6f) z = a.z;
+    else if (!floorAt(a.x, a.y, a.z + 0.2f, &z)) return false;
+    *out = game::vec(a.x, a.y, z + g_heldLift);
+    return true;
+}
+
+void act(int vk) {
+    const bool ok = vk == VK_RETURN || vk == VK_GAMEPAD_A || vk == VK_LBUTTON;
+    const bool del = vk == VK_DELETE || vk == VK_GAMEPAD_X;
+    const bool back = vk == VK_ESCAPE || vk == VK_GAMEPAD_B || vk == VK_RBUTTON;
+    const bool trayKey = vk == VK_TAB || vk == VK_GAMEPAD_Y;
+    if (g_busy) return;
+    if (g_tray) {
+        std::vector<int> st = stored();
+        if (st.empty()) g_tray = false;
+        if (vk == VK_LEFT || vk == VK_GAMEPAD_DPAD_LEFT || vk == 'A') g_traySel = std::max(0, g_traySel - 1), g_discardArmed = 0;
+        else if (vk == VK_RIGHT || vk == VK_GAMEPAD_DPAD_RIGHT || vk == 'D') g_traySel = std::min(int(st.size()) - 1, g_traySel + 1), g_discardArmed = 0;
+        else if (ok && !st.empty()) { g_tray = false; takeOut(st[size_t(std::clamp(g_traySel, 0, int(st.size()) - 1))]); }
+        else if (del && !st.empty()) {
+            if (util::now() < g_discardArmed) { g_discardArmed = 0; discard(st[size_t(std::clamp(g_traySel, 0, int(st.size()) - 1))]); }
+            else { g_discardArmed = util::now() + 3.0; }
+        } else if (back || trayKey) g_tray = false;
+        return;
+    }
+    if (g_held >= 0) {
+        if (ok) place();
+        else if (del) toStorage(g_held);
+        else if (back) putBack();
+        return;
+    }
+    if (ok) {
+        if (g_hoverPiece >= 0) hold(g_hoverPiece, false);
+        else if (game::exists(g_hover)) takeOver(g_hover, true, false);
+    } else if (del) {
+        if (g_hoverPiece >= 0) toStorage(g_hoverPiece);
+        else if (game::exists(g_hover)) takeOver(g_hover, false, true);
+    } else if (trayKey) {
+        if (stored().empty()) say("Storage is empty: buy furniture on the phone, or put things away here");
+        else g_tray = true, g_traySel = std::clamp(g_traySel, 0, int(stored().size()) - 1);
+    } else if (back) leaveMode();
+}
+
+// What's under the crosshair: a piece of yours, or the house's own object (inside the home, not the safe or a job's tool).
+void aim() {
+    const Vector3 d = dir();
+    const Entity heldE = g_held >= 0 ? g_pieces[size_t(g_held)].e : Entity{};
+    g_aim = probe(g_pos, game::vec(g_pos.x + d.x * 30.f, g_pos.y + d.y * 30.f, g_pos.z + d.z * 30.f), 17, game::exists(heldE) ? heldE : Entity(game::me()));
+    g_hover = Entity{}, g_hoverPiece = -1;
+    if (g_held >= 0 || !g_aim.ok || !game::exists(g_aim.e) || !ENTITY::IS_ENTITY_AN_OBJECT(g_aim.e)) return;
+    for (int k = 0; k < int(g_pieces.size()); ++k)
+        if (g_pieces[size_t(k)].e == g_aim.e) { g_hoverPiece = k, g_hover = g_aim.e; return; }
+    for (const auto& kv : g_safes) if (kv.second == g_aim.e) return;
+    for (const auto& kv : g_jobItems) if (kv.second == g_aim.e) return;
+    if (!onFootprint(g_homes[size_t(g_home)], game::coords(g_aim.e), 0.5f)) return;
+    g_hover = g_aim.e;
+}
+
+void draw() {
+    drawRect(0.4985f, 0.497f, 0.003f, 0.006f, 0xFFFFFFE0);  // the crosshair
+    if (game::exists(g_hover)) {
+        float x, y;
+        const Vector3 c = game::coords(g_hover);
+        if (game::worldToScreen(game::vec(c.x, c.y, c.z + 0.3f), &x, &y)) {
+            const std::string name = g_hoverPiece >= 0 ? g_pieces[size_t(g_hoverPiece)].label : houseName(game::modelOf(g_hover));
+            const bool yours = g_hoverPiece >= 0 && !g_pieces[size_t(g_hoverPiece)].house;
+            drawText(name.c_str(), x, y - 0.03f, 0.02f, 0xFFFFFFFF, 1);
+            drawText(yours ? "Yours" : "The house's", x, y - 0.006f, 0.014f, 0xFFFFFFB0, 1);
+        }
+    }
+    std::string line;
+    if (g_busy) line = "One moment...";
+    else if (g_tray) {
+        const std::vector<int> st = stored();
+        const int sel = std::clamp(g_traySel, 0, std::max(0, int(st.size()) - 1));
+        drawRect(0.15f, 0.70f, 0.70f, 0.085f, 0x000000C0);
+        drawText(util::fmt("Storage  %d / %d", st.empty() ? 0 : sel + 1, int(st.size())).c_str(), 0.5f, 0.705f, 0.016f, 0xFFFFFFB0, 1);
+        for (int o = -2; o <= 2; ++o) {
+            const int k = sel + o;
+            if (k < 0 || k >= int(st.size())) continue;
+            const Piece& p = g_pieces[size_t(st[size_t(k)])];
+            const std::string t = p.label + (p.house ? "" : "");
+            drawText(t.c_str(), 0.5f + float(o) * 0.14f, 0.735f, o == 0 ? 0.021f : 0.016f, o == 0 ? 0xFFFFFFFF : 0xFFFFFF90, 1);
+        }
+        if (!st.empty()) {
+            const Piece& p = g_pieces[size_t(st[size_t(sel)])];
+            line = std::string("Left / Right: choose      A / Enter: place it      ") +
+                   (util::now() < g_discardArmed ? (p.house ? "X / Delete again: throw it away" : "X / Delete again: sell for " + money(p.price / 2))
+                                                 : (p.house ? "X / Delete: throw away" : "X / Delete: sell")) + "      B / Esc: close";
+        }
+    } else if (g_held >= 0) line = "A / Enter / Click: put it here      LB RB / Z X: turn      X / Delete: to storage      B / Esc: put it back";
+    else {
+        const int n = int(stored().size());
+        line = (game::exists(g_hover) ? "A / Enter / Click: move it      X / Delete: put it in storage      " : "") +
+               util::fmt("Y / Tab: storage (%d)      B / Esc: done", n);
+    }
+    if (!line.empty()) {
+        drawRect(0.10f, 0.80f, 0.80f, 0.045f, 0x000000A0);
+        drawText(line.c_str(), 0.5f, 0.809f, 0.019f, 0xFFFFFFFF, 1);
+    }
+    drawText("Fly: WASD / left stick    Up / down: Space, Q / RT, LT    Look: mouse / right stick    Shift: faster", 0.5f, 0.86f, 0.014f, 0xFFFFFF90, 1);
+    if (util::now() < g_msgUntil) {
+        drawRect(0.30f, 0.08f, 0.40f, 0.04f, 0x000000A0);
+        drawText(g_msg.c_str(), 0.5f, 0.088f, 0.018f, 0xFFFFFFFF, 1);
+    }
+}
+
+// Every frame while it's on (true: the mode has the frame).
+bool frame(double now) {
+    if (!g_on && now < g_afterUntil) {
+        util::Pad pd{};
+        const bool padHeld = util::padState(&pd) && (pd.buttons & 0x3000);  // A, B
+        if (held(VK_ESCAPE) || held(VK_RETURN) || padHeld || now < g_afterUntil - 2.6) blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV);
+        else g_afterUntil = 0;
+    }
+    if (g_want && !g_on) {
+        if (PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(game::me(), FALSE)) {  // starts once the phone is put away
+            drawRect(0.30f, 0.08f, 0.40f, 0.04f, 0x000000A0);
+            drawText("Put the phone away (B, or R) to start rearranging", 0.5f, 0.088f, 0.018f, 0xFFFFFFFF, 1);
+            return false;
+        }
+        enterMode();
+        g_last = now;
+    }
+    if (!g_on) return false;
+    const Ped me = game::me();
+    if (!game::exists(me) || ENTITY::IS_ENTITY_DEAD(me)) { leaveMode(); return false; }
+    const float dt = float(std::clamp(now - g_last, 0.0, 0.1));
+    g_last = now;
+    blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV);
+    PLAYER::DISABLE_PLAYER_FIRING(static_cast<Any>(game::player()), TRUE);
+    ENTITY::FREEZE_ENTITY_POSITION(me, TRUE);
+    const bool menus = otherMenuOpen();
+    // the mouse and the right stick turn the game's camera: this one follows its changes
+    const Vector3 gr = CAM::GET_GAMEPLAY_CAM_ROT(2);
+    const float k = rotDeg() || std::fabs(gr.x) > 3.2f || std::fabs(gr.z) > 6.4f ? 0.01745329f : 1.f;
+    if (g_haveGp && !menus) {
+        float dy = (gr.z - g_lastGp.z) * k;
+        while (dy > 3.14159265f) dy -= 6.2831853f;
+        while (dy < -3.14159265f) dy += 6.2831853f;
+        g_yaw += dy;
+        g_pitch = std::clamp(g_pitch + (gr.x - g_lastGp.x) * k, -1.5f, 1.2f);
+    }
+    g_lastGp = gr, g_haveGp = true;
+    // flying
+    util::Pad pad{};
+    const bool havePad = util::padState(&pad);
+    float fx = 0, fy = 0, fz = 0;
+    if (!menus && !g_tray) {
+        if (held('W')) fy += 1;
+        if (held('S')) fy -= 1;
+        if (held('D')) fx += 1;
+        if (held('A')) fx -= 1;
+        if (held(VK_SPACE) || held('E')) fz += 1;
+        if (held('Q') || held('C')) fz -= 1;
+        if (havePad) {
+            auto ax = [](SHORT v) { const float f = float(v) / 32767.f; return std::fabs(f) < 0.18f ? 0.f : f; };
+            fx += ax(pad.lx), fy += ax(pad.ly);
+            fz += float(pad.rightTrigger) / 255.f - float(pad.leftTrigger) / 255.f;
+        }
+    }
+    const float speed = (held(VK_SHIFT) || held(VK_LSHIFT) || (havePad && (pad.buttons & 0x0040))) ? 9.f : 3.5f;
+    const Vector3 fwd = game::vec(-std::sin(g_yaw), std::cos(g_yaw), 0.f), right = game::vec(std::cos(g_yaw), std::sin(g_yaw), 0.f);
+    const Vector3 want = game::vec((fwd.x * fy + right.x * fx) * speed, (fwd.y * fy + right.y * fx) * speed, fz * speed);
+    const float e = std::min(1.f, dt * 8.f);
+    g_vel = game::vec(g_vel.x + (want.x - g_vel.x) * e, g_vel.y + (want.y - g_vel.y) * e, g_vel.z + (want.z - g_vel.z) * e);
+    const Home& h = g_homes[size_t(g_home)];
+    const Vector3 next = game::vec(g_pos.x + g_vel.x * dt, g_pos.y + g_vel.y * dt, g_pos.z + g_vel.z * dt);
+    const float floorZ = h.origin.z + h.lz;
+    if (onFootprint(h, game::vec(next.x, next.y, floorZ + 1.f), 4.f) && next.z > floorZ - 1.f && next.z < floorZ + 14.f) g_pos = next;  // kept over the house
+    else g_vel = game::vec(0, 0, 0);
+    CAM::SET_CAM_COORD(g_cam, g_pos, FALSE);
+    const float ck = rotDeg() ? 57.2957795f : 1.f;
+    CAM::SET_CAM_ROT(g_cam, game::vec(g_pitch * ck, 0.f, g_yaw * ck), 2, FALSE);
+    CAM::SET_CAM_FOV(g_cam, 60.f);
+    STREAMING::SET_FOCUS_POS_AND_VEL(g_pos, game::vec(0, 0, 0));
+    aim();
+    // the held piece follows the crosshair; LB / RB (Z / X) turn it
+    if (g_held >= 0 && g_held < int(g_pieces.size())) {
+        Piece& p = g_pieces[size_t(g_held)];
+        const bool l = held('Z') || (havePad && (pad.buttons & 0x0100)), r = held('X') || (havePad && (pad.buttons & 0x0200));
+        if ((l || r) && !menus) {
+            if (g_turnSince == 0) g_turnSince = now, g_heldHd += (l ? 1.f : -1.f) * 0.2618f;  // a tap: 15 degrees
+            else if (now - g_turnSince > 0.35) g_heldHd += (l ? 1.f : -1.f) * 1.6f * dt;    // held: round it goes
+        } else g_turnSince = 0;
+        Vector3 to;
+        if (placeAt(&to) && game::exists(p.e)) {
+            p.at = to, p.heading = g_heldHd;
+            ENTITY::SET_ENTITY_COORDS_NO_OFFSET(p.e, to, FALSE, FALSE, FALSE, 0.f);
+            ENTITY::SET_ENTITY_HEADING(p.e, g_heldHd);
+        }
+    }
+    // buttons: the keys ViceHook passed on, and the mouse's
+    if (!menus) {
+        const bool lm = mouseDown(VK_LBUTTON), rm = mouseDown(VK_RBUTTON);
+        if (lm && !g_mouseWas) g_presses.push_back(VK_LBUTTON);
+        if (rm && !g_rmouseWas) g_presses.push_back(VK_RBUTTON);
+        g_mouseWas = lm, g_rmouseWas = rm;
+        std::vector<int> ps;
+        ps.swap(g_presses);
+        for (int vk : ps) {
+            if (!g_on) break;
+            if ((vk == VK_GAMEPAD_DPAD_LEFT || vk == VK_GAMEPAD_DPAD_RIGHT) && havePad && (pad.buttons & 0x0300)) continue;  // RB / LB combos: the menus'
+            act(vk);
+        }
+    } else g_presses.clear();
+    if (g_on) draw();
+    return true;
+}
+// Keys from ViceHook (the keyboard, and pad buttons as VK_GAMEPAD_*). True: the mode took it.
+bool key(DWORD k, BOOL wasDown, BOOL isUp) {
+    if (k < 256) g_down[k] = !isUp;
+    if (!g_on) return false;
+    if (!isUp && !wasDown) g_presses.push_back(int(k));
+    return true;
+}
+}  // namespace build
+
 // ViceHook's key events (pad buttons come as VK_GAMEPAD_*): E or D-pad right, not with LB/RB (the menus' combos).
 void onKey(DWORD key, BOOL wasDown, BOOL isUp) {
+    if (build::key(key, wasDown, isUp)) return;  // Rearrange House has them
     if (key == 0xC7 || key == 0xC8) { g_shoulder = !isUp; return; }  // RB, LB
     if (key != 'E' && key != 0xCE) return;
     if (!isUp && !wasDown) {
@@ -1334,6 +1843,9 @@ void onKey(DWORD key, BOOL wasDown, BOOL isUp) {
 }
 void frame(double now) {
     if (!g_loaded) return;
+    static double goneAt = 0;
+    if (now - goneAt > 0.5) goneAt = now, build::keepGone(now);
+    if (build::frame(now)) return;
     if (now - g_spotsAt > 0.5) g_spotsAt = now, rebuildSpots(now), checkSight();
     // sleeping: the screen goes dark and comes back
     if (now < g_fadeUntil) {
@@ -1474,6 +1986,28 @@ std::string lab(const std::string& sub, const std::string& arg) {
                 return "placing " + f.label;
             }
         return "no such furniture";
+    }
+    if (sub == "build") { build::g_want = true; return "rearranging"; }
+    if (sub == "probe") {  // what the middle of the view rests on: is the house's own furniture an entity a script can reach?
+        const Vector3 cam = CAM::GET_FINAL_RENDERED_CAM_COORD(), dir = camDir();
+        std::string o;
+        for (int flags : {-1, 16, 1}) {
+            const int h = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(cam, game::vec(cam.x + dir.x * 30.f, cam.y + dir.y * 30.f, cam.z + dir.z * 30.f), flags, game::me(), 7);
+            alignas(16) uint64_t hit[2] = {}, normal[2] = {}, ent[2] = {};
+            alignas(16) float end[4] = {};
+            const uint32_t st = vh::invoke<uint32_t>(0xAEF704E212175383ull, h, hit, end, normal, ent, FALSE);
+            Entity e; e.a = ent[0]; e.b = ent[1];
+            const bool ex = game::exists(e);
+            o += util::fmt("flags %d: st %u hit %d at %.2f %.2f %.2f ent %llX:%llX exists %d", flags, st, int(hit[0] & 0xFF), end[0], end[1], end[2],
+                           (unsigned long long)ent[0], (unsigned long long)ent[1], ex ? 1 : 0);
+            if (ex) {
+                const Vector3 c = game::coords(e);
+                o += util::fmt(" obj %d model %08X at %.2f %.2f %.2f mission %d", ENTITY::IS_ENTITY_AN_OBJECT(e) ? 1 : 0, uint32_t(ENTITY::GET_ENTITY_MODEL(e)),
+                               c.x, c.y, c.z, ENTITY::IS_ENTITY_A_MISSION_ENTITY(e) ? 1 : 0);
+            }
+            o += "; ";
+        }
+        return o;
     }
     if (sub == "spots") {
         std::string o;
@@ -1648,10 +2182,23 @@ std::string phoneJson() {
                        phone::js(g_furn[i].label).c_str(), phone::js(g_furn[i].cat).c_str(), g_furn[i].price);
     const int in = homeYouAreIn();
     s += util::fmt("],\"inHome\":%s", in >= 0 && owned(g_homes[size_t(in)]) ? phone::js(g_homes[size_t(in)].label).c_str() : "null");
+    s += ",\"storage\":[";  // what waits in storage, in the home you're in
+    int n = 0;
+    if (in >= 0 && owned(g_homes[size_t(in)]))
+        for (const Piece& p : g_pieces)
+            if (p.stored && p.home == g_homes[size_t(in)].id)
+                s += util::fmt("%s{\"name\":%s,\"model\":%s,\"house\":%s}", n++ ? "," : "", phone::js(p.label).c_str(), phone::js(p.model).c_str(), p.house ? "true" : "false");
+    s += "]";
     return s;
 }
 std::string phoneAct(const std::string& act, const std::string& id) {
     if (!g_loaded) load();
+    if (act == "rearrange") {
+        const int in = homeYouAreIn();
+        if (in < 0 || !owned(g_homes[size_t(in)])) return "Go inside one of your homes first";
+        build::g_want = true;
+        return "Put the phone away to start rearranging";
+    }
     if (act == "furn") {
         for (const Furn& f : g_furn)
             if (f.model == id) { buyPiece(f); return "Buying " + f.label; }

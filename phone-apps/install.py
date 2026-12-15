@@ -10,6 +10,7 @@ APPS = [  # id, label, theme, photos folder, icon
     ('cars', 'Cars', 'red', 'cars', 'cars.png'),
     ('furniture', 'Furniture', 'orange', 'furniture', 'furniture.png'),
     ('biz', 'Businesses', 'violet', 'biz', 'businesses.png'),
+    ('rearrange', 'Rearrange House', 'blue', 'none', 'rearrange.png'),
 ]
 files = {
     'catalog': {'paths': ['{mods}/vodka-win64/mods/ViceLiving/phone/catalog.json'], 'access': 'read'},

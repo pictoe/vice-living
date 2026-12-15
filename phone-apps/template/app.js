@@ -41,6 +41,12 @@ async function ask(what, act, id, label) {
   setTimeout(load, 3000);
 }
 
+// Rearrange House starts once the phone is put away: back to the phone's home screen, where B (R) puts it away.
+async function startRearrange() {
+  await ask('homes', 'rearrange', 'x', 'Starting');
+  phone.close();
+}
+
 let toastTimer = 0;
 function toast(t) {
   const el = $('#toast');
@@ -161,12 +167,14 @@ const VIEWS = {
   // ---- Furniture ----
   furniture(h) {
     const all = C.furniture || [];
-    const where = C.inHome ? `Delivered in ${C.inHome}` : 'Go inside one of your homes to buy';
+    const where = C.inHome ? `Goes into storage in ${C.inHome}` : 'Go inside one of your homes to buy';
     if (h[0] === 'item') {
       const x = all.find((y) => y.id === h[1]);
       if (!x) return page('Gone', '');
-      return page(x.name, hero('photos/' + x.id + '.jpg', x.name) + `<div class="line">${esc(x.cat)}</div><div class="price">${money(x.price)}</div>` +
-        (C.inHome ? btn('Buy · ' + money(x.price), `confirm2(this, () => ask('homes','furn','${x.id}','Buying'), 'Press again to buy')`) : '<div class="note">Go inside one of your homes first: it\'s delivered in front of you.</div>'), where);
+      page(x.name, hero('photos/' + x.id + '.jpg', x.name) + `<div class="line">${esc(x.cat)}</div><div class="price">${money(x.price)}</div>` +
+        (C.inHome ? btn('Buy · ' + money(x.price), `confirm2(this, () => ask('homes','furn','${x.id}','Buying'), 'Press again to buy')`) : '<div class="note">Go inside one of your homes first: it goes into that home\'s storage.</div>'), where);
+      if (C.inHome) $('#app').insertAdjacentHTML('beforeend', '<div class="note">It goes into storage. Open <b>Rearrange House</b> to put it where you want it.</div>');
+      return;
     }
     if (h[0] === 'cat') {
       const list = all.filter((x) => x.cat === h[1]).sort((a, b) => a.price - b.price);
@@ -174,6 +182,22 @@ const VIEWS = {
     }
     const cats = groups(all, 'cat');
     page('Furniture', [...cats].map(([k, v]) => row('#cat/' + encodeURIComponent(k), k, v.length)).join(''), where);
+  },
+
+  // ---- Rearrange House: starts the free camera (the game does the rest) ----
+  rearrange(h) {
+    if (!C.inHome) return page('Rearrange House', '<div class="empty">Go inside one of your homes first.</div>');
+    const st = C.storage || [];
+    page('Rearrange House',
+      btn('Start Rearranging', `startRearrange()`) +
+      `<div class="note">The phone goes back to its home screen: put it away (B, or R on a keyboard). You get a free camera over the house: move, turn and put away anything in it, the house's own furniture too, and place what you bought.</div>` +
+      `<div class="sec">In Storage · ${st.length}</div>` +
+      (st.map((x) => `<div class="row"><span class="grow">${esc(x.name)}</span><span class="r">${x.house ? "The house's" : 'Bought'}</span></div>`).join('') ||
+        '<div class="empty">Nothing in storage. Furniture you buy waits here.</div>') +
+      `<div class="sec">Controls</div><div class="note">` +
+      'Fly: left stick (WASD). Up / down: RT / LT (Space / Q). Look: right stick (mouse).<br>' +
+      'A (Enter, click): pick up, then put down. LB / RB (Z / X): turn it.<br>' +
+      'X (Delete): put it in storage. Y (Tab): storage. B (Esc): put it back, or finish.</div>', C.inHome);
   },
 
   // ---- Businesses ----
