@@ -299,7 +299,9 @@ Dims dims(uint64_t key) {
     vh::invoke<void>(0x2FAB58182347222Aull, key, reinterpret_cast<Any>(mn), reinterpret_cast<Any>(mx));  // GET_MODEL_DIMENSIONS
     d.mn = game::vec(mn[0], mn[1], mn[2]), d.mx = game::vec(mx[0], mx[1], mx[2]);
     const float w = mx[0] - mn[0], l = mx[1] - mn[1], h = mx[2] - mn[2];
-    d.ok = std::isfinite(w) && std::isfinite(l) && std::isfinite(h) && w > 0.02f && l > 0.02f && h > 0.02f && w < 80.f && l < 80.f && h < 40.f;
+    // Thin is fine (a picture frame is 1 cm deep, a rug 2 cm high: they were taken for "no size" and shot from 4 m away).
+    d.ok = std::isfinite(w) && std::isfinite(l) && std::isfinite(h) && w >= 0.f && l >= 0.f && h >= 0.f &&
+           std::max({w, l, h}) > 0.02f && w < 80.f && l < 80.f && h < 40.f;
     return d;
 }
 // A 3/4 view of what stands at `e`: from the studio's side, 15 degrees down, far enough to fit it in the picture.
