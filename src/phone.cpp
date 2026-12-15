@@ -54,9 +54,21 @@ bool gdiplus() {
     }
     return ok;
 }
-// 60% of the window's width at 16:9, right of the middle (the minimap and the game's messages are on the left), 480 x 270.
-constexpr int kCropX = 37, kCropW = 60;
+// 60% of the window's width at 16:9 in the middle (clear of the minimap in the corner), 480 x 270. It sat right of the middle while
+// Kerosene drew its phone on the left; that phone is gone (2026-12-15), and the turn that made up for it left things at the edge.
+constexpr int kCropX = 20, kCropW = 60;
+// The game isn't DPI aware: with Windows scaling on, its window size reads scaled down while the screen copy is in real
+// pixels, so the cut came from the upper left and the middle of the picture ended in its lower right corner (2026-12-15).
+// This thread reads real pixels while it grabs.
+struct RealPixels {
+    using Fn = DPI_AWARENESS_CONTEXT(WINAPI*)(DPI_AWARENESS_CONTEXT);
+    Fn set = reinterpret_cast<Fn>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetThreadDpiAwarenessContext"));
+    DPI_AWARENESS_CONTEXT old = nullptr;
+    RealPixels() { if (set) old = set(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); }
+    ~RealPixels() { if (set && old) set(old); }
+};
 bool grab(const std::wstring& path, std::string* why) {
+    RealPixels real;
     g_wnd = nullptr;
     EnumWindows(findWnd, 0);
     if (!g_wnd) return *why = "no game window", false;
@@ -127,14 +139,48 @@ void dirs() {
     for (const char* d : {"phone", "phone\\cars", "phone\\furniture", "phone\\homes", "phone\\biz", "phone\\icons"})
         CreateDirectoryW(file(d).c_str(), nullptr);
 }
+// Cars and furniture: no passers-by or traffic while they're shot (beachgoers walked into the pictures, 2026-12-15).
+bool g_quiet = false;
+void quietFrame() {
+    if (!g_quiet) return;
+    static const bool ped = game::nativeOk(0x20E10293D13ADD21ull), scen = game::nativeOk(0x5E3FC76785AA9EBCull),
+                      veh = game::nativeOk(0x03D84ECC9F9C8B14ull), rnd = game::nativeOk(0x6F1E15F3E06E2BBBull),
+                      park = game::nativeOk(0xC729E2B501205689ull);
+    if (ped) PED::SET_PED_DENSITY_MULTIPLIER_THIS_FRAME(0.f);
+    if (scen) PED::SET_SCENARIO_PED_DENSITY_MULTIPLIER_THIS_FRAME(0.f);
+    if (veh) VEHICLE::SET_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(0.f);
+    if (rnd) VEHICLE::SET_RANDOM_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(0.f);
+    if (park) VEHICLE::SET_PARKED_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(0.f);
+}
+// People already standing there (a group behind the spot stayed in every picture): hidden, never deleted (Lucia may be
+// among them), and shown again when the studio ends.
+std::vector<Ped> g_hidden;
+void hidePeople() {
+    for (const Ped& p : game::nearbyPeds(60.f, 64)) {
+        if (!game::exists(p) || !ENTITY::IS_ENTITY_VISIBLE(p)) continue;
+        if (std::any_of(g_hidden.begin(), g_hidden.end(), [&](const Ped& h) { return h.a == p.a && h.b == p.b; })) continue;
+        ENTITY::SET_ENTITY_VISIBLE(p, FALSE);
+        g_hidden.push_back(p);
+    }
+}
+void showPeople() {
+    for (const Ped& p : g_hidden)
+        if (game::exists(p)) ENTITY::SET_ENTITY_VISIBLE(p, TRUE);
+    g_hidden.clear();
+}
 void wait(double s) {
     const double end = util::now() + s;
-    while (util::now() < end) WAIT(0);
+    while (util::now() < end) { quietFrame(); WAIT(0); }
 }
 bool stopNow() {
     if (g_stop) return true;
     if (ui::anyInputHeld()) {  // you picked up the controller: the game is yours again
         util::log("phone studio: stopped, you pressed something");
+        g_stop = true;
+    }
+    const Ped me = game::me();
+    if (!g_stop && (!game::exists(me) || ENTITY::IS_ENTITY_DEAD(me))) {  // the game took over (a death, a respawn): stop, don't fail the rest
+        util::log("phone studio: stopped, the game has the player (dead or being made again)");
         g_stop = true;
     }
     return g_stop;
@@ -157,7 +203,18 @@ void camAt(Vector3 from, Vector3 at, float fov) {
     const float th = std::atan(2.f * off * aspect * std::tan(fov * 0.5f * 0.01745329f));
     const float dx = at.x - from.x, dy = at.y - from.y;
     const Vector3 aim = game::vec(from.x + dx * std::cos(th) - dy * std::sin(th), from.y + dx * std::sin(th) + dy * std::cos(th), at.z);
-    CAM::POINT_CAM_AT_COORD(g_cam, aim);
+    // The rotation set outright, the way Freecam does (POINT_CAM_AT_COORD left things low and to the right, 2026-12-15).
+    const float ax = aim.x - from.x, ay = aim.y - from.y, az = aim.z - from.z;
+    const float yaw = std::atan2(-ax, ay) * 57.2957795f, pitch = std::atan2(az, std::hypot(ax, ay)) * 57.2957795f;
+    // Radians unless the units are known to be degrees: before they're learned rotIsDegrees guesses degrees, and this
+    // build read -15 back as -0.6 with the camera upside down (2026-12-15).
+    const float k = game::rotUnitsKnown() && game::rotIsDegrees() ? 1.f : 0.01745329252f;
+    CAM::SET_CAM_ROT(g_cam, game::vec(pitch * k, 0.f, yaw * k), 2, FALSE);
+    const Vector3 got = CAM::GET_CAM_ROT(g_cam, 2);
+    static int told = 0;
+    const Vector3 gc = CAM::GET_CAM_COORD(g_cam);
+    if (told++ < 6) util::log("phone studio: camera pitch %.1f yaw %.1f (%s) reads back %.3f %.3f %.3f; at %.1f %.1f %.1f, asked %.1f %.1f %.1f, looking at %.1f %.1f %.1f",
+                              pitch, yaw, k == 1.f ? "degrees" : "radians", got.x, got.y, got.z, gc.x, gc.y, gc.z, from.x, from.y, from.z, at.x, at.y, at.z);
     CAM::SET_CAM_FOV(g_cam, fov);
 }
 void camOff() {
@@ -187,15 +244,19 @@ void begin(const char* what, int left) {
     CLOCK::SET_CLOCK_TIME(13, 0, 0, FALSE);
     CLOCK::PAUSE_CLOCK(TRUE, FALSE);
     ENTITY::SET_ENTITY_VISIBLE(me, FALSE);
+    ENTITY::SET_ENTITY_INVINCIBLE(me, TRUE);  // landing on a roof or a ledge can't kill you while it works (a death at 06:06, 2026-12-15)
     g_on = true, g_stop = false;
     g_done = g_had = g_failed = 0, g_left = left, g_what = what;
     util::log("phone studio: %s, %d to look at", what, left);
 }
 void end() {
+    g_quiet = false;
+    showPeople();
     camOff();
     const Ped me = game::me();
     ENTITY::FREEZE_ENTITY_POSITION(me, FALSE);
     ENTITY::SET_ENTITY_VISIBLE(me, TRUE);
+    ENTITY::SET_ENTITY_INVINCIBLE(me, FALSE);
     landAt(g_saved.at, teleport::Mode::Exact, g_saved.heading, true);
     CLOCK::SET_CLOCK_TIME(g_saved.hh, g_saved.mm, 0, FALSE);
     CLOCK::PAUSE_CLOCK(FALSE, FALSE);
@@ -277,6 +338,7 @@ void shootThings(bool cars, int most) {
         }
     }
     begin(cars ? "cars" : "furniture", int(jobs.size()));
+    g_quiet = true;
     landAt(stand, teleport::Mode::Exact, hd, true);
     ENTITY::FREEZE_ENTITY_POSITION(game::me(), TRUE);
     const float fx = -std::sin(hd), fy = std::cos(hd);  // the way you faced
@@ -298,7 +360,8 @@ void shootThings(bool cars, int most) {
         if (failedBefore(key)) continue;
         ++made;
         now(key);
-        MISC::CLEAR_AREA(spot, 8.f, 0);
+        MISC::CLEAR_AREA(spot, 15.f, 0);  // 8 m left beachgoers in the picture (and under a car)
+        hidePeople();
         std::string why;
         Dims d = dims(j.key);
         if (cars) {
@@ -306,6 +369,7 @@ void shootThings(bool cars, int most) {
             if (!vspawn::vehicle(j.key, spot, faceHeading, &v, &why)) { fail(key, why); continue; }
             VEHICLE::SET_VEHICLE_ENGINE_ON(v, FALSE, TRUE, FALSE);
             wait(0.4);
+            { const Vector3 vc = game::coords(v); util::log("phone studio: %s stands at %.1f %.1f %.1f (spot %.1f %.1f %.1f), size ok %d %.1f x %.1f x %.1f", j.model.c_str(), vc.x, vc.y, vc.z, spot.x, spot.y, spot.z, d.ok ? 1 : 0, d.mx.x - d.mn.x, d.mx.y - d.mn.y, d.mx.z - d.mn.z); }
             frame(v, d, toCam);
             wait(1.3);
             if (grab(file(j.path), &why)) ++g_done; else fail(key, why);
@@ -329,6 +393,7 @@ void shootThings(bool cars, int most) {
     end();
 }
 
+void bizView(const Vector3& place, const Vector3& street, Vector3* cam, Vector3* look, bool drone);
 void shootHomes(int most) {
     const int n = homes::count();
     begin("homes", n);
@@ -348,6 +413,8 @@ void shootHomes(int most) {
         wait(2.5);
         stand = game::coords(game::me());
         homes::photoView(i, &stand, &cam, &look);  // the roof is found once it's streamed in
+        // studio.ini homes_view=drone: from up and out like a business from above; else from the front (photoView).
+        if (g_ini.get("homes_view", "front") == "drone") bizView(game::vec(look.x, look.y, stand.z), stand, &cam, &look, true);
         camAt(cam, look, 55.f);
         wait(2.0);
         std::string why;
@@ -368,7 +435,7 @@ bool rayDown(float x, float y, float top, Vector3* out) {
 }
 // A business from the street (2026-12-15): the roofs 2.5 to 20 m above the street around the place give the building's
 // middle and size; the camera stands on the street's side of it, up a little and to one side, looking at its front.
-void bizView(const Vector3& place, const Vector3& street, Vector3* cam, Vector3* look) {
+void bizView(const Vector3& place, const Vector3& street, Vector3* cam, Vector3* look, bool drone = false) {
     const float g = street.z, top = g + 60.f;
     float sx = 0, sy = 0, x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
     int hits = 0;
@@ -386,6 +453,33 @@ void bizView(const Vector3& place, const Vector3& street, Vector3* cam, Vector3*
     float dx = street.x - c.x, dy = street.y - c.y;
     const float l = std::hypot(dx, dy);
     if (l < 1.f) dx = 0.f, dy = -1.f; else dx /= l, dy /= l;
+    if (drone) {  // from up and out on the street's side: the building and its block (when the street view showed a wall or a tree)
+        // How tall it is: the highest thing within 12 m of its middle (a tower's roof is far above the 20 m the roof grid counts).
+        float roof = g + 8.f;
+        for (int gx = -2; gx <= 2; ++gx)
+            for (int gy = -2; gy <= 2; ++gy) {
+                Vector3 p;
+                if (rayDown(c.x + gx * 5.f, c.y + gy * 5.f, g + 130.f, &p) && p.z > roof) roof = p.z;
+            }
+        const float tall = std::min(roof - g, 60.f);
+        const float out = std::max({40.f, extent * 2.2f, tall * 1.1f});
+        *look = game::vec(c.x, c.y, g + std::max(3.f, tall * 0.4f));
+        static const float kAngles[] = {0.45f, -0.45f, 0.f, 0.9f, -0.9f, 1.35f, -1.35f, 2.2f, -2.2f, 3.14f};
+        int tried = 0;
+        for (float a : kAngles) {
+            ++tried;
+            const float rx = dx * std::cos(a) - dy * std::sin(a), ry = dx * std::sin(a) + dy * std::cos(a);
+            *cam = game::vec(c.x + rx * out, c.y + ry * out, g + tall + out * 0.45f);
+            const int h = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(*cam, *look, 511, game::me(), 7);
+            alignas(16) uint64_t hit[2] = {}, normal[2] = {}, ent[2] = {};
+            alignas(16) float end[4] = {};
+            if (vh::invoke<uint32_t>(0xAEF704E212175383ull, h, hit, end, normal, ent, FALSE) != 2) continue;
+            if (!(hit[0] & 0xFF)) break;
+            if (std::hypot(end[0] - c.x, end[1] - c.y) < extent * 0.6f + 4.f) break;
+        }
+        util::log("phone studio: business view from above: %d roof hits, %.0f m across, %.0f m tall, camera %.0f m out, angle %d", hits, extent, roof - g, out, tried);
+        return;
+    }
     const float dist = std::max(15.f, extent * 1.15f);
     *look = game::vec(c.x, c.y, g + 3.0f);
     // From the street's side, turned a little; when a tree or another building is in the way, the next angle round.
@@ -407,6 +501,9 @@ void bizView(const Vector3& place, const Vector3& street, Vector3* cam, Vector3*
 
 void shootBiz(int most) {
     const int n = biz::placeCount();
+    // phone\biz-drone.txt: places whose street view was no good (a review moved those photos to phone\biz\poor): shot from above
+    std::vector<std::string> drone;
+    for (const std::string& l : util::readLines(file("phone\\biz-drone.txt"))) if (!util::trim(l).empty()) drone.push_back(util::trim(l));
     begin("businesses", n);
     int made = 0;
     for (int i = 0; i < n; ++i) {
@@ -424,7 +521,7 @@ void shootBiz(int most) {
         Vector3 sp;
         if (!biz::frontSpot(place, &sp)) sp = game::coords(game::me());
         Vector3 cam, look;
-        bizView(place, sp, &cam, &look);
+        bizView(place, sp, &cam, &look, std::find(drone.begin(), drone.end(), id) != drone.end());
         camAt(cam, look, 55.f);
         wait(2.0);
         std::string why;
