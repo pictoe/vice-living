@@ -38,4 +38,10 @@ for aid, label, theme, kind, icon in APPS:
                 if not os.path.exists(d) or os.path.getmtime(d) < os.path.getmtime(os.path.join(src, f)):
                     shutil.copyfile(os.path.join(src, f), d)
                 n += 1
-    print(f'living-{aid}: {n} photos')
+    # A photo taken away from the studio's folder (a poor one set aside) goes from the app too.
+    gone = 0
+    for f in os.listdir(os.path.join(out, 'photos')):
+        if f.lower().endswith('.jpg') and not os.path.exists(os.path.join(src, f)):
+            os.remove(os.path.join(out, 'photos', f))
+            gone += 1
+    print(f'living-{aid}: {n} photos' + (f', {gone} taken away' if gone else ''))
