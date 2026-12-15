@@ -1,0 +1,6 @@
+build/
+*.log
+*.exp
+*.lib
+*.obj
+release/
