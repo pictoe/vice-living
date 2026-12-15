@@ -1,9 +1,11 @@
 @echo off
-rem Character Creator: build CharacterCreator.asi. Needs Visual Studio's C++ tools and the Kerosene source beside this
-rem folder (..\..\kerosene-src: its shared helpers and menu are compiled in; see LICENSE-Kerosene).
+rem Character Creator: build CharacterCreator.asi. Needs Visual Studio's C++ tools. Kerosene's shared helpers and menu
+rem are compiled in from ..\kerosene (in the repository), else ..\..\kerosene-src, or the KEROSENE variable; see LICENSE-Kerosene.
 setlocal
 cd /d "%~dp0"
-if defined KEROSENE (set "K=%KEROSENE%") else set "K=%~dp0..\..\kerosene-src"
+set "K=%~dp0..\kerosene"
+if not exist "%K%\src\util.cpp" set "K=%~dp0..\..\kerosene-src"
+if defined KEROSENE set "K=%KEROSENE%"
 where cl >nul 2>&1 || for /f "usebackq delims=" %%I in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%%I\VC\Auxiliary\Build\vcvars64.bat" >nul
 if not exist build mkdir build
 if not exist "%K%\build\ViceHook.lib" lib /nologo /machine:x64 /def:"%K%\sdk\vicehook\ViceHook.def" /out:build\ViceHook.lib >nul
