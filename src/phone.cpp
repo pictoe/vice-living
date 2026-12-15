@@ -308,7 +308,7 @@ void frame(const Entity& e, const Dims& d, Vector3 toCam) {
     const float w = d.ok ? d.mx.x - d.mn.x : 2.f, l = d.ok ? d.mx.y - d.mn.y : 2.f, h = d.ok ? d.mx.z - d.mn.z : 1.5f;
     const float zc = d.ok ? (d.mn.z + d.mx.z) * 0.5f : 0.6f;
     const float size = std::max(w, l);
-    const float dist = std::max({size * 1.75f, h * 2.7f, 1.1f});
+    const float dist = std::max({size * 1.75f, h * 2.7f, 0.8f});
     const Vector3 at = game::vec(c.x, c.y, c.z + zc);
     camAt(game::vec(at.x + toCam.x * dist, at.y + toCam.y * dist, at.z + dist * 0.27f), at, 40.f);
 }
@@ -369,15 +369,20 @@ void shootThings(bool cars, int most) {
             if (!vspawn::vehicle(j.key, spot, faceHeading, &v, &why)) { fail(key, why); continue; }
             VEHICLE::SET_VEHICLE_ENGINE_ON(v, FALSE, TRUE, FALSE);
             wait(0.4);
-            { const Vector3 vc = game::coords(v); util::log("phone studio: %s stands at %.1f %.1f %.1f (spot %.1f %.1f %.1f), size ok %d %.1f x %.1f x %.1f", j.model.c_str(), vc.x, vc.y, vc.z, spot.x, spot.y, spot.z, d.ok ? 1 : 0, d.mx.x - d.mn.x, d.mx.y - d.mn.y, d.mx.z - d.mn.z); }
+            if (!d.ok) d = dims(j.key);  // loaded now
             frame(v, d, toCam);
             wait(1.3);
             if (grab(file(j.path), &why)) ++g_done; else fail(key, why);
             game::deleteEntity(v);
         } else {
             if (!game::loadModel(j.key, 6000)) { fail(key, "no such model"); continue; }
+            d = dims(j.key);  // once the model is in
             Object o;
-            const Vector3 at = game::vec(spot.x, spot.y, spot.z - (d.ok ? std::min(0.f, d.mn.z) : 0.f));
+            // The beach's sand is drawn a few cm above its ground: rugs, towels and a tube of toothpaste sank out of sight
+            // (2026-12-15). Low things are lifted just over it; tall ones a little, so legs don't sink either.
+            const float tallness = d.ok ? d.mx.z - d.mn.z : 1.f;
+            const float lift = tallness < 0.3f ? 0.08f : 0.03f;
+            const Vector3 at = game::vec(spot.x, spot.y, spot.z + lift - (d.ok ? std::min(0.f, d.mn.z) : 0.f));
             const bool ok = vspawn::object(j.key, at, &o, &why);
             game::releaseModel(j.key);
             if (!ok) { fail(key, why); continue; }
