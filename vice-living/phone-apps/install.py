@@ -1,5 +1,5 @@
 """Vice Living phone apps -> VISE's scripts\\phone_kit\\apps (the game's own phone, via phone-kit).
-Copies the template into four apps and the photos the studio took (ViceLiving\\phone\\<kind>) beside them.
+Copies the template into five apps and the photos the studio took (ViceLiving\\phone\\<kind>) beside them.
 python install.py [VODKA folder]"""
 import json, os, shutil, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
