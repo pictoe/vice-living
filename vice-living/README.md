@@ -35,7 +35,7 @@ Everything else happens in the world, with no menu. Look at something and its na
 - **Front door:** go outside. Outside your home, looking at the house offers **Go inside**. The first time, the place you stand becomes the front door.
 - **Safe:** stands against a wall near the way in. Tap to put all your cash in; hold to take it out. Selling the home pays out what's in it.
 - **Beds** you bought: sleep until 07:00 at night, or take a 3-hour nap by day. Either one heals you. Hold to move the bed.
-- **Furniture:** tap to pick it up, walk, then tap to put it down.
+- **Furniture:** tap to pick it up, walk, then tap to put it down. It goes see-through while it cuts into a wall or other furniture. Putting it down slides it up to a metre clear; if there's no room, it says so and you keep carrying it.
 - **Fixer-uppers:** every job puts its tool out in the room: a broom to sweep, a mop bucket, a toolbox, a drill, a spray bottle or a cleaning trolley. Use the tool to do the job. Each finished job leaves the home in better shape.
 
 The button does nothing while LB or RB is held, while the phone is out, or while the Kerosene or Character Creator menu is open. So their button combinations never trigger it.
@@ -57,6 +57,7 @@ A free camera over the home you're in, as in The Sims. Open the app and choose *
 | Put back what you hold, close storage, or finish | B | Esc or right click |
 
 - **The house's own furniture works too**, as long as the game made it a separate object; walls and built-in pieces can't be moved. A moved house item is hidden where it stood and a copy goes where you put it. Hidden items are found and hidden again whenever the game reloads the house.
+- **Only where it fits:** what you hold goes where it has room, indoors in this home. It slides up to 60 cm clear of walls, glass and other furniture. Where it can't fit, it stays where it last fit and the line at the bottom says "No room there". Rugs and flat things that hang on a wall (under 12 cm deep) can go anywhere.
 - **Storage** holds what you bought and haven't placed yet, plus what you put away. Pressing X / Delete twice on an item in storage sells your own pieces for half price, or throws away the house's.
 - Selling the home brings all of the house's own furniture back.
 
