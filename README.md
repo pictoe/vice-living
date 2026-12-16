@@ -36,6 +36,8 @@ Five apps on the iFruit phone: **Real Estate**, **Cars**, **Furniture**, **Busin
   - What stands on a table moves with it.
   - Backspace or D-pad down undoes.
   - Home or D-pad up, twice, puts the house's own things back.
+  - Buy mode: browse the whole furniture catalogue with the real piece at the crosshair, and buy it where it stands.
+  - Colour: step any piece through the game's own colours.
 - **Chairs and sofas:** sit on them, the house's own ones too; hold to move yours.
 - **Cars:** delivered beside you and kept in your garage with their paint and parts. Bring any of them to you.
 - **Businesses:** each pays its income into BuckMe every in-game day.
