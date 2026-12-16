@@ -35,6 +35,7 @@ Five apps on the iFruit phone: **Real Estate**, **Cars**, **Furniture**, **Busin
   - Pieces snap flush to a wall.
   - What stands on a table moves with it.
   - Backspace or D-pad down undoes.
+  - Home or D-pad up, twice, puts the house's own things back.
 - **Chairs and sofas:** sit on them, the house's own ones too; hold to move yours.
 - **Cars:** delivered beside you and kept in your garage with their paint and parts. Bring any of them to you.
 - **Businesses:** each pays its income into BuckMe every in-game day.
