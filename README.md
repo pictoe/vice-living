@@ -1,13 +1,14 @@
 # Vice Living
 
-Buy homes, furniture, businesses and cars from the game's own phone, then live in them.
+Buy homes, furniture, businesses, cars and clothes from the game's own phone, then live in them.
 
-Vice Living adds five apps to the iFruit phone's home screen: **Real Estate**, **Cars**, **Furniture**, **Businesses** and **Rearrange House**. Each one lists what you can buy, with a photo, the price and the details.
+Vice Living adds six apps to the iFruit phone's home screen: **Real Estate**, **Cars**, **Furniture**, **Businesses**, **Rearrange House** and **Boutique**. Each one lists what you can buy, with the price and the details.
 
 - **Homes:** buy one outright, or as a cheaper fixer-upper. You can look inside before you buy, go there, go inside once it's yours, and sell it for 70%.
 - **Furniture:** bought inside a home you own. It goes into that home's storage until you place it with Rearrange House.
 - **Cars:** delivered beside you and kept in your garage with their paint and parts. You can bring any saved car to you.
 - **Businesses:** shops, restaurants, gas stations, motels and clubs. Each pays its income into BuckMe every in-game day.
+- **Clothes (Boutique):** every piece of the game's wardrobe, about 4,800 of them, the ones no store sells too. That covers T-shirts, shirts, hoodies, jackets, pants, dresses, swimwear, shoes, hats, glasses, masks, watches, jewellery and more. Jason's and Lucia's are listed apart. A piece you buy goes straight into the wardrobe of the lead you're playing, and you put it on at a wardrobe or in any clothes store's changing room. Another lead's pieces can be browsed but are bought as that lead.
 
 Big purchases are paid from BuckMe (the bank). Pocket cash covers the rest.
 
@@ -20,11 +21,11 @@ Big purchases are paid from BuckMe (the bank). Pocket cash covers the rest.
 
 1. Copy `ViceLiving.asi` into the runner's `mods\` folder.
 2. Copy the `ViceLiving` data folder into the same `mods\` folder. It holds the lists of homes, furniture and places, and the photos (if you have them).
-3. Run `python phone-apps\install.py <runner folder>`. This writes the five apps into `scripts\phone_kit\apps\living-*`.
+3. Run `python phone-apps\install.py <runner folder>`. This writes the six apps into `scripts\phone_kit\apps\living-*`.
 
 ## On the phone
 
-Open the phone (D-pad up, or the Up arrow on a keyboard). The home screen has room for only one added app at a time. Use its **Next Page** tile to flip between the five.
+Open the phone (D-pad up, or the Up arrow on a keyboard). The home screen has room for only one added app at a time. Use its **Next Page** tile to flip between the six.
 
 Inside an app, use the D-pad (or the arrows), A (or Enter) and B (or Backspace).
 
@@ -59,10 +60,12 @@ A free camera over the home you're in, as in The Sims. Open the app and choose *
 | Put it in storage | X | Delete |
 | Buy: open the catalogue, then d-pad to browse, A to buy | D-pad right | F, then arrows, Enter |
 | Colour: the next colour of what you hold or point at | D-pad left | V |
+| Copy: buy another of what you point at | R3 (right stick pressed in) | G |
 | Storage: choose, then A / Enter to place | Y, then d-pad | Tab, then arrows |
 | Put back what you hold, close storage, or finish | B | Esc or right click |
 
-- **Buy:** D-pad right (F) opens the whole furniture catalogue here, as The Sims' buy mode. The piece you choose appears at the crosshair, the real thing, and follows it as anything you hold (room check, snapping, turning). Left / Right change the piece, Up / Down the category, A / Enter pays and puts it there, then shows the same piece again to place another. B / Esc closes the catalogue; nothing is paid for what you didn't place.
+- **Buy:** D-pad right (F) opens the whole furniture catalogue here, as The Sims' buy mode, with a photo of each piece and your cash and BuckMe. The piece you choose appears at the crosshair, the real thing, and follows it as anything you hold (room check, snapping, turning). Left / Right change the piece, Up / Down the category, A / Enter pays and puts it there, then shows the same piece again to place another. B / Esc closes the catalogue; nothing is paid for what you didn't place.
+- **Copy:** point at any piece, yours or the house's, and press R3 (G): Buy opens on that same piece, to place another.
 - **Colour:** D-pad left (V) steps what you hold or point at through the game's own colours for that piece: often white, greys, black, creams and browns. It's saved with the piece. On one of the house's own things, a copy in its place becomes yours, in the next colour.
 - **The house's own furniture works too**, as long as the game made it a separate object; walls and built-in pieces can't be moved. A moved house item is hidden where it stood and a copy goes where you put it. Hidden items are found and hidden again whenever the game reloads the house.
 - **Only where it fits:** what you hold goes where it has room, indoors in this home. It slides up to 60 cm clear of walls, glass and other furniture. Where it can't fit, it stays where it last fit and the line at the bottom says "No room there". Rugs can go anywhere. It also keeps clear of where you come in, the safe and a fixer-upper's tools.
