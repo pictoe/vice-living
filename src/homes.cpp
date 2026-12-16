@@ -992,17 +992,21 @@ bool standsOn(const Piece& q, const Piece& p) {
     const float lx = wx * cp + wy * sp, ly = -wx * sp + wy * cp;
     return lx > bp.x0 + 0.02f && lx < bp.x1 - 0.02f && ly > bp.y0 + 0.02f && ly < bp.y1 - 0.02f;
 }
-void attachRider(int carrier, int k) {
+// from/fromHd: where the carrier stood when q was on it, if it has moved since (the house's things are taken over a few
+// frames after their table is picked up, and by then it follows the crosshair)
+void attachRider(int carrier, int k, const Vector3* from = nullptr, float fromHd = 0.f) {
     if (carrier < 0 || k < 0 || carrier >= int(g_pieces.size()) || k >= int(g_pieces.size()) || k == carrier) return;
     Piece& p = g_pieces[size_t(carrier)];
     Piece& q = g_pieces[size_t(k)];
     if (!game::exists(p.e) || !game::exists(q.e)) return;
-    const float dx = q.at.x - p.at.x, dy = q.at.y - p.at.y, cp = std::cos(p.heading), sp = std::sin(p.heading);
-    const Vector3 local = game::vec(dx * cp + dy * sp, -dx * sp + dy * cp, q.at.z - p.at.z);
+    const Vector3 pa = from ? *from : p.at;
+    const float ph = from ? fromHd : p.heading;
+    const float dx = q.at.x - pa.x, dy = q.at.y - pa.y, cp = std::cos(ph), sp = std::sin(ph);
+    const Vector3 local = game::vec(dx * cp + dy * sp, -dx * sp + dy * cp, q.at.z - pa.z);
     ENTITY::FREEZE_ENTITY_POSITION(q.e, FALSE);
     ENTITY::SET_ENTITY_COLLISION(q.e, FALSE, FALSE, FALSE);
-    ENTITY::ATTACH_ENTITY_TO_ENTITY(q.e, p.e, -1, local, game::vec(0.f, 0.f, (q.heading - p.heading) * 57.29578f), FALSE, FALSE, FALSE, FALSE, 2);
-    g_riders.push_back({k, q.key, local, q.heading - p.heading});
+    ENTITY::ATTACH_ENTITY_TO_ENTITY(q.e, p.e, -1, local, game::vec(0.f, 0.f, (q.heading - ph) * 57.29578f), FALSE, FALSE, FALSE, FALSE, 2);
+    g_riders.push_back({k, q.key, local, q.heading - ph});
 }
 // Your pieces standing on piece k (and on those, a tray on a table: up to 3 deep) ride on it from now on
 void gatherRiders(int k) {
@@ -2272,7 +2276,7 @@ void takeOver(Entity e, bool thenHold, bool toStore, int rideOn = -1) {
         g_pieces.push_back(p), g_gone.push_back(g);
         saveFurniture(), saveGone();
         if (thenHold && g_on) hold(int(g_pieces.size()) - 1, false);
-        if (rideOn >= 0 && g_held == rideOn && g_ridersOf == rideOn) attachRider(rideOn, int(g_pieces.size()) - 1);
+        if (rideOn >= 0 && g_held == rideOn && g_ridersOf == rideOn) attachRider(rideOn, int(g_pieces.size()) - 1, &g_heldFrom, g_heldFromHd);
     });
 }
 // The house's own things standing on piece k (a vase on its table): taken over as pieces, then riding on it. Found with
@@ -2945,6 +2949,34 @@ std::string lab(const std::string& sub, const std::string& arg) {
         if (best < 0) return "no seat within 4 m";
         sitOn(best);
         return "sitting on " + g_pieces[size_t(best)].label;
+    }
+    if (sub == "findstack") {  // findstack [R]: the house's own things standing on its other things within R m (8), for testing riders
+        const float r = arg.empty() ? 8.f : float(atof(arg.c_str()));
+        jobs::post("findstack", [r] {
+            const Vector3 me = game::coords(game::me());
+            std::vector<Entity> found;
+            std::string o;
+            for (float dx = -r; dx <= r; dx += 0.4f)
+                for (float dy = -r; dy <= r; dy += 0.4f) {
+                    const float x = me.x + dx, y = me.y + dy;
+                    const build::Hit a = build::probe(game::vec(x, y, me.z + 2.f), game::vec(x, y, me.z - 1.5f), 16, game::me());
+                    if (!a.ok || !game::exists(a.e) || ourPiece(a.e) || !ENTITY::IS_ENTITY_AN_OBJECT(a.e)) continue;
+                    const Box ba = modelBox(game::modelOf(a.e));
+                    if (!ba.ok || ba.z1 - ba.z0 > 1.6f) continue;
+                    const build::Hit b = build::probe(game::vec(x, y, a.at.z - 0.01f), game::vec(x, y, me.z - 1.5f), 16, a.e);
+                    if (!b.ok || !game::exists(b.e) || ourPiece(b.e) || !ENTITY::IS_ENTITY_AN_OBJECT(b.e)) continue;
+                    if (std::fabs(game::coords(a.e).z + ba.z0 - b.at.z) > 0.06f) continue;
+                    bool dup = false;
+                    for (const Entity& e : found) dup = dup || e == b.e;
+                    if (dup) continue;
+                    found.push_back(b.e);
+                    const Vector3 bc = game::coords(b.e);
+                    o += util::fmt("%016llX on %016llX at %.2f %.2f %.2f (top %.2f); ", (unsigned long long)game::modelOf(a.e), (unsigned long long)game::modelOf(b.e), bc.x, bc.y, bc.z, b.at.z);
+                    if (found.size() >= 8) break;
+                }
+            util::log("homes: findstack: %s", o.empty() ? "none" : o.c_str());
+        });
+        return "looking";
     }
     if (sub == "stand") { jobs::post("stand", [] { standUp(); }); return "standing up"; }
     if (sub == "turn") {  // turn: the nearest flat piece in the home you're in turned round, as its hold action does it
