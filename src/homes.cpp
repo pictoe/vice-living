@@ -227,13 +227,173 @@ bool roomFor(uint64_t key, Vector3 at, float hd, const Entity& ignore) {
     }
     return true;
 }
+// ---- hanging on a wall (paintings, frames, mirrors): flat, upright things ----
+// Flat and upright: under 12 cm deep, at least 15 cm tall and wide. *depthX: the thin side is the model's x (else its y).
+bool flatUpright(uint64_t key, bool* depthX = nullptr) {
+    const Box b = modelBox(key);
+    if (!b.ok) return false;
+    const float w = b.x1 - b.x0, l = b.y1 - b.y0, ht = b.z1 - b.z0;
+    if (ht < 0.15f || std::min(w, l) > 0.12f || std::max(w, l) < 0.15f) return false;
+    if (depthX) *depthX = w < l;
+    return true;
+}
+// Goes on a wall: a flat upright piece that's art or a mirror, or anything else flat at least 30 cm both ways (a flat TV,
+// the house's own paintings); not a book or a little photo frame that stands on a shelf.
+bool hangable(const Piece& p) {
+    const Box b = modelBox(p.key);
+    if (!flatUpright(p.key) || !b.ok) return false;
+    for (const Furn& f : g_furn)
+        if (f.model == p.model) return f.cat == "Art" || f.cat == "Mirrors" || (std::max(b.x1 - b.x0, b.y1 - b.y0) >= 0.3f && b.z1 - b.z0 >= 0.3f);
+    return std::max(b.x1 - b.x0, b.y1 - b.y0) >= 0.3f && b.z1 - b.z0 >= 0.3f;
+}
+// One of ours: placed furniture is not wall to hang things on
+bool ourPiece(const Entity& e) {
+    for (const Piece& p : g_pieces) if (p.e == e && game::exists(p.e)) return true;
+    return false;
+}
+// A wall straight along a-b (glass counts): where, and which way it faces (its normal, flat).
+bool wallOn(Vector3 a, Vector3 b, const Entity& ignore, Vector3* at, Vector3* n) {
+    const int h = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(a, b, 1, ignore, 4);
+    alignas(16) uint64_t hit[2] = {}, ent[2] = {};
+    alignas(16) float end[4] = {}, nrm[4] = {};
+    if (vh::invoke<uint32_t>(0xAEF704E212175383ull, h, hit, end, nrm, ent, FALSE) != 2 || !(hit[0] & 0xFF) || !std::isfinite(end[2])) return false;
+    const float len = std::hypot(nrm[0], nrm[1]);
+    if (std::fabs(nrm[2]) > 0.3f || len < 0.5f) return false;  // a floor, a ceiling or a slope: not a wall
+    *at = game::vec(end[0], end[1], end[2]);
+    *n = game::vec(nrm[0] / len, nrm[1] / len, 0.f);
+    return true;
+}
+// Where a flat piece hangs with its middle at `at` on a wall facing `n`, back 1 cm off it. side +1: its front is the model's
+// + axis (frames are made both ways: a tap of turn flips it). False: not a flat piece.
+bool hangPose(uint64_t key, Vector3 at, Vector3 n, int side, Vector3* origin, float* hd) {
+    bool dx = false;
+    if (!flatUpright(key, &dx)) return false;
+    const Box b = modelBox(key);
+    const float s = side < 0 ? -1.f : 1.f;
+    // the model's thin axis points out of the wall (s * n): heading from it
+    const float h = dx ? std::atan2(s * n.y, s * n.x) : std::atan2(-s * n.x, s * n.y);
+    const float cs = std::cos(h), sn = std::sin(h);
+    const float d0 = dx ? b.x0 : b.y0, d1 = dx ? b.x1 : b.y1;
+    const float back = std::min(s * d0, s * d1);           // the face nearest the wall, along n
+    const float cw = dx ? (b.y0 + b.y1) / 2 : (b.x0 + b.x1) / 2;  // the middle across
+    const float cz = (b.z0 + b.z1) / 2;
+    const Vector3 across = dx ? game::vec(-sn, cs, 0.f) : game::vec(cs, sn, 0.f);  // the model's other horizontal axis
+    *origin = game::vec(at.x + n.x * (0.01f - back) - across.x * cw, at.y + n.y * (0.01f - back) - across.y * cw, at.z - cz);
+    *hd = h;
+    return true;
+}
+// Room on the wall: the wall behind is solid and flat under all four corners (not glass, slats, a beam or an edge), and
+// nothing else hangs or stands across the piece's face, 3 cm out from the wall. wallAt: the wall point it was hung from.
+std::string g_wallWhy;
+bool g_wallLog = false;  // the wall check's details in the log (the test command; Rearrange runs it every frame)
+bool wallRoom(uint64_t key, Vector3 origin, float hd, const Entity& ignore, Vector3 n, Vector3 wallAt, float* proud = nullptr) {
+    bool dx = false;
+    if (!flatUpright(key, &dx)) return true;
+    const Box b = modelBox(key);
+    const float cs = std::cos(hd), sn = std::sin(hd);
+    const Vector3 across = dx ? game::vec(-sn, cs, 0.f) : game::vec(cs, sn, 0.f);
+    const float a0 = (dx ? b.y0 : b.x0) + 0.03f, a1 = (dx ? b.y1 : b.x1) - 0.03f;
+    const float cd = dx ? (b.x0 + b.x1) / 2 : (b.y0 + b.y1) / 2;  // the middle of its depth
+    const Vector3 depth = dx ? game::vec(cs, sn, 0.f) : game::vec(-sn, cs, 0.f);
+    // the wall: probed straight in at each corner, glass not counted (option 7). The corners must all hit, square on, within
+    // 3 cm of each other; *proud: how far the frontmost of them stands out from the plane the piece was posed on
+    const float plane = wallAt.x * n.x + wallAt.y * n.y;
+    int corner = 0;
+    float lo = 1e9f, hi = -1e9f;
+    for (const float a : {a0, a1})
+        for (const float z : {b.z0 + 0.03f, b.z1 - 0.03f}) {
+            const Vector3 c = game::vec(origin.x + across.x * a + depth.x * cd, origin.y + across.y * a + depth.y * cd, origin.z + z);
+            const Vector3 from = game::vec(c.x + n.x * 0.15f, c.y + n.y * 0.15f, c.z), to = game::vec(c.x - n.x * 0.25f, c.y - n.y * 0.25f, c.z);
+            const int h = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(from, to, 1, ignore, 7);
+            alignas(16) uint64_t hit[2] = {}, ent[2] = {};
+            alignas(16) float end[4] = {}, nrm[4] = {};
+            const bool got = vh::invoke<uint32_t>(0xAEF704E212175383ull, h, hit, end, nrm, ent, FALSE) == 2 && (hit[0] & 0xFF) && std::isfinite(end[2]);
+            ++corner;
+            if (!got) {
+                const bool glass = solidOn(from, to, ignore);
+                g_wallWhy = glass ? "that's glass" : "no wall behind it there (an edge or a gap)";
+                if (g_wallLog) util::log("homes: wall check corner %d at %.2f %.2f %.2f, n %.2f %.2f: %s", corner, c.x, c.y, c.z, n.x, n.y, g_wallWhy.c_str());
+                return false;
+            }
+            Entity he;
+            he.a = ent[0], he.b = ent[1];
+            if ((ent[0] || ent[1]) && ourPiece(he)) {  // another frame or mirror already there
+                g_wallWhy = "something is in the way on the wall";
+                if (g_wallLog) util::log("homes: wall check corner %d: one of your pieces is there", corner);
+                return false;
+            }
+            const float off = end[0] * n.x + end[1] * n.y - plane, dot = nrm[0] * n.x + nrm[1] * n.y;
+            if (dot < 0.9f) {
+                g_wallWhy = "the wall isn't flat there";
+                if (g_wallLog) util::log("homes: wall check corner %d: normal dot %.2f", corner, dot);
+                return false;
+            }
+            lo = std::min(lo, off), hi = std::max(hi, off);
+        }
+    if (hi - lo > 0.03f) {
+        g_wallWhy = "the wall isn't flat there";
+        if (g_wallLog) util::log("homes: wall check: corners %.3f to %.3f off the plane", lo, hi);
+        return false;
+    }
+    if (proud) *proud = hi;
+    // the face: nothing across it, 3 cm out from the frontmost corner's plane
+    for (const float z : {b.z0 + (b.z1 - b.z0) * 0.25f, b.z0 + (b.z1 - b.z0) * 0.75f}) {
+        auto w = [&](float a) {
+            const float out = 0.03f + hi;
+            return game::vec(origin.x + across.x * a + depth.x * cd + n.x * out, origin.y + across.y * a + depth.y * cd + n.y * out, origin.z + z);
+        };
+        if (solidOn(w(a0), w(a1), ignore)) {
+            g_wallWhy = "something is in the way on the wall";
+            if (g_wallLog) util::log("homes: wall check face: %s", g_whyNoRoom.c_str());
+            return false;
+        }
+    }
+    g_wallWhy.clear();
+    return true;
+}
+// A flat piece hung from wall point `at` (facing n): its pose set back on the wall's real plane under its four corners
+// (the point aimed at may be a light switch or a trim), and room checked. False: it can't hang there (g_wallWhy says why).
+bool hangFit(uint64_t key, Vector3 at, Vector3 n, int side, const Entity& ignore, Vector3* o, float* hd) {
+    if (!hangPose(key, at, n, side, o, hd)) return false;
+    float proud = 0;
+    if (!wallRoom(key, *o, *hd, ignore, n, at, &proud)) return false;
+    if (std::fabs(proud) < 0.005f) return true;
+    at = game::vec(at.x + n.x * proud, at.y + n.y * proud, at.z);
+    return hangPose(key, at, n, side, o, hd) && wallRoom(key, *o, *hd, ignore, n, at);
+}
+// hangFit, slid along the wall up to `reach` either way (every 10 cm, nearest first) to where it fits: beside a door or a
+// switch. g_wallWhy keeps the reason the spot itself was refused.
+bool hangSlide(uint64_t key, Vector3 at, Vector3 n, int side, const Entity& ignore, float reach, Vector3* o, float* hd) {
+    // over 1.3 m tall (a floor mirror, a big canvas): it stands on the floor against the wall, 1 cm up
+    const Box tb = modelBox(key);
+    float fz = 0;
+    if (tb.ok && tb.z1 - tb.z0 > 1.3f && floorAt(at.x + n.x * 0.25f, at.y + n.y * 0.25f, at.z, &fz)) at.z = fz + 0.01f + (tb.z1 - tb.z0) / 2;
+    if (hangFit(key, at, n, side, ignore, o, hd)) return true;
+    const std::string why = g_wallWhy;
+    const Vector3 t = game::vec(-n.y, n.x, 0.f);  // along the wall
+    for (float d = 0.1f; d <= reach + 0.001f; d += 0.1f)
+        for (const float sg : {1.f, -1.f}) {
+            const Vector3 a2 = game::vec(at.x + t.x * d * sg, at.y + t.y * d * sg, at.z);
+            Vector3 w, wn;
+            // the wall must be there along the slide too (the same plane, give or take 5 cm)
+            if (!wallOn(game::vec(a2.x + n.x * 0.3f, a2.y + n.y * 0.3f, a2.z), game::vec(a2.x - n.x * 0.2f, a2.y - n.y * 0.2f, a2.z), ignore, &w, &wn)) continue;
+            if (wn.x * n.x + wn.y * n.y < 0.95f || std::fabs((w.x - at.x) * n.x + (w.y - at.y) * n.y) > 0.05f) continue;
+            if (hangFit(key, w, n, side, ignore, o, hd)) return true;
+        }
+    g_wallWhy = why;
+    return false;
+}
+
+bool keepsWayClear(uint64_t key, Vector3 at, float hd, int self);  // below, with the spots
+std::string g_noRoomWhy;  // why the last spot was refused, if it's a use spot it would cover ("" = no room)
 // Indoors in home h: on its plan and under a roof (not out on a patio or in a courtyard).
 bool indoors(const Home& h, const Vector3& p) {
     return insideHome(h, p) && rayHit(game::vec(p.x, p.y, p.z + 0.3f), game::vec(p.x, p.y, p.z + 12.f), nullptr);
 }
 // The nearest spot to *at (same height, within `reach`) with room for the piece, and indoors in `in` if given; false: none.
-bool nearestRoom(uint64_t key, Vector3* at, float hd, const Entity& ignore, float reach, const Home* in = nullptr) {
-    auto fits = [&](const Vector3& c) { return (!in || indoors(*in, c)) && roomFor(key, c, hd, ignore); };
+bool nearestRoom(uint64_t key, Vector3* at, float hd, const Entity& ignore, float reach, const Home* in = nullptr, int self = -1) {
+    g_noRoomWhy.clear();
+    auto fits = [&](const Vector3& c) { return (!in || indoors(*in, c)) && keepsWayClear(key, c, hd, self) && roomFor(key, c, hd, ignore); };
     if (fits(*at)) return true;
     for (float r = 0.15f; r <= reach + 0.001f; r += 0.15f)
         for (int k = 0; k < 8; ++k) {
@@ -242,6 +402,44 @@ bool nearestRoom(uint64_t key, Vector3* at, float hd, const Entity& ignore, floa
             if (fits(c)) { *at = c; return true; }
         }
     return false;
+}
+// Flush to a wall (2026-12-16): a side of the piece within 25 cm of a wall and within 12 degrees of square to it turns square
+// and moves 1 cm off it (the nearest such side). Only where it still has room; false: left as it was.
+bool snapToWall(uint64_t key, Vector3* at, float* hd, const Entity& ignore) {
+    const Box b = modelBox(key);
+    if (!b.ok) return false;
+    const float ht = b.z1 - b.z0, mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2, hx = (b.x1 - b.x0) / 2, hy = (b.y1 - b.y0) / 2;
+    if (hx < 0.1f || hy < 0.1f) return false;  // a thin thing: hanging handles walls
+    const float cs = std::cos(*hd), sn = std::sin(*hd);
+    const Vector3 mid = game::vec(at->x + mx * cs - my * sn, at->y + mx * sn + my * cs, at->z + b.z0 + std::clamp(ht * 0.3f, 0.1f, 0.5f));
+    float bestGap = 1e9f, bestHd = *hd;
+    Vector3 bestMid{};
+    const struct { float ux, uy, e; } sides[] = {{1, 0, hx}, {-1, 0, hx}, {0, 1, hy}, {0, -1, hy}};
+    for (const auto& sd : sides) {
+        const Vector3 w = game::vec(sd.ux * cs - sd.uy * sn, sd.ux * sn + sd.uy * cs, 0.f);
+        Vector3 hit, nrm;
+        if (!wallOn(mid, game::vec(mid.x + w.x * (sd.e + 0.25f), mid.y + w.y * (sd.e + 0.25f), mid.z), ignore, &hit, &nrm)) continue;
+        const float gap = (hit.x - mid.x) * w.x + (hit.y - mid.y) * w.y - sd.e;
+        const float dot = -(nrm.x * w.x + nrm.y * w.y);
+        if (gap < -0.03f || gap > 0.25f || dot < 0.978f || gap >= bestGap) continue;
+        // turn so this side faces the wall square on, about the middle; then 1 cm off the wall's plane
+        const float turn = std::atan2(w.x * -nrm.y - w.y * -nrm.x, dot);
+        const float dd = (hit.x - mid.x) * -nrm.x + (hit.y - mid.y) * -nrm.y;
+        const float shift = dd - (sd.e + 0.01f);
+        bestGap = gap, bestHd = *hd + turn;
+        bestMid = game::vec(mid.x - nrm.x * shift, mid.y - nrm.y * shift, at->z);
+    }
+    if (bestGap > 1e8f) return false;
+    const float c2 = std::cos(bestHd), s2 = std::sin(bestHd);
+    const Vector3 o = game::vec(bestMid.x - (mx * c2 - my * s2), bestMid.y - (mx * s2 + my * c2), at->z);
+    if (!roomFor(key, o, bestHd, ignore)) return false;
+    *at = o, *hd = bestHd;
+    return true;
+}
+// Big pieces (over 0.6 m2 of floor, or over 1 m tall: sofas, beds, wardrobes) stand on the floor, not on tables
+bool floorOnly(uint64_t key) {
+    const Box b = modelBox(key);
+    return b.ok && ((b.x1 - b.x0) * (b.y1 - b.y0) > 0.6f || b.z1 - b.z0 > 1.0f);
 }
 // How many of the home's rooms have a floor at the expected height, with the layout turned one way or the other.
 int roomsWithFloor(const Home& h, int sign, float floorZ) {
@@ -734,7 +932,120 @@ void buyPiece(const Furn f) {
         ui::refresh();
     });
 }
+// A flat piece (painting, frame, mirror) hung on the wall in front of you, at about eye height. False: no wall within
+// 1.6 m, no room on it, or not a flat piece (then it goes on the floor as anything else).
+bool hangAhead(Piece& p) {
+    if (!hangable(p)) return false;
+    const Ped me = game::me();
+    Vector3 at, n;
+    if (!wallOn(game::offset(me, 0.f, 0.f, 0.55f), game::offset(me, 0.f, 1.6f, 0.55f), p.e, &at, &n)) { g_wallWhy = "no wall in front of you"; return false; }
+    Vector3 o;
+    float hd = 0;
+    for (const int side : {-1, 1}) {  // the game's frames face their model's -y / -x (seen 2026-12-16); else the side with room
+        if (!hangSlide(p.key, at, n, side, p.e, 0.6f, &o, &hd)) continue;
+        p.at = o, p.heading = hd;
+        if (game::exists(p.e)) {
+            ENTITY::DETACH_ENTITY(p.e, TRUE, FALSE);
+            ENTITY::SET_ENTITY_COLLISION(p.e, TRUE, TRUE, FALSE);
+            ENTITY::SET_ENTITY_COORDS_NO_OFFSET(p.e, o, FALSE, FALSE, FALSE, 0.f);
+            ENTITY::SET_ENTITY_HEADING(p.e, hd);
+            ENTITY::FREEZE_ENTITY_POSITION(p.e, TRUE);
+        }
+        return true;
+    }
+    return false;
+}
+// A hung piece turned round (its other face to the room), its back staying 1 cm off the same wall.
+void turnRound(Piece& p) {
+    if (!hangable(p) || !game::exists(p.e)) return;
+    const Box b = modelBox(p.key);
+    const float cs = std::cos(p.heading), sn = std::sin(p.heading);
+    // the middle of the box in the world; turning about it by 180 degrees moves the origin to its mirror
+    const float mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2;
+    const Vector3 mid = game::vec(p.at.x + mx * cs - my * sn, p.at.y + mx * sn + my * cs, p.at.z);
+    const float hd = p.heading + 3.14159265f;
+    const float c2 = std::cos(hd), s2 = std::sin(hd);
+    // (a box turned half round about its own middle fills the same space: the back stays 1 cm off the wall)
+    const Vector3 o = game::vec(mid.x - (mx * c2 - my * s2), mid.y - (mx * s2 + my * c2), p.at.z);
+    p.at = o, p.heading = hd;
+    ENTITY::SET_ENTITY_COORDS_NO_OFFSET(p.e, o, FALSE, FALSE, FALSE, 0.f);
+    ENTITY::SET_ENTITY_HEADING(p.e, hd);
+    saveFurniture();
+    util::notify("%s turned round", p.label.c_str());
+}
 // Picking a piece up: it's held in front of you while you walk; Put Down sets it on the floor where you stand.
+// ---- things standing on a piece go with it (2026-12-16): a lamp on a table, a vase on a dresser ----
+// Riders: pieces of yours standing on the one picked up, attached to it while it moves, set down where they end up.
+struct Rider { int k; uint64_t key; Vector3 local; float dh; };  // where it sits in the carrier's own axes
+std::vector<Rider> g_riders;
+int g_ridersOf = -1;
+// q stands on p: its bottom within 6 cm of p's top, its middle over p's top (in p's own axes, 2 cm in from the edge)
+bool standsOn(const Piece& q, const Piece& p) {
+    const Box bp = modelBox(p.key), bq = modelBox(q.key);
+    if (!bp.ok || !bq.ok || bp.z1 - bp.z0 < 0.2f) return false;  // a rug holds nothing up
+    const float top = p.at.z + bp.z1, base = q.at.z + bq.z0;
+    if (std::fabs(base - top) > 0.06f) return false;
+    const float cq = std::cos(q.heading), sq = std::sin(q.heading);
+    const float mx = (bq.x0 + bq.x1) / 2, my = (bq.y0 + bq.y1) / 2;
+    const float wx = q.at.x + mx * cq - my * sq - p.at.x, wy = q.at.y + mx * sq + my * cq - p.at.y;
+    const float cp = std::cos(p.heading), sp = std::sin(p.heading);
+    const float lx = wx * cp + wy * sp, ly = -wx * sp + wy * cp;
+    return lx > bp.x0 + 0.02f && lx < bp.x1 - 0.02f && ly > bp.y0 + 0.02f && ly < bp.y1 - 0.02f;
+}
+void attachRider(int carrier, int k) {
+    if (carrier < 0 || k < 0 || carrier >= int(g_pieces.size()) || k >= int(g_pieces.size()) || k == carrier) return;
+    Piece& p = g_pieces[size_t(carrier)];
+    Piece& q = g_pieces[size_t(k)];
+    if (!game::exists(p.e) || !game::exists(q.e)) return;
+    const float dx = q.at.x - p.at.x, dy = q.at.y - p.at.y, cp = std::cos(p.heading), sp = std::sin(p.heading);
+    const Vector3 local = game::vec(dx * cp + dy * sp, -dx * sp + dy * cp, q.at.z - p.at.z);
+    ENTITY::FREEZE_ENTITY_POSITION(q.e, FALSE);
+    ENTITY::SET_ENTITY_COLLISION(q.e, FALSE, FALSE, FALSE);
+    ENTITY::ATTACH_ENTITY_TO_ENTITY(q.e, p.e, -1, local, game::vec(0.f, 0.f, (q.heading - p.heading) * 57.29578f), FALSE, FALSE, FALSE, FALSE, 2);
+    g_riders.push_back({k, q.key, local, q.heading - p.heading});
+}
+// Your pieces standing on piece k (and on those, a tray on a table: up to 3 deep) ride on it from now on
+void gatherRiders(int k) {
+    g_riders.clear(), g_ridersOf = k;
+    if (k < 0 || k >= int(g_pieces.size())) return;
+    std::vector<int> under{k};
+    for (size_t u = 0; u < under.size() && u < 12; ++u)
+        for (size_t j = 0; j < g_pieces.size(); ++j) {
+            const Piece& q = g_pieces[j];
+            if (int(j) == k || q.stored || !game::exists(q.e) || q.home != g_pieces[size_t(k)].home) continue;
+            if (std::find(under.begin(), under.end(), int(j)) != under.end()) continue;
+            if (standsOn(q, g_pieces[size_t(under[u])])) attachRider(k, int(j)), under.push_back(int(j));
+        }
+    if (!g_riders.empty()) util::log("homes: %zu thing(s) on %s go with it", g_riders.size(), g_pieces[size_t(k)].label.c_str());
+}
+// The riders set down on the carrier where it now stands (its at / heading set), or put away with it (store)
+void releaseRiders(bool store) {
+    int n = 0;
+    const bool haveCarrier = g_ridersOf >= 0 && g_ridersOf < int(g_pieces.size());
+    const Piece c = haveCarrier ? g_pieces[size_t(g_ridersOf)] : Piece{};
+    const float cs = std::cos(c.heading), sn = std::sin(c.heading);
+    for (const Rider& r : g_riders) {
+        if (r.k < 0 || r.k >= int(g_pieces.size()) || g_pieces[size_t(r.k)].key != r.key) continue;
+        Piece& q = g_pieces[size_t(r.k)];
+        if (!game::exists(q.e)) continue;
+        ENTITY::DETACH_ENTITY(q.e, FALSE, FALSE);
+        if (store || !haveCarrier) {
+            game::deleteEntity(q.e);
+            q.e = Entity{}, q.stored = true;
+        } else {
+            q.at = game::vec(c.at.x + r.local.x * cs - r.local.y * sn, c.at.y + r.local.x * sn + r.local.y * cs, c.at.z + r.local.z);
+            q.heading = c.heading + r.dh;
+            ENTITY::SET_ENTITY_COORDS_NO_OFFSET(q.e, q.at, FALSE, FALSE, FALSE, 0.f);
+            ENTITY::SET_ENTITY_HEADING(q.e, q.heading);
+            ENTITY::SET_ENTITY_COLLISION(q.e, TRUE, TRUE, FALSE);
+            ENTITY::FREEZE_ENTITY_POSITION(q.e, TRUE);
+        }
+        ++n;
+    }
+    g_riders.clear(), g_ridersOf = -1;
+    if (n) saveFurniture();
+}
+
 void pickUp(int i) {
     jobs::post("pick up", [i] {
         if (i < 0 || i >= int(g_pieces.size())) return;
@@ -751,7 +1062,9 @@ void pickUp(int i) {
         const uint32_t carry = uint32_t(g_ini.geti("carry_scenario", 0));
         if (carry) TASK::TASK_START_SCENARIO_IN_PLACE_HASH(me, carry, -1, TRUE, 0, -1.0f, FALSE);
         g_carrying = i;
-        util::notify("Carrying %s: walk to where it goes, then Put Down", p.label.c_str());
+        gatherRiders(i);
+        if (!g_riders.empty()) util::notify("Carrying %s and what's on it: walk to where it goes, then Put Down", p.label.c_str());
+        else util::notify("Carrying %s: walk to where it goes, then Put Down", p.label.c_str());
         ui::refresh();
     });
 }
@@ -759,6 +1072,15 @@ void putDown() {
     jobs::post("put down", [] {
         if (g_carrying < 0 || g_carrying >= int(g_pieces.size())) return;
         Piece& p = g_pieces[size_t(g_carrying)];
+        if (game::exists(p.e) && hangAhead(p)) {  // facing a wall with a painting: it goes on the wall
+            releaseRiders(false);
+            ENTITY::RESET_ENTITY_ALPHA(p.e);
+            TASK::CLEAR_PED_TASKS(game::me(), TRUE, FALSE);
+            g_selPiece = g_carrying, g_carrying = -1;
+            saveFurniture();
+            util::notify("%s hung on the wall", p.label.c_str());
+            return ui::refresh();
+        }
         if (game::exists(p.e)) {
             // set down where it's held, on the floor; slid up to a metre to clear walls and other furniture
             Vector3 at = game::coords(p.e);
@@ -769,7 +1091,8 @@ void putDown() {
             const Home* in = nullptr;
             for (const Home& h : g_homes) if (h.id == p.home) in = &h;
             if (!nearestRoom(p.key, &at, hd, p.e, 1.05f, in)) {
-                util::notify("No room here for %s: walk to a clearer spot", p.label.c_str());
+                if (!g_noRoomWhy.empty()) util::notify("Not here: %s", g_noRoomWhy.c_str());
+                else util::notify("No room here for %s: walk to a clearer spot", p.label.c_str());
                 return;
             }
             ENTITY::DETACH_ENTITY(p.e, TRUE, FALSE);
@@ -781,11 +1104,14 @@ void putDown() {
             ENTITY::SET_ENTITY_HEADING(p.e, p.heading);
             ENTITY::FREEZE_ENTITY_POSITION(p.e, TRUE);
         }
+        const size_t riders = g_riders.size();
+        releaseRiders(false);
         TASK::CLEAR_PED_TASKS(game::me(), TRUE, FALSE);
         g_selPiece = g_carrying;
         g_carrying = -1;
         saveFurniture();
-        util::notify("%s put down", p.label.c_str());
+        if (riders) util::notify("%s put down, with what was on it", p.label.c_str());
+        else util::notify("%s put down", p.label.c_str());
         ui::refresh();
     });
 }
@@ -1201,6 +1527,29 @@ std::map<std::string, Entity> g_safes;          // home id -> its safe in the wo
 std::string g_jobSpotsDone;                     // the done list they were worked out for
 struct Bed { Vector3 at; float heading; int piece; };
 std::vector<Bed> g_beds;
+
+// The piece set at `at` turned `hd` leaves the home's use spots free: where you arrive (the front door's spot inside),
+// the safe and the floor in front of it, the fixer-upper's tools. self: the piece being placed (its own spots don't count).
+bool keepsWayClear(uint64_t key, Vector3 at, float hd, int /*self*/) {
+    const Box b = modelBox(key);
+    if (!b.ok) return true;
+    const float cs = std::cos(hd), sn = std::sin(hd);
+    for (const Spot& sp : g_spots) {
+        float need = 0;
+        const char* what = "";
+        if (sp.kind == Use::DoorOut) need = 0.7f, what = "where you come in";
+        else if (sp.kind == Use::Safe) need = 0.9f, what = "the safe";
+        else if (sp.kind == Use::Job) need = 0.6f, what = "a repair job's tool";
+        else continue;
+        if (std::fabs(sp.at.z - (at.z + b.z0)) > 2.2f) continue;  // another floor
+        // the spot in the piece's own axes, then its distance to the footprint
+        const float dx = sp.at.x - at.x, dy = sp.at.y - at.y;
+        const float lx = dx * cs + dy * sn, ly = -dx * sn + dy * cs;
+        const float ex = std::max({b.x0 - lx, 0.f, lx - b.x1}), ey = std::max({b.y0 - ly, 0.f, ly - b.y1});
+        if (std::hypot(ex, ey) < need) { g_noRoomWhy = std::string("it would block ") + what; return false; }
+    }
+    return true;
+}
 std::string g_bedsFor;
 double g_bedsAt = 0;
 std::map<std::string, Entity> g_jobItems;
@@ -1334,6 +1683,87 @@ void sleepInBed(const Bed b) {
         util::notify(hours == 3 ? "Napped. It's %02d:00" : "Good morning. It's %02d:00", CLOCK::GET_CLOCK_HOURS());
     });
 }
+// ---- sitting on your chairs and sofas (2026-12-16) ----
+int g_seatedOn = -1;  // the piece you sit on
+double g_seatedAt = 0;  // when you sat down
+// A seat: furniture from the Chairs or Sofas shelves, or anything called a sofa, chair, stool, bench or couch
+bool isSeat(const Piece& p) {
+    for (const Furn& f : g_furn)
+        if (f.model == p.model) { if (f.cat == "Chairs" || f.cat == "Sofas") return true; break; }
+    std::string m = p.model + " " + p.label;
+    for (char& c : m) c = char(tolower(c));
+    for (const char* w : {"sofa", "chair", "stool", "bench", "couch", "seat"}) if (m.find(w) != std::string::npos) return true;
+    return false;
+}
+// The top of piece e under (x, y): a line down onto it (other things in the way are passed through). False: not hit.
+bool topOf(const Entity& e, float x, float y, float zTop, float zBottom, float* z) {
+    Entity skip = game::me();
+    float from = zTop;
+    for (int i = 0; i < 4; ++i) {
+        const int h = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(game::vec(x, y, from), game::vec(x, y, zBottom), 16, skip, 7);
+        alignas(16) uint64_t hit[2] = {}, ent[2] = {};
+        alignas(16) float end[4] = {}, nrm[4] = {};
+        if (vh::invoke<uint32_t>(0xAEF704E212175383ull, h, hit, end, nrm, ent, FALSE) != 2 || !(hit[0] & 0xFF) || !std::isfinite(end[2])) return false;
+        Entity he;
+        he.a = ent[0], he.b = ent[1];
+        if (he == e) { *z = end[2]; return true; }
+        skip = he, from = end[2] - 0.01f;
+    }
+    return false;
+}
+// Where you sit on piece p and which way you face: away from its back (its tallest side), on the seat nearest `you`
+bool seatPose(const Piece& p, Vector3 you, Vector3* at, float* hd) {
+    const Box b = modelBox(p.key);
+    if (!b.ok || !game::exists(p.e)) return false;
+    const float cs = std::cos(p.heading), sn = std::sin(p.heading);
+    auto world = [&](float lx, float ly) { return game::vec(p.at.x + lx * cs - ly * sn, p.at.y + lx * sn + ly * cs, 0.f); };
+    const float mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2, dx = b.x1 - b.x0, dy = b.y1 - b.y0;
+    const float zt = p.at.z + b.z1 + 0.3f, zb = p.at.z + b.z0 - 0.05f;
+    // the four sides' tops, 12% in from each edge: the tallest is the back
+    const struct { float lx, ly, fx, fy; } sides[] = {{mx, b.y1 - 0.12f * dy, 0, -1}, {mx, b.y0 + 0.12f * dy, 0, 1}, {b.x1 - 0.12f * dx, my, -1, 0}, {b.x0 + 0.12f * dx, my, 1, 0}};
+    float best = -1e9f, fx = 0, fy = -1;
+    for (const auto& sd : sides) {
+        const Vector3 w = world(sd.lx, sd.ly);
+        float z = 0;
+        if (topOf(p.e, w.x, w.y, zt, zb, &z) && z > best + 0.05f) best = z, fx = sd.fx, fy = sd.fy;
+    }
+    // the seat: from the middle a little toward the front; along the other way, the spot nearest you (35 cm in from the ends)
+    const float ax = -fy, ay = fx;  // across, in the piece's own axes
+    const float halfAcross = std::fabs(ax) > 0.5f ? dx / 2 : dy / 2, depth = std::fabs(fx) > 0.5f ? dx : dy;
+    const float nlx = (you.x - p.at.x) * cs + (you.y - p.at.y) * sn, nly = -(you.x - p.at.x) * sn + (you.y - p.at.y) * cs;
+    float t = (nlx - mx) * ax + (nly - my) * ay;
+    const float room = std::max(0.f, halfAcross - 0.35f);
+    t = std::clamp(t, -room, room);
+    const float slx = mx + ax * t + fx * 0.1f * depth, sly = my + ay * t + fy * 0.1f * depth;
+    const Vector3 w = world(slx, sly);
+    float seatZ = 0;
+    if (!topOf(p.e, w.x, w.y, zt, zb, &seatZ)) seatZ = p.at.z + b.z0 + 0.45f;
+    *at = game::vec(w.x, w.y, seatZ + float(atof(g_ini.get("sit_z", "0").c_str())));
+    const float wfx = fx * cs - fy * sn, wfy = fx * sn + fy * cs;  // the front, in the world
+    *hd = std::atan2(-wfx, wfy);
+    return true;
+}
+void sitOn(int k) {
+    jobs::post("sit", [k] {
+        if (k < 0 || k >= int(g_pieces.size())) return;
+        const Ped me = game::me();
+        Vector3 at;
+        float hd = 0;
+        if (!seatPose(g_pieces[size_t(k)], game::coords(me), &at, &hd)) return util::notify("Can't sit there");
+        const uint32_t sc = uint32_t(strtoul(g_ini.get("sit_scenario", "2D54E64B").c_str(), nullptr, 16));  // Sit Sofa Middle
+        TASK::CLEAR_PED_TASKS_IMMEDIATELY(me, FALSE, TRUE);
+        WAIT(150);
+        TASK::TASK_START_SCENARIO_AT_POSITION(me, sc, at, hd, -1, TRUE, TRUE, 0, -1.0f, FALSE);
+        g_seatedOn = k, g_seatedAt = util::now();
+        util::log("homes: sitting on %s at %.2f %.2f %.2f facing %.2f (scenario %08X)", g_pieces[size_t(k)].label.c_str(), at.x, at.y, at.z, hd, sc);
+        ui::refresh();
+    });
+}
+void standUp() {
+    TASK::CLEAR_PED_TASKS(game::me(), TRUE, FALSE);
+    g_seatedOn = -1;
+}
+
 void putAwayItems(const std::string& prefix) {
     for (auto it = g_jobItems.begin(); it != g_jobItems.end();) {
         if (prefix.empty() || it->first.rfind(prefix, 0) == 0) { game::deleteEntity(it->second); it = g_jobItems.erase(it); }
@@ -1387,6 +1817,7 @@ bool openFloor(const Vector3& p) {
 void rebuildSpots(double now) {
     g_spots.clear();
     const Vector3 me = game::coords(game::me());
+    if (g_seatedOn >= 0 && now - g_seatedAt > 3.0 && !PED::IS_PED_USING_ANY_SCENARIO(game::me(), FALSE)) g_seatedOn = -1;  // got up some other way
     if (game::vehicle().valid()) return;
     const int in = homeYouAreIn();
     for (int i = 0; i < int(g_homes.size()); ++i) {
@@ -1475,7 +1906,11 @@ void rebuildSpots(double now) {
             else
                 for (int k = 0; k < int(g_pieces.size()); ++k)
                     if (g_pieces[size_t(k)].home == h.id && game::exists(g_pieces[size_t(k)].e) && !isBedModel(g_pieces[size_t(k)].model))
-                        g_spots.push_back({Use::Piece, g_pieces[size_t(k)].at, 1.6f, i, k, g_pieces[size_t(k)].label, "Pick up and move", ""});
+                        if (isSeat(g_pieces[size_t(k)]))  // a chair or sofa: sit on it; hold to move it
+                            g_spots.push_back({Use::Piece, g_pieces[size_t(k)].at, 1.6f, i, k, g_pieces[size_t(k)].label, g_seatedOn == k ? "Stand up" : "Sit down", "Pick up and move"});
+                        else
+                            g_spots.push_back({Use::Piece, g_pieces[size_t(k)].at, 1.6f, i, k, g_pieces[size_t(k)].label, "Pick up and move",
+                                               hangable(g_pieces[size_t(k)]) ? "Turn it round" : ""});  // a frame may hang back to front
         } else if (in < 0) {
             putAwayItems(h.id + "#");
             Vector3 d; float hd;
@@ -1516,7 +1951,15 @@ void act(const Spot& sp, bool hold) {
             jobs::post("job end", [] { g_working = false; });  // after the job (jobs run one at a time)
             break;
         }
-        case Use::Piece: g_selPiece = sp.arg; pickUp(sp.arg); break;
+        case Use::Piece:
+            if (sp.arg >= 0 && sp.arg < int(g_pieces.size()) && isSeat(g_pieces[size_t(sp.arg)])) {
+                if (hold) { if (g_seatedOn == sp.arg) standUp(); g_selPiece = sp.arg; pickUp(sp.arg); }
+                else if (g_seatedOn == sp.arg) standUp();
+                else sitOn(sp.arg);
+                break;
+            }
+            if (hold && sp.arg >= 0 && sp.arg < int(g_pieces.size())) { turnRound(g_pieces[size_t(sp.arg)]); break; }
+            g_selPiece = sp.arg; pickUp(sp.arg); break;
         case Use::PutDown: putDown(); break;
     }
     g_spotsAt = 0;
@@ -1664,6 +2107,14 @@ Vector3 g_fitWant{}, g_fitAt{};  // the last spot asked for, and where it fit
 float g_fitHd = 99.f;
 bool g_fitOk = false;
 double g_noRoomAt = 0;
+struct Was { int k; uint64_t key; Vector3 at; float hd; bool stored; };
+struct Undo { std::string label; std::vector<Was> moved; };  // the piece first, then what rode on it
+std::vector<Undo> g_undo;      // Rearrange's undo (cleared when it closes)
+float g_fitSnapHd = 0;        // the held piece's heading after snapping square to a wall
+bool g_noSnap = false;         // Ctrl held: no snapping
+bool g_snapped = false;        // the held piece sits flush to a wall
+Vector3 g_target{};            // where the crosshair would put the held piece (before the room check)
+int g_hangSide = -1;           // which way a hung piece faces (-1: the picture out, for the game's frames); a tap of turn flips it
 bool g_busy = false;         // a copy or a piece from storage is being made
 bool g_tray = false;
 int g_traySel = 0;
@@ -1723,6 +2174,7 @@ void enterMode() {
 void putBack();
 void leaveMode() {
     if (g_held >= 0) putBack();
+    g_undo.clear();
     if (g_cam >= 0) CAM::SET_CAM_ACTIVE(g_cam, FALSE), CAM::DESTROY_CAM(g_cam, FALSE);
     g_cam = -1;
     CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0);
@@ -1734,10 +2186,58 @@ void leaveMode() {
     g_afterUntil = util::now() + 3.0;
     saveFurniture();
     g_bedsAt = 0, g_spotsAt = 0;
+    util::log("rearrange: done");
 }
 
 // Picking up: your piece as it is; the house's own thing becomes a piece of yours (a copy where it stands, the original
 // hidden), then is picked up.
+// ---- undo (2026-12-16): Backspace / D-pad down steps back through what was placed or stored this time, up to 20 ----
+// What piece k (and its riders) looked like before this change: from = its pose then; stored = it was in storage then
+void remember(int k, Vector3 from, float fromHd, bool stored) {
+    if (k < 0 || k >= int(g_pieces.size())) return;
+    Undo u;
+    u.label = g_pieces[size_t(k)].label;
+    u.moved.push_back({k, g_pieces[size_t(k)].key, from, fromHd, stored});
+    if (g_ridersOf == k)
+        for (const Rider& r : g_riders)
+            if (r.k >= 0 && r.k < int(g_pieces.size())) u.moved.push_back({r.k, r.key, g_pieces[size_t(r.k)].at, g_pieces[size_t(r.k)].heading, false});
+    g_undo.push_back(u);
+    if (g_undo.size() > 20) g_undo.erase(g_undo.begin());
+}
+void undo() {
+    if (g_undo.empty()) return say("Nothing to undo");
+    const Undo u = g_undo.back();
+    g_undo.pop_back();
+    for (const Was& w : u.moved) {
+        if (w.k < 0 || w.k >= int(g_pieces.size()) || g_pieces[size_t(w.k)].key != w.key) continue;  // gone since (sold, thrown away)
+        Piece& p = g_pieces[size_t(w.k)];
+        if (w.stored) {  // it came out of storage: back in
+            if (game::exists(p.e)) game::deleteEntity(p.e);
+            p.e = Entity{}, p.stored = true;
+            continue;
+        }
+        p.at = w.at, p.heading = w.hd;
+        if (p.stored || !game::exists(p.e)) {  // it went to storage: out again where it was
+            const int k = w.k;
+            const uint64_t key = w.key;
+            jobs::post("undo", [k, key] {
+                if (k >= int(g_pieces.size()) || g_pieces[size_t(k)].key != key) return;
+                Piece& q = g_pieces[size_t(k)];
+                std::string why;
+                if (makePiece(&q, &why)) q.stored = false, saveFurniture();
+            });
+            continue;
+        }
+        ENTITY::SET_ENTITY_COORDS_NO_OFFSET(p.e, p.at, FALSE, FALSE, FALSE, 0.f);
+        ENTITY::SET_ENTITY_HEADING(p.e, p.heading);
+        ENTITY::SET_ENTITY_COLLISION(p.e, TRUE, TRUE, 0);
+        ENTITY::FREEZE_ENTITY_POSITION(p.e, TRUE);
+    }
+    saveFurniture();
+    say("Undone: " + u.label + " is back as it was");
+}
+
+void houseRiders(int k);
 void hold(int k, bool fromStore) {
     Piece& p = g_pieces[size_t(k)];
     g_held = k, g_heldFrom = p.at, g_heldFromHd = p.heading, g_heldHd = p.heading, g_heldFromStore = fromStore;
@@ -1745,8 +2245,9 @@ void hold(int k, bool fromStore) {
     float fz = 0;
     g_heldLift = !fromStore && floorAt(p.at.x, p.at.y, p.at.z + 0.3f, &fz) ? std::clamp(p.at.z - fz, -0.3f, 0.6f) : 0.f;
     if (game::exists(p.e)) ENTITY::SET_ENTITY_COLLISION(p.e, FALSE, FALSE, 0);
+    if (!fromStore) gatherRiders(k), houseRiders(k);
 }
-void takeOver(Entity e, bool thenHold, bool toStore) {
+void takeOver(Entity e, bool thenHold, bool toStore, int rideOn = -1) {
     const uint64_t key = game::modelOf(e);
     const Vector3 at = game::coords(e);
     const float hd = game::heading(e);
@@ -1763,7 +2264,7 @@ void takeOver(Entity e, bool thenHold, bool toStore) {
         return say(p.label + " put in storage");
     }
     g_busy = true;
-    jobs::post("take over", [p, g, thenHold]() mutable {
+    jobs::post("take over", [p, g, thenHold, rideOn]() mutable {
         g_busy = false;
         std::string why;
         if (!makePiece(&p, &why)) return say(p.label + ": " + why);
@@ -1771,10 +2272,40 @@ void takeOver(Entity e, bool thenHold, bool toStore) {
         g_pieces.push_back(p), g_gone.push_back(g);
         saveFurniture(), saveGone();
         if (thenHold && g_on) hold(int(g_pieces.size()) - 1, false);
+        if (rideOn >= 0 && g_held == rideOn && g_ridersOf == rideOn) attachRider(rideOn, int(g_pieces.size()) - 1);
     });
+}
+// The house's own things standing on piece k (a vase on its table): taken over as pieces, then riding on it. Found with
+// probes straight down over its top (4 x 4), objects only; the hidden originals have no collision and aren't found.
+void houseRiders(int k) {
+    if (k < 0 || k >= int(g_pieces.size())) return;
+    const Piece p = g_pieces[size_t(k)];
+    const Box b = modelBox(p.key);
+    if (!b.ok || b.z1 - b.z0 < 0.2f || !game::exists(p.e)) return;
+    const float top = p.at.z + b.z1, cs = std::cos(p.heading), sn = std::sin(p.heading);
+    std::vector<Entity> seen;
+    for (int i = 0; i < 4; ++i)
+        for (int j = 0; j < 4; ++j) {
+            const float lx = b.x0 + (b.x1 - b.x0) * (0.125f + 0.25f * float(i)), ly = b.y0 + (b.y1 - b.y0) * (0.125f + 0.25f * float(j));
+            const float x = p.at.x + lx * cs - ly * sn, y = p.at.y + lx * sn + ly * cs;
+            const Hit h = probe(game::vec(x, y, top + 0.9f), game::vec(x, y, top - 0.03f), 16, p.e);
+            if (!h.ok || !game::exists(h.e) || ourPiece(h.e)) continue;
+            bool dup = false;
+            for (const Entity& e : seen) dup = dup || e == h.e;
+            if (dup) continue;
+            seen.push_back(h.e);
+            const uint64_t key = game::modelOf(h.e);
+            const Box bq = modelBox(key);
+            if (!bq.ok || bq.z1 - bq.z0 > 1.6f) continue;  // tall things lean on walls, not on tables
+            const float base = game::coords(h.e).z + bq.z0;
+            if (std::fabs(base - top) > 0.06f) continue;
+            takeOver(h.e, false, false, k);
+        }
+    if (!seen.empty()) util::log("homes: %zu of the house's things over %s", seen.size(), p.label.c_str());
 }
 void toStorage(int k) {
     Piece& p = g_pieces[size_t(k)];
+    if (g_ridersOf == k && !g_riders.empty()) say(std::to_string(g_riders.size()) + " thing(s) on it went to storage too"), releaseRiders(true);
     if (game::exists(p.e)) game::deleteEntity(p.e);
     p.e = Entity{}, p.stored = true;
     if (g_held == k) g_held = -1;
@@ -1807,15 +2338,18 @@ void putBack() {  // what's held goes back where it was (from storage: back in s
         ENTITY::SET_ENTITY_HEADING(p.e, p.heading);
         ENTITY::SET_ENTITY_COLLISION(p.e, TRUE, TRUE, 0);
     }
+    releaseRiders(false);
     g_held = -1;
 }
 void place() {
     Piece& p = g_pieces[size_t(g_held)];
     if (!g_heldOk) return say("No room here: point at a clearer spot");
+    remember(g_held, g_heldFrom, g_heldFromHd, g_heldFromStore);
     if (game::exists(p.e)) {
         ENTITY::SET_ENTITY_COLLISION(p.e, TRUE, TRUE, 0);
         ENTITY::FREEZE_ENTITY_POSITION(p.e, TRUE);
     }
+    releaseRiders(false);
     g_held = -1;
     saveFurniture();
 }
@@ -1848,9 +2382,22 @@ bool placeAt(Vector3* out) {
     Vector3 a = g_aim.at;
     if (g_aim.normal.z < 0.6f) a = game::vec(a.x + g_aim.normal.x * 0.4f, a.y + g_aim.normal.y * 0.4f, a.z);
     float z = 0;
-    if (g_aim.normal.z >= 0.6f) z = a.z;
+    const bool big = g_held >= 0 && g_held < int(g_pieces.size()) && floorOnly(g_pieces[size_t(g_held)].key);
+    if (big) {  // the building's floor under the crosshair, down past furniture (frozen pieces stop flag-1 probes too; the floor
+                // itself is an entity in some interiors, but not an object)
+        float from = a.z + 0.2f;
+        Entity skip = g_pieces[size_t(g_held)].e;
+        bool got = false;
+        for (int i = 0; i < 6 && !got; ++i) {
+            const Hit h = probe(game::vec(a.x, a.y, from), game::vec(a.x, a.y, from - 3.f), 1, skip);
+            if (!h.ok) break;
+            if (game::exists(h.e) && ENTITY::IS_ENTITY_AN_OBJECT(h.e)) skip = h.e, from = h.at.z - 0.01f;
+            else z = h.at.z, got = true;
+        }
+        if (!got) return false;
+    } else if (g_aim.normal.z >= 0.6f) z = a.z;  // on what the crosshair rests on: a floor, a table
     else if (!floorAt(a.x, a.y, a.z + 0.2f, &z)) return false;
-    *out = game::vec(a.x, a.y, z + g_heldLift);
+    *out = game::vec(a.x, a.y, z + (big ? std::min(g_heldLift, 0.05f) : g_heldLift));
     return true;
 }
 
@@ -1872,17 +2419,25 @@ void act(int vk) {
         } else if (back || trayKey) g_tray = false;
         return;
     }
+    const bool undoKey = vk == VK_BACK || vk == VK_GAMEPAD_DPAD_DOWN;
     if (g_held >= 0) {
         if (ok) place();
-        else if (del) toStorage(g_held);
-        else if (back) putBack();
+        else if (del) {
+            if (!g_heldFromStore) remember(g_held, g_heldFrom, g_heldFromHd, false);
+            toStorage(g_held);
+        } else if (back) putBack();
         return;
     }
+    if (undoKey) return undo();
     if (ok) {
         if (g_hoverPiece >= 0) hold(g_hoverPiece, false);
         else if (game::exists(g_hover)) takeOver(g_hover, true, false);
     } else if (del) {
-        if (g_hoverPiece >= 0) toStorage(g_hoverPiece);
+        if (g_hoverPiece >= 0) {
+            gatherRiders(g_hoverPiece);  // what's on it goes to storage with it
+            remember(g_hoverPiece, g_pieces[size_t(g_hoverPiece)].at, g_pieces[size_t(g_hoverPiece)].heading, false);
+            toStorage(g_hoverPiece);
+        }
         else if (game::exists(g_hover)) takeOver(g_hover, false, true);
     } else if (trayKey) {
         if (stored().empty()) say("Storage is empty: buy furniture on the phone, or put things away here");
@@ -1939,12 +2494,15 @@ void draw() {
                    (util::now() < g_discardArmed ? (p.house ? "X / Delete again: throw it away" : "X / Delete again: sell for " + money(p.price / 2))
                                                  : (p.house ? "X / Delete: throw away" : "X / Delete: sell")) + "      B / Esc: close";
         }
-    } else if (g_held >= 0 && now_ - g_noRoomAt < 0.4) line = "No room there: it stays where it last fit      Z X / LB RB: turn it      B / Esc: put it back";
-    else if (g_held >= 0) line = "A / Enter / Click: put it here      LB RB / Z X: turn      X / Delete: to storage      B / Esc: put it back";
+    } else if (g_held >= 0 && now_ - g_noRoomAt < 0.4 && !g_noRoomWhy.empty()) line = "Not there: " + g_noRoomWhy + "      B / Esc: put it back";
+    else if (g_held >= 0 && now_ - g_noRoomAt < 0.4) line = "No room there: it stays where it last fit      Z X / LB RB: turn it      B / Esc: put it back";
+    else if (g_held >= 0 && g_aim.ok && std::fabs(g_aim.normal.z) < 0.3f && hangable(g_pieces[size_t(g_held)]))
+        line = "A / Enter / Click: hang it here      LB RB / Z X: flip it      X / Delete: to storage      B / Esc: put it back";
+    else if (g_held >= 0) line = "A / Enter / Click: put it here      LB RB / Z X: turn      Ctrl: don't snap      X / Delete: to storage      B / Esc: put it back";
     else {
         const int n = int(stored().size());
         line = (game::exists(g_hover) ? "A / Enter / Click: move it      X / Delete: put it in storage      " : "") +
-               util::fmt("Y / Tab: storage (%d)      B / Esc: done", n);
+               util::fmt("Y / Tab: storage (%d)      ", n) + (g_undo.empty() ? "" : "Backspace / D-pad down: undo      ") + "B / Esc: done";
     }
     if (!line.empty()) {
         drawRect(0.10f, 0.80f, 0.80f, 0.045f, 0x000000A0);
@@ -2031,24 +2589,55 @@ bool frame(double now) {
     if (g_held >= 0 && g_held < int(g_pieces.size())) {
         Piece& p = g_pieces[size_t(g_held)];
         const bool l = held('Z') || (havePad && (pad.buttons & 0x0100)), r = held('X') || (havePad && (pad.buttons & 0x0200));
+        // a flat piece (painting, frame, mirror) pointed at a wall hangs on it; a tap of turn flips it (its front may face the wall)
+        const bool onWall = g_aim.ok && std::fabs(g_aim.normal.z) < 0.3f && hangable(p);
         if ((l || r) && !menus) {
-            if (g_turnSince == 0) g_turnSince = now, g_heldHd += (l ? 1.f : -1.f) * 0.2618f;  // a tap: 15 degrees
+            if (onWall) { if (g_turnSince == 0) g_turnSince = now, g_hangSide = -g_hangSide; }
+            else if (g_turnSince == 0) g_turnSince = now, g_heldHd += (l ? 1.f : -1.f) * 0.2618f;  // a tap: 15 degrees
             else if (now - g_turnSince > 0.35) g_heldHd += (l ? 1.f : -1.f) * 1.6f * dt;    // held: round it goes
         } else g_turnSince = 0;
         Vector3 to;
-        if (placeAt(&to) && game::exists(p.e)) {
+        if (onWall && game::exists(p.e)) {
+            const float nl = std::hypot(g_aim.normal.x, g_aim.normal.y);
+            const Vector3 n = game::vec(g_aim.normal.x / nl, g_aim.normal.y / nl, 0.f);
+            static Vector3 want{}, o{};
+            static float hd = 0;
+            static int sideWas = 0;
+            static uint64_t keyWas = 0;
+            static bool ok = false;
+            static std::string why;
+            if (game::dist(want, g_aim.at) > 0.03f || sideWas != g_hangSide || keyWas != p.key) {  // again only when the aim moves
+                want = g_aim.at, sideWas = g_hangSide, keyWas = p.key;
+                const Vector3 front = game::vec(g_aim.at.x + n.x * 0.3f, g_aim.at.y + n.y * 0.3f, g_aim.at.z);
+                ok = indoors(g_homes[size_t(g_home)], front) && hangSlide(p.key, g_aim.at, n, g_hangSide, p.e, 0.3f, &o, &hd);
+                why = g_wallWhy;
+            }
+            g_wallWhy = why;
+            if (ok) {
+                g_noRoomWhy.clear();
+                p.at = o, p.heading = hd, g_heldHd = hd, g_heldOk = true;
+                ENTITY::SET_ENTITY_COORDS_NO_OFFSET(p.e, o, FALSE, FALSE, FALSE, 0.f);
+                ENTITY::SET_ENTITY_HEADING(p.e, hd);
+            } else g_noRoomAt = now, g_noRoomWhy = g_wallWhy.empty() ? "no room on that wall" : g_wallWhy;
+        } else if (placeAt(&to) && game::exists(p.e)) {
+            g_target = to;
             const auto mid = middleOf(p.key);  // the piece's middle under the crosshair, not its origin
             const float cs = std::cos(g_heldHd), sn = std::sin(g_heldHd);
             to.x -= mid.first * cs - mid.second * sn, to.y -= mid.first * sn + mid.second * cs;
             // only where it fits: slid up to 60 cm clear of walls and other furniture, else it stays where it last fit
-            if (game::dist(to, g_fitWant) > 0.03f || std::fabs(g_heldHd - g_fitHd) > 0.01f) {
+            const bool noSnap = held(VK_CONTROL) || held(VK_LCONTROL);
+            if (game::dist(to, g_fitWant) > 0.03f || std::fabs(g_heldHd - g_fitHd) > 0.01f || noSnap != g_noSnap) {
+                g_noSnap = noSnap;
                 g_fitWant = to, g_fitHd = g_heldHd, g_fitAt = to;
                 g_fitOk = nearestRoom(p.key, &g_fitAt, g_heldHd, p.e, 0.6f, &g_homes[size_t(g_home)]);
+                g_fitSnapHd = g_heldHd;
+                g_snapped = g_fitOk && !g_noSnap && snapToWall(p.key, &g_fitAt, &g_fitSnapHd, p.e);
             }
             if (g_fitOk) {
-                p.at = g_fitAt, p.heading = g_heldHd, g_heldOk = true;
+                g_noRoomWhy.clear();
+                p.at = g_fitAt, p.heading = g_fitSnapHd, g_heldOk = true;
                 ENTITY::SET_ENTITY_COORDS_NO_OFFSET(p.e, g_fitAt, FALSE, FALSE, FALSE, 0.f);
-                ENTITY::SET_ENTITY_HEADING(p.e, g_heldHd);
+                ENTITY::SET_ENTITY_HEADING(p.e, g_fitSnapHd);
             } else g_noRoomAt = now;
         }
     }
@@ -2275,21 +2864,127 @@ std::string lab(const std::string& sub, const std::string& arg) {
             }
         return "no such furniture";
     }
+    if (sub == "teston") {  // teston MODEL: a free piece (test home) set on top of the last piece placed, which is then selected
+        const int hi = homeYouAreIn();
+        if (hi < 0 || g_ini.geti("test." + g_homes[size_t(hi)].id, 0) != 1) return "stand in a test home";
+        if (g_pieces.empty()) return "no piece to stand it on";
+        for (const Furn& f : g_furn)
+            if (f.model == arg) {
+                jobs::post("test on", [f, hi] {
+                    const int under = int(g_pieces.size()) - 1;
+                    const Piece u = g_pieces[size_t(under)];
+                    const Box bu = modelBox(u.key);
+                    Piece p;
+                    p.home = g_homes[size_t(hi)].id, p.model = f.model, p.label = f.label, p.key = util::modelKey(f.model), p.price = 0;
+                    const Box bp = modelBox(p.key);
+                    const float mx = (bu.x0 + bu.x1) / 2, my = (bu.y0 + bu.y1) / 2, cs = std::cos(u.heading), sn = std::sin(u.heading);
+                    const float px = (bp.x0 + bp.x1) / 2, py = (bp.y0 + bp.y1) / 2;
+                    p.heading = u.heading;
+                    p.at = game::vec(u.at.x + (mx - px) * cs - (my - py) * sn, u.at.y + (mx - px) * sn + (my - py) * cs, u.at.z + bu.z1 - bp.z0);
+                    std::string why;
+                    if (!makePiece(&p, &why)) return util::log("homes: test on: %s", why.c_str());
+                    g_pieces.push_back(p);
+                    g_selPiece = under;
+                    saveFurniture();
+                    util::log("homes: test on: %s on %s: %s", p.label.c_str(), u.label.c_str(), standsOn(p, u) ? "stands on it" : "NOT on it");
+                });
+                return "placing " + f.label + " on top";
+            }
+        return "no such furniture";
+    }
     if (sub == "build") { build::g_want = true; return "rearranging"; }
+    if (sub == "camto") {  // camto FX FY FZ TX TY TZ: Rearrange's camera at F looking at T (testing; it flies on from there)
+        float v[6] = {};
+        if (sscanf(arg.c_str(), "%f %f %f %f %f %f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) != 6) return "camto FX FY FZ TX TY TZ";
+        if (!build::g_on) return "not rearranging";
+        const float dx = v[3] - v[0], dy = v[4] - v[1], dz = v[5] - v[2];
+        build::g_pos = game::vec(v[0], v[1], v[2]), build::g_vel = game::vec(0.f, 0.f, 0.f);
+        build::g_yaw = std::atan2(-dx, dy), build::g_pitch = std::atan2(dz, std::hypot(dx, dy));
+        return util::fmt("camera at %.2f %.2f %.2f", v[0], v[1], v[2]);
+    }
+    if (sub == "undo") {  // undo: Rearrange's undo, as Backspace does it (testing)
+        if (!build::g_on) return "not rearranging";
+        build::undo();
+        return util::fmt("%d left to undo", int(build::g_undo.size()));
+    }
+    if (sub == "held") {  // held: what Rearrange holds and where (testing)
+        if (!build::g_on) return "not rearranging";
+        if (build::g_held < 0 || build::g_held >= int(g_pieces.size())) return util::fmt("nothing held; aim %s", build::g_aim.ok ? "on something" : "at nothing");
+        const Piece& p = g_pieces[size_t(build::g_held)];
+        return util::fmt("%s at %.2f %.2f %.2f hd %.2f, ok %d, snap %d, target z %.2f%s%s", p.label.c_str(), p.at.x, p.at.y, p.at.z, p.heading, build::g_heldOk ? 1 : 0, build::g_snapped ? 1 : 0, build::g_target.z,
+                         g_noRoomWhy.empty() ? "" : ", ", g_noRoomWhy.c_str());
+    }
+    if (sub == "hang") {  // hang MODEL: a free piece (test home) hung on the wall ahead of you, as Put Down does it
+        const int hi = homeYouAreIn();
+        if (hi < 0 || g_ini.geti("test." + g_homes[size_t(hi)].id, 0) != 1) return "stand in a test home";
+        for (const Furn& f : g_furn)
+            if (f.model == arg) {
+                jobs::post("test hang", [f, hi] {
+                    Piece p;
+                    p.home = g_homes[size_t(hi)].id, p.model = f.model, p.label = f.label, p.key = util::modelKey(f.model), p.price = 0;
+                    p.at = floorAhead(0.6f), p.heading = game::heading(game::me());
+                    std::string why;
+                    if (!makePiece(&p, &why)) return util::log("homes: test hang: %s", why.c_str());
+                    g_wallLog = true;
+                    const bool flat = hangable(p), ok = hangAhead(p);
+                    g_wallLog = false;
+                    util::log("homes: test hang %s: flat %d, %s at %.2f %.2f %.2f hd %.2f%s%s", f.label.c_str(), flat ? 1 : 0, ok ? "hung" : "NOT hung", p.at.x, p.at.y, p.at.z, p.heading, ok ? "" : ": ", ok ? "" : g_wallWhy.c_str());
+                    if (!ok) game::deleteEntity(p.e);
+                    else g_pieces.push_back(p), saveFurniture();
+                });
+                return "hanging " + f.label;
+            }
+        return "no such furniture";
+    }
+    if (sub == "sit") {  // sit: on the nearest seat of yours within 4 m, as its spot does it
+        const Vector3 me = game::coords(game::me());
+        int best = -1;
+        float bd = 4.f;
+        for (size_t k = 0; k < g_pieces.size(); ++k)
+            if (!g_pieces[k].stored && game::exists(g_pieces[k].e) && isSeat(g_pieces[k]) && game::dist(me, g_pieces[k].at) < bd) bd = game::dist(me, g_pieces[k].at), best = int(k);
+        if (best < 0) return "no seat within 4 m";
+        sitOn(best);
+        return "sitting on " + g_pieces[size_t(best)].label;
+    }
+    if (sub == "stand") { jobs::post("stand", [] { standUp(); }); return "standing up"; }
+    if (sub == "turn") {  // turn: the nearest flat piece in the home you're in turned round, as its hold action does it
+        const int hi = homeYouAreIn();
+        if (hi < 0) return "not in a home";
+        int best = -1;
+        float bd = 4.f;
+        const Vector3 me = game::coords(game::me());
+        for (size_t k = 0; k < g_pieces.size(); ++k)
+            if (g_pieces[k].home == g_homes[size_t(hi)].id && !g_pieces[k].stored && hangable(g_pieces[k]) && game::dist(me, g_pieces[k].at) < bd)
+                bd = game::dist(me, g_pieces[k].at), best = int(k);
+        if (best < 0) return "no flat piece within 4 m";
+        const float h0 = g_pieces[size_t(best)].heading;
+        jobs::post("test turn", [best] { turnRound(g_pieces[size_t(best)]); });
+        return util::fmt("turning %s (heading %.2f)", g_pieces[size_t(best)].label.c_str(), h0);
+    }
     if (sub == "wallpos") {  // wallpos [M]: stand M m (0.9) from the nearest wall, facing it (testing the room check)
         const Ped me = game::me();
         const Vector3 p = game::coords(me);
+        const bool flatOnly = arg.rfind("flat", 0) == 0;
+        std::string a2 = flatOnly ? util::trim(arg.substr(4)) : arg;
         float best = 1e9f, bx = 0, by = 0;
         for (int k = 0; k < 24; ++k) {
             const float a = float(k) * 0.2617994f, dx = std::cos(a), dy = std::sin(a);
             Vector3 hit;
             if (rayHit(game::vec(p.x, p.y, p.z), game::vec(p.x + dx * 6.f, p.y + dy * 6.f, p.z), &hit)) {
                 const float d = std::hypot(hit.x - p.x, hit.y - p.y);
-                if (d < best) best = d, bx = dx, by = dy;
+                // "wallpos flat": only a flat solid wall, 1.2 m across and 50 cm up (hits within 3 cm of each other)
+                bool flat = true;
+                if (flatOnly)
+                    for (const auto& o : {std::make_pair(-0.6f, 0.f), std::make_pair(0.6f, 0.f), std::make_pair(-0.6f, 0.5f), std::make_pair(0.6f, 0.5f)}) {
+                        Vector3 h2;
+                        const Vector3 f0 = game::vec(p.x - dy * o.first, p.y + dx * o.first, p.z + o.second);
+                        if (!rayHit(f0, game::vec(f0.x + dx * 6.f, f0.y + dy * 6.f, f0.z), &h2) || std::fabs(std::hypot(h2.x - f0.x, h2.y - f0.y) - d) > 0.09f) flat = false;  // 0.6 m off a ray up to 7.5 degrees off square: 8 cm
+                    }
+                if (flat && d < best) best = d, bx = dx, by = dy;
             }
         }
         if (best > 6.f) return "no wall within 6 m";
-        const float keep = arg.empty() ? 0.9f : float(atof(arg.c_str()));
+        const float keep = a2.empty() ? 0.9f : float(atof(a2.c_str()));
         const Vector3 to = game::vec(p.x + bx * (best - keep), p.y + by * (best - keep), p.z - 0.95f);
         ENTITY::SET_ENTITY_COORDS_NO_OFFSET(me, to, FALSE, FALSE, FALSE, 0.f);
         ENTITY::SET_ENTITY_HEADING(me, std::atan2(-bx, by));
@@ -2303,8 +2998,12 @@ std::string lab(const std::string& sub, const std::string& arg) {
             if (p.home == g_homes[size_t(hi)].id && !p.stored && game::exists(p.e)) {
                 const Vector3 c = game::coords(p.e);
                 const Box b = modelBox(p.key);
-                out += util::fmt("[%s at %.2f %.2f %.2f hd %.2f, %.2fx%.2fx%.2f m: %s] ", p.label.c_str(), c.x, c.y, c.z, game::heading(p.e),
-                                 b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0, roomFor(p.key, c, game::heading(p.e), p.e) ? "room" : ("CUTS " + g_whyNoRoom).c_str());
+                std::string on;
+                for (const Piece& u : g_pieces)
+                    if (&u != &p && u.home == p.home && !u.stored && game::exists(u.e) && standsOn(p, u)) on = " on " + u.label;
+                out += util::fmt("[%s at %.2f %.2f %.2f hd %.2f, %.2fx%.2fx%.2f m%s: %s] ", p.label.c_str(), c.x, c.y, c.z, game::heading(p.e),
+                                 b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0, on.c_str(),
+                                 !on.empty() ? "room" : roomFor(p.key, c, game::heading(p.e), p.e) ? "room" : ("CUTS " + g_whyNoRoom).c_str());
             }
         return out.empty() ? "no pieces out" : out;
     }
@@ -2333,7 +3032,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
         std::string o;
         const Vector3 me = game::coords(game::me());
         for (const Spot& sp : g_spots)
-            o += util::fmt("%d %s %.1f m (%.2f %.2f %.2f); ", int(sp.kind), sp.label.c_str(), game::dist(me, sp.at), sp.at.x, sp.at.y, sp.at.z);
+            o += util::fmt("%d %s [%s] %.1f m (%.2f %.2f %.2f); ", int(sp.kind), sp.label.c_str(), sp.tap.c_str(), game::dist(me, sp.at), sp.at.x, sp.at.y, sp.at.z);
         for (const auto& kv : g_safes) o += util::fmt("safe %s exists %d at %.2f %.2f %.2f; ", kv.first.c_str(), game::exists(kv.second) ? 1 : 0,
                                                      game::coords(kv.second).x, game::coords(kv.second).y, game::coords(kv.second).z);
         const Vector3 cam = CAM::GET_FINAL_RENDERED_CAM_COORD(), dir = camDir();
