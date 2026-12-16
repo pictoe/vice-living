@@ -65,6 +65,7 @@ A free camera over the home you're in, as in The Sims. Open the app and choose *
 - **Hanging things:** point a painting, frame or mirror at a wall and it hangs flat on it, slid up to 30 cm along it to where it fits. Glass, doorways, pillars, cupboards and other frames are refused, and the line at the bottom says why. Z X / LB RB turn it round.
 - **Neat against walls:** a piece held within 25 cm of a wall, and nearly square to it, turns square and sits flush against it. Hold Ctrl to place it freely.
 - **Undo:** Backspace or D-pad down steps back through what you placed or put in storage, up to 20 steps, until you close Rearrange.
+- **The house's things back:** Home or D-pad up, pressed twice, puts everything of the house's own that you moved or stored back where the house had it. Your own furniture stays; anything of yours that stood on a moved house table is set down on the floor.
 - **Big pieces stay on the floor:** sofas, beds, wardrobes and other big pieces go on the floor under the crosshair, never on a table.
 - **What's on top comes too:** picking up a table or dresser picks up what stands on it, yours or the house's own (a lamp, a vase). Put it back or store it, and they go with it.
 - **Storage** holds what you bought and haven't placed yet, plus what you put away. Pressing X / Delete twice on an item in storage sells your own pieces for half price, or throws away the house's.

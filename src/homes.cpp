@@ -2185,6 +2185,7 @@ bool g_busy = false;         // a copy or a piece from storage is being made
 bool g_tray = false;
 int g_traySel = 0;
 double g_discardArmed = 0;
+double g_resetArmed = 0;  // the house's things back: armed by a first press
 double g_turnSince = 0;
 bool g_mouseWas = false, g_rmouseWas = false;
 std::string g_msg;
@@ -2467,6 +2468,47 @@ bool placeAt(Vector3* out) {
     return true;
 }
 
+// The house's own things you moved or put in storage, in the home being rearranged
+int houseMoved() {
+    if (g_home < 0) return 0;
+    const std::string& id = g_homes[size_t(g_home)].id;
+    int n = 0;
+    for (const Piece& p : g_pieces) n += p.house && p.home == id;
+    return n;
+}
+// Everything of the house's goes back where the house had it: our copies go, the hidden originals come back. Your own
+// furniture stays; a piece of yours that stood on a moved house table is set down on the floor under it.
+void resetHouse() {
+    if (g_home < 0 || g_held >= 0) return;
+    const std::string id = g_homes[size_t(g_home)].id;
+    std::vector<int> drop;
+    for (size_t k = 0; k < g_pieces.size(); ++k) {
+        const Piece& q = g_pieces[k];
+        if (q.house || q.stored || q.home != id || !game::exists(q.e)) continue;
+        for (const Piece& h : g_pieces)
+            if (h.house && h.home == id && !h.stored && game::exists(h.e) && standsOn(q, h)) { drop.push_back(int(k)); break; }
+    }
+    for (int k : drop) {
+        Piece& q = g_pieces[size_t(k)];
+        float z = 0;
+        if (floorAt(q.at.x, q.at.y, q.at.z - 0.05f, &z)) {
+            q.at.z = z;
+            ENTITY::SET_ENTITY_COORDS_NO_OFFSET(q.e, q.at, FALSE, FALSE, FALSE, 0.f);
+        }
+    }
+    int n = 0;
+    for (size_t k = g_pieces.size(); k-- > 0;)
+        if (g_pieces[k].house && g_pieces[k].home == id) {
+            if (game::exists(g_pieces[k].e)) game::deleteEntity(g_pieces[k].e);
+            g_pieces.erase(g_pieces.begin() + long(k));
+            ++n;
+        }
+    forgetHome(id);  // the originals shown again, and no longer hidden when the house loads
+    g_undo.clear(), g_riders.clear(), g_ridersOf = -1, g_hoverPiece = -1, g_selPiece = -1, g_resetArmed = 0;
+    saveFurniture();
+    say(util::fmt("%d of the house's own thing(s) back where the house had them", n) + (drop.empty() ? "" : util::fmt("; %d of yours set down on the floor", int(drop.size()))));
+}
+
 void act(int vk) {
     const bool ok = vk == VK_RETURN || vk == VK_GAMEPAD_A || vk == VK_LBUTTON;
     const bool del = vk == VK_DELETE || vk == VK_GAMEPAD_X;
@@ -2494,7 +2536,15 @@ void act(int vk) {
         } else if (back) putBack();
         return;
     }
-    if (undoKey) return undo();
+    if (undoKey) return g_resetArmed = 0, undo();
+    if (vk == VK_HOME || vk == VK_GAMEPAD_DPAD_UP) {  // the house's things back, on a second press within 4 s
+        const int n = houseMoved();
+        if (n == 0) return say("None of the house's own things have been moved");
+        if (util::now() < g_resetArmed) return resetHouse();
+        g_resetArmed = util::now() + 4.0;
+        return say(util::fmt("Press again to put %d of the house's own thing(s) back where the house had them", n));
+    }
+    g_resetArmed = 0;
     if (ok) {
         if (g_hoverPiece >= 0) hold(g_hoverPiece, false);
         else if (game::exists(g_hover)) takeOver(g_hover, true, false);
@@ -2568,7 +2618,8 @@ void draw() {
     else {
         const int n = int(stored().size());
         line = (game::exists(g_hover) ? "A / Enter / Click: move it      X / Delete: put it in storage      " : "") +
-               util::fmt("Y / Tab: storage (%d)      ", n) + (g_undo.empty() ? "" : "Backspace / D-pad down: undo      ") + "B / Esc: done";
+               util::fmt("Y / Tab: storage (%d)      ", n) + (g_undo.empty() ? "" : "Backspace / D-pad down: undo      ") +
+               (util::now() < g_resetArmed ? "Home / D-pad up AGAIN: put the house's things back      " : houseMoved() > 0 ? "Home / D-pad up: the house's things back      " : "") + "B / Esc: done";
     }
     if (!line.empty()) {
         drawRect(0.10f, 0.80f, 0.80f, 0.045f, 0x000000A0);
@@ -2975,6 +3026,11 @@ std::string lab(const std::string& sub, const std::string& arg) {
         build::g_pos = game::vec(v[0], v[1], v[2]), build::g_vel = game::vec(0.f, 0.f, 0.f);
         build::g_yaw = std::atan2(-dx, dy), build::g_pitch = std::atan2(dz, std::hypot(dx, dy));
         return util::fmt("camera at %.2f %.2f %.2f", v[0], v[1], v[2]);
+    }
+    if (sub == "resethouse") {  // resethouse: Rearrange's Home / D-pad up pressed twice (testing)
+        if (!build::g_on) return "not rearranging";
+        build::act(VK_HOME), build::act(VK_HOME);
+        return "done";
     }
     if (sub == "undo") {  // undo: Rearrange's undo, as Backspace does it (testing)
         if (!build::g_on) return "not rearranging";
