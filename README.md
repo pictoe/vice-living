@@ -35,7 +35,7 @@ Everything else happens in the world, with no menu. Look at something and its na
 - **Front door:** go outside. Outside your home, looking at the house offers **Go inside**. The first time, the place you stand becomes the front door.
 - **Safe:** stands against a wall near the way in. Tap to put all your cash in; hold to take it out. Selling the home pays out what's in it.
 - **Beds** you bought: sleep until 07:00 at night, or take a 3-hour nap by day. Either one heals you. Hold to move the bed.
-- **Chairs and sofas:** tap to sit down, tap again to stand up. Hold to pick it up and move it instead.
+- **Chairs and sofas:** tap to sit down, tap again to stand up. Hold to pick it up and move it instead. The house's own chairs, sofas and stools work too: look at one within a couple of metres and tap.
 - **Furniture:** everything else: tap to pick it up, walk, then tap to put it down. It goes see-through while it cuts into a wall or other furniture. Putting it down slides it up to a metre clear; if there's no room, it says so and you keep carrying it.
   - Anything of yours standing on it (a lamp on a table) is carried with it and put down with it.
   - It can't block where you come in, the safe or a fixer-upper's tools: "Not here" says which.
