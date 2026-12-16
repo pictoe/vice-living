@@ -113,7 +113,7 @@ const VIEWS = {
       if (x.owned) {
         b += `<div class="price">Yours${x.repair < 100 ? ` · ${x.repair}% repaired` : ''}</div>` +
           btn('Go Home', `ask('homes','enter',${id},'Going home')`) + btn('Go Outside', `ask('homes','go',${id},'Going outside')`, 'sv-outline') +
-          btn('Sell for 70%', `confirm2(this, () => ask('homes','sell',${id},'Selling'))`, 'sv-destructive');
+          btn(x.sells ? 'Sell for ' + money(x.sells) : 'Sell for 70%', `confirm2(this, () => ask('homes','sell',${id},'Selling'))`, 'sv-destructive');
       } else {
         b += `<div class="price">${money(x.price)}</div>` +
           btn('Buy · ' + money(x.price), `confirm2(this, () => ask('homes','buy',${id},'Buying'), 'Press again to buy')`) +
