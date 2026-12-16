@@ -57,9 +57,13 @@ A free camera over the home you're in, as in The Sims. Open the app and choose *
 | Pick up the thing under the crosshair, then put it down | A | Enter or left click |
 | Turn what you hold (tap: 15°, hold: keeps turning) | LB / RB | Z / X |
 | Put it in storage | X | Delete |
+| Buy: open the catalogue, then d-pad to browse, A to buy | D-pad right | F, then arrows, Enter |
+| Colour: the next colour of what you hold or point at | D-pad left | V |
 | Storage: choose, then A / Enter to place | Y, then d-pad | Tab, then arrows |
 | Put back what you hold, close storage, or finish | B | Esc or right click |
 
+- **Buy:** D-pad right (F) opens the whole furniture catalogue here, as The Sims' buy mode. The piece you choose appears at the crosshair, the real thing, and follows it as anything you hold (room check, snapping, turning). Left / Right change the piece, Up / Down the category, A / Enter pays and puts it there, then shows the same piece again to place another. B / Esc closes the catalogue; nothing is paid for what you didn't place.
+- **Colour:** D-pad left (V) steps what you hold or point at through the game's own colours for that piece: often white, greys, black, creams and browns. It's saved with the piece. On one of the house's own things, a copy in its place becomes yours, in the next colour.
 - **The house's own furniture works too**, as long as the game made it a separate object; walls and built-in pieces can't be moved. A moved house item is hidden where it stood and a copy goes where you put it. Hidden items are found and hidden again whenever the game reloads the house.
 - **Only where it fits:** what you hold goes where it has room, indoors in this home. It slides up to 60 cm clear of walls, glass and other furniture. Where it can't fit, it stays where it last fit and the line at the bottom says "No room there". Rugs can go anywhere. It also keeps clear of where you come in, the safe and a fixer-upper's tools.
 - **Hanging things:** point a painting, frame or mirror at a wall and it hangs flat on it, slid up to 30 cm along it to where it fits. Glass, doorways, pillars, cupboards and other frames are refused, and the line at the bottom says why. Z X / LB RB turn it round.
@@ -69,7 +73,7 @@ A free camera over the home you're in, as in The Sims. Open the app and choose *
 - **Big pieces stay on the floor:** sofas, beds, wardrobes and other big pieces go on the floor under the crosshair, never on a table.
 - **What's on top comes too:** picking up a table or dresser picks up what stands on it, yours or the house's own (a lamp, a vase). Put it back or store it, and they go with it.
 - **Storage** holds what you bought and haven't placed yet, plus what you put away. Pressing X / Delete twice on an item in storage sells your own pieces for half price, or throws away the house's.
-- Selling the home brings all of the house's own furniture back.
+- Selling the home brings all of the house's own furniture back. Your own furniture sells with it, for half of what it cost: the phone's Sell button shows the total.
 
 ## Photos
 
