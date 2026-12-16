@@ -31,6 +31,11 @@ Five apps on the iFruit phone: **Real Estate**, **Cars**, **Furniture**, **Busin
   - a tool for each repair job (a broom, a mop bucket, a toolbox and more).
 - **Furniture:** goes into the home's storage. Place it with Rearrange House.
 - **Rearrange House:** a free camera over your home, as in The Sims. Move, turn and put away anything, the house's own furniture too.
+  - Hang pictures and mirrors on walls.
+  - Pieces snap flush to a wall.
+  - What stands on a table moves with it.
+  - Backspace or D-pad down undoes.
+- **Chairs and sofas:** sit on them; hold to move them.
 - **Cars:** delivered beside you and kept in your garage with their paint and parts. Bring any of them to you.
 - **Businesses:** each pays its income into BuckMe every in-game day.
 
