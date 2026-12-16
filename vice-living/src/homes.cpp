@@ -1518,13 +1518,13 @@ void tick(double now) {
 }
 
 
-namespace build { void forgetHome(const std::string& id); }  // Rearrange House (below)
+namespace build { void forgetHome(const std::string& id); std::string houseName(uint64_t key); }  // Rearrange House (below)
 
 // ---- living in a home (2026-12-15): things in the house are used where they are, with D-pad right (E on a keyboard,
 // which the game's own bindings give D-pad right). The phone apps only shop. Tap to use; some things also take a hold.
 namespace {
-enum class Use { DoorIn, DoorOut, Safe, Bed, Job, Piece, PutDown };
-struct Spot { Use kind; Vector3 at; float radius; int home, arg; std::string label, tap, hold; float heading = 0; bool seen = true; int piece = -1; };
+enum class Use { DoorIn, DoorOut, Safe, Bed, Job, Piece, PutDown, HouseSeat };
+struct Spot { Use kind; Vector3 at; float radius; int home, arg; std::string label, tap, hold; float heading = 0; bool seen = true; int piece = -1; Entity e{}; };
 std::vector<Spot> g_spots;
 double g_spotsAt = 0;
 std::map<std::string, Entity> g_safes;          // home id -> its safe in the world
@@ -1687,19 +1687,40 @@ void sleepInBed(const Bed b) {
         util::notify(hours == 3 ? "Napped. It's %02d:00" : "Good morning. It's %02d:00", CLOCK::GET_CLOCK_HOURS());
     });
 }
-// ---- sitting on your chairs and sofas (2026-12-16) ----
-int g_seatedOn = -1;  // the piece you sit on
+// ---- sitting on chairs and sofas, yours and the house's own (2026-12-16) ----
+Entity g_seatedEnt{};   // what you sit on
 double g_seatedAt = 0;  // when you sat down
+Vector3 g_seatSpot{};   // where
+bool seatWord(std::string m) {
+    for (char& c : m) c = char(tolower(c));
+    for (const char* no : {"wheelchair", "chairlift", "highchair", "massage"}) if (m.find(no) != std::string::npos) return false;
+    for (const char* w : {"sofa", "chair", "stool", "bench", "couch", "seat", "settee", "lounger"}) if (m.find(w) != std::string::npos) return true;
+    return false;
+}
 // A seat: furniture from the Chairs or Sofas shelves, or anything called a sofa, chair, stool, bench or couch
 bool isSeat(const Piece& p) {
     for (const Furn& f : g_furn)
         if (f.model == p.model) { if (f.cat == "Chairs" || f.cat == "Sofas") return true; break; }
-    std::string m = p.model + " " + p.label;
-    for (char& c : m) c = char(tolower(c));
-    for (const char* w : {"sofa", "chair", "stool", "bench", "couch", "seat"}) if (m.find(w) != std::string::npos) return true;
-    return false;
+    return seatWord(p.model + " " + p.label);
 }
-// The top of piece e under (x, y): a line down onto it (other things in the way are passed through). False: not hit.
+// The game's own seat models, by key: the furniture list's chairs and sofas, and the seat names in objects.txt
+const std::set<uint64_t>& seatKeys() {
+    static std::set<uint64_t> keys;
+    static bool made = false;
+    if (made) return keys;
+    made = true;
+    for (const Furn& f : g_furn)
+        if (f.cat == "Chairs" || f.cat == "Sofas" || seatWord(f.model + " " + f.label)) keys.insert(util::modelKey(f.model));
+    for (const std::string& raw : util::readLines(util::dataDir() + L"objects.txt")) {
+        if (raw.empty() || raw[0] == '#') continue;
+        const auto f = util::split(raw, '|');
+        if (f.size() < 2 || !seatWord(f[1])) continue;
+        keys.insert(f.size() > 2 && f[2].rfind("0x", 0) == 0 ? strtoull(f[2].c_str() + 2, nullptr, 16) : util::modelKey(f[1]));
+    }
+    util::log("homes: %zu seat models known", keys.size());
+    return keys;
+}
+// The top of entity e under (x, y): a line down onto it (other things in the way are passed through). False: not hit.
 bool topOf(const Entity& e, float x, float y, float zTop, float zBottom, float* z) {
     Entity skip = game::me();
     float from = zTop;
@@ -1715,57 +1736,63 @@ bool topOf(const Entity& e, float x, float y, float zTop, float zBottom, float* 
     }
     return false;
 }
-// Where you sit on piece p and which way you face: away from its back (its tallest side), on the seat nearest `you`
-bool seatPose(const Piece& p, Vector3 you, Vector3* at, float* hd) {
-    const Box b = modelBox(p.key);
-    if (!b.ok || !game::exists(p.e)) return false;
-    const float cs = std::cos(p.heading), sn = std::sin(p.heading);
-    auto world = [&](float lx, float ly) { return game::vec(p.at.x + lx * cs - ly * sn, p.at.y + lx * sn + ly * cs, 0.f); };
+// Where you sit on seat e (model key, standing at `at` turned `heading`) and which way you face: away from its back (its
+// tallest side), on the seat nearest `you`
+bool seatPose(const Entity& e, uint64_t key, Vector3 at, float heading, Vector3 you, Vector3* out, float* hd) {
+    const Box b = modelBox(key);
+    if (!b.ok || !game::exists(e)) return false;
+    const float cs = std::cos(heading), sn = std::sin(heading);
+    auto world = [&](float lx, float ly) { return game::vec(at.x + lx * cs - ly * sn, at.y + lx * sn + ly * cs, 0.f); };
     const float mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2, dx = b.x1 - b.x0, dy = b.y1 - b.y0;
-    const float zt = p.at.z + b.z1 + 0.3f, zb = p.at.z + b.z0 - 0.05f;
+    const float zt = at.z + b.z1 + 0.3f, zb = at.z + b.z0 - 0.05f;
     // the four sides' tops, 12% in from each edge: the tallest is the back
     const struct { float lx, ly, fx, fy; } sides[] = {{mx, b.y1 - 0.12f * dy, 0, -1}, {mx, b.y0 + 0.12f * dy, 0, 1}, {b.x1 - 0.12f * dx, my, -1, 0}, {b.x0 + 0.12f * dx, my, 1, 0}};
     float best = -1e9f, fx = 0, fy = -1;
     for (const auto& sd : sides) {
         const Vector3 w = world(sd.lx, sd.ly);
         float z = 0;
-        if (topOf(p.e, w.x, w.y, zt, zb, &z) && z > best + 0.05f) best = z, fx = sd.fx, fy = sd.fy;
+        if (topOf(e, w.x, w.y, zt, zb, &z) && z > best + 0.05f) best = z, fx = sd.fx, fy = sd.fy;
     }
     // the seat: from the middle a little toward the front; along the other way, the spot nearest you (35 cm in from the ends)
-    const float ax = -fy, ay = fx;  // across, in the piece's own axes
+    const float ax = -fy, ay = fx;  // across, in the seat's own axes
     const float halfAcross = std::fabs(ax) > 0.5f ? dx / 2 : dy / 2, depth = std::fabs(fx) > 0.5f ? dx : dy;
-    const float nlx = (you.x - p.at.x) * cs + (you.y - p.at.y) * sn, nly = -(you.x - p.at.x) * sn + (you.y - p.at.y) * cs;
+    const float nlx = (you.x - at.x) * cs + (you.y - at.y) * sn, nly = -(you.x - at.x) * sn + (you.y - at.y) * cs;
     float t = (nlx - mx) * ax + (nly - my) * ay;
     const float room = std::max(0.f, halfAcross - 0.35f);
     t = std::clamp(t, -room, room);
     const float slx = mx + ax * t + fx * 0.1f * depth, sly = my + ay * t + fy * 0.1f * depth;
     const Vector3 w = world(slx, sly);
     float seatZ = 0;
-    if (!topOf(p.e, w.x, w.y, zt, zb, &seatZ)) seatZ = p.at.z + b.z0 + 0.45f;
-    *at = game::vec(w.x, w.y, seatZ + float(atof(g_ini.get("sit_z", "0").c_str())));
+    if (!topOf(e, w.x, w.y, zt, zb, &seatZ)) seatZ = at.z + b.z0 + 0.45f;
+    *out = game::vec(w.x, w.y, seatZ + float(atof(g_ini.get("sit_z", "0").c_str())));
     const float wfx = fx * cs - fy * sn, wfy = fx * sn + fy * cs;  // the front, in the world
     *hd = std::atan2(-wfx, wfy);
     return true;
 }
-void sitOn(int k) {
-    jobs::post("sit", [k] {
-        if (k < 0 || k >= int(g_pieces.size())) return;
+void sitOnSeat(Entity e, std::string label) {
+    jobs::post("sit", [e, label] {
+        if (!game::exists(e)) return;
         const Ped me = game::me();
         Vector3 at;
         float hd = 0;
-        if (!seatPose(g_pieces[size_t(k)], game::coords(me), &at, &hd)) return util::notify("Can't sit there");
+        if (!seatPose(e, game::modelOf(e), game::coords(e), game::heading(e), game::coords(me), &at, &hd)) return util::notify("Can't sit there");
         const uint32_t sc = uint32_t(strtoul(g_ini.get("sit_scenario", "2D54E64B").c_str(), nullptr, 16));  // Sit Sofa Middle
         TASK::CLEAR_PED_TASKS_IMMEDIATELY(me, FALSE, TRUE);
         WAIT(150);
         TASK::TASK_START_SCENARIO_AT_POSITION(me, sc, at, hd, -1, TRUE, TRUE, 0, -1.0f, FALSE);
-        g_seatedOn = k, g_seatedAt = util::now();
-        util::log("homes: sitting on %s at %.2f %.2f %.2f facing %.2f (scenario %08X)", g_pieces[size_t(k)].label.c_str(), at.x, at.y, at.z, hd, sc);
+        g_seatedEnt = e, g_seatedAt = util::now(), g_seatSpot = at;
+        util::log("homes: sitting on %s at %.2f %.2f %.2f facing %.2f (scenario %08X)", label.c_str(), at.x, at.y, at.z, hd, sc);
         ui::refresh();
     });
 }
+void sitOn(int k) {
+    if (k >= 0 && k < int(g_pieces.size())) sitOnSeat(g_pieces[size_t(k)].e, g_pieces[size_t(k)].label);
+}
+bool seatedOn(const Entity& e) { return game::exists(g_seatedEnt) && e == g_seatedEnt; }
 void standUp() {
     TASK::CLEAR_PED_TASKS(game::me(), TRUE, FALSE);
-    g_seatedOn = -1;
+    g_seatedEnt = Entity{};
+    util::log("homes: standing up");
 }
 
 void putAwayItems(const std::string& prefix) {
@@ -1821,7 +1848,8 @@ bool openFloor(const Vector3& p) {
 void rebuildSpots(double now) {
     g_spots.clear();
     const Vector3 me = game::coords(game::me());
-    if (g_seatedOn >= 0 && now - g_seatedAt > 3.0 && !PED::IS_PED_USING_ANY_SCENARIO(game::me(), FALSE)) g_seatedOn = -1;  // got up some other way
+    // got up some other way (IS_PED_USING_ANY_SCENARIO says no while sitting like this, so: a metre from the seat)
+    if (game::exists(g_seatedEnt) && now - g_seatedAt > 3.0 && game::dist(me, g_seatSpot) > 1.0f) g_seatedEnt = Entity{};
     if (game::vehicle().valid()) return;
     const int in = homeYouAreIn();
     for (int i = 0; i < int(g_homes.size()); ++i) {
@@ -1907,11 +1935,40 @@ void rebuildSpots(double now) {
                 }
             }
             if (g_carrying >= 0) g_spots.push_back({Use::PutDown, me, 99.f, i, 0, "", "Put it down here", ""});
-            else
+            else {
+                bool seatMine = false;
+                for (const Piece& pc : g_pieces) seatMine = seatMine || (game::exists(pc.e) && pc.e == g_seatedEnt);
+                if (game::exists(g_seatedEnt) && !seatMine) {  // sitting on one of the house's seats: getting up is always on offer
+                    Spot sp{Use::HouseSeat, me, 1.6f, i, -1, build::houseName(game::modelOf(g_seatedEnt)), "Stand up", ""};
+                    if (sp.label == "The house's own") sp.label = "Seat";
+                    sp.e = g_seatedEnt;
+                    g_spots.push_back(sp);
+                }
+                // one of the house's own seats in the middle of the view, within reach: sit on it
+                const Vector3 cam = CAM::GET_FINAL_RENDERED_CAM_COORD(), dir = camDir();
+                const float reach = game::dist(cam, me) + 2.2f;
+                const int sh = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(cam, game::vec(cam.x + dir.x * reach, cam.y + dir.y * reach, cam.z + dir.z * reach), 16, game::me(), 7);
+                alignas(16) uint64_t hit[2] = {}, ent[2] = {};
+                alignas(16) float end[4] = {}, nrm[4] = {};
+                if (vh::invoke<uint32_t>(0xAEF704E212175383ull, sh, hit, end, nrm, ent, FALSE) == 2 && (hit[0] & 0xFF)) {
+                    Entity se;
+                    se.a = ent[0], se.b = ent[1];
+                    bool mine = false;
+                    for (const Piece& pc : g_pieces) mine = mine || (game::exists(pc.e) && pc.e == se);
+                    if (!mine && !seatedOn(se) && game::exists(se) && ENTITY::IS_ENTITY_AN_OBJECT(se) && ENTITY::IS_ENTITY_VISIBLE(se) && seatKeys().count(game::modelOf(se))) {
+                        const std::string nm = build::houseName(game::modelOf(se));
+                        Spot sp{Use::HouseSeat, game::vec(end[0], end[1], end[2]), 1.6f, i, -1, nm == "The house's own" ? "Seat" : nm, seatedOn(se) ? "Stand up" : "Sit down", ""};
+                        sp.e = se;
+                        g_spots.push_back(sp);
+                    }
+                }
+            }
+            if (g_carrying < 0)
                 for (int k = 0; k < int(g_pieces.size()); ++k)
                     if (g_pieces[size_t(k)].home == h.id && game::exists(g_pieces[size_t(k)].e) && !isBedModel(g_pieces[size_t(k)].model))
                         if (isSeat(g_pieces[size_t(k)]))  // a chair or sofa: sit on it; hold to move it
-                            g_spots.push_back({Use::Piece, g_pieces[size_t(k)].at, 1.6f, i, k, g_pieces[size_t(k)].label, g_seatedOn == k ? "Stand up" : "Sit down", "Pick up and move"});
+                            g_spots.push_back({Use::Piece, seatedOn(g_pieces[size_t(k)].e) ? me : g_pieces[size_t(k)].at, 1.6f, i, k, g_pieces[size_t(k)].label,  // sitting: on you
+                                               seatedOn(g_pieces[size_t(k)].e) ? "Stand up" : "Sit down", "Pick up and move"});
                         else
                             g_spots.push_back({Use::Piece, g_pieces[size_t(k)].at, 1.6f, i, k, g_pieces[size_t(k)].label, "Pick up and move",
                                                hangable(g_pieces[size_t(k)]) ? "Turn it round" : ""});  // a frame may hang back to front
@@ -1955,10 +2012,15 @@ void act(const Spot& sp, bool hold) {
             jobs::post("job end", [] { g_working = false; });  // after the job (jobs run one at a time)
             break;
         }
+        case Use::HouseSeat:
+            if (seatedOn(sp.e)) standUp();
+            else sitOnSeat(sp.e, sp.label);
+            break;
         case Use::Piece:
             if (sp.arg >= 0 && sp.arg < int(g_pieces.size()) && isSeat(g_pieces[size_t(sp.arg)])) {
-                if (hold) { if (g_seatedOn == sp.arg) standUp(); g_selPiece = sp.arg; pickUp(sp.arg); }
-                else if (g_seatedOn == sp.arg) standUp();
+                const bool on = seatedOn(g_pieces[size_t(sp.arg)].e);
+                if (hold) { if (on) standUp(); g_selPiece = sp.arg; pickUp(sp.arg); }
+                else if (on) standUp();
                 else sitOn(sp.arg);
                 break;
             }
@@ -2776,6 +2838,14 @@ void frame(double now) {
     }
     if (g_carrying >= 0)
         for (const Spot& sp : g_spots) if (sp.kind == Use::PutDown) best = &sp;
+    if (game::exists(g_seatedEnt))  // sitting: getting up comes first, wherever the camera is
+        for (const Spot& sp : g_spots)
+            if ((sp.kind == Use::HouseSeat && sp.e == g_seatedEnt) ||
+                (sp.kind == Use::Piece && sp.arg >= 0 && sp.arg < int(g_pieces.size()) && g_pieces[size_t(sp.arg)].e == g_seatedEnt)) {
+                best = &sp;
+                if (!game::worldToScreen(game::vec(me.x, me.y, me.z + 0.4f), &bx, &by) || bx < 0.1f || bx > 0.9f || by < 0.1f || by > 0.9f) bx = 0.5f, by = 0.55f;
+                break;
+            }
     if (best && best->kind != Use::PutDown) {
         drawRect(bx - 0.003f, by - 0.005f, 0.006f, 0.010f, 0xFFFFFFC0);
         drawText(best->label.c_str(), bx, by + 0.008f, 0.017f, 0xFFFFFFE0, 1);
@@ -2946,6 +3016,24 @@ std::string lab(const std::string& sub, const std::string& arg) {
         float bd = 4.f;
         for (size_t k = 0; k < g_pieces.size(); ++k)
             if (!g_pieces[k].stored && game::exists(g_pieces[k].e) && isSeat(g_pieces[k]) && game::dist(me, g_pieces[k].at) < bd) bd = game::dist(me, g_pieces[k].at), best = int(k);
+        if (arg == "ahead") {  // sit ahead: the house's own seat straight in front of you (testing: the game camera can't be steered)
+            const Vector3 h = game::vec(me.x, me.y, me.z + 0.4f);
+            const float hd = game::heading(game::me()), fx = -std::sin(hd), fy = std::cos(hd);
+            for (const float out : {1.2f, 1.8f, 2.4f}) {  // at seat height (40 cm up) that far out
+                const build::Hit a = build::probe(h, game::vec(h.x + fx * out, h.y + fy * out, me.z - 0.6f), 16, game::me());
+                if (a.ok && game::exists(a.e) && !ourPiece(a.e) && seatKeys().count(game::modelOf(a.e))) {
+                    const std::string nm = build::houseName(game::modelOf(a.e));
+                    sitOnSeat(a.e, nm);
+                    return "sitting on the house's " + nm;
+                }
+            }
+            return "no house seat ahead";
+        }
+        if (arg == "house" || best < 0) {  // sit house: the house's own seat in the middle of the view
+            for (const Spot& sp : g_spots)
+                if (sp.kind == Use::HouseSeat) { sitOnSeat(sp.e, sp.label); return "sitting on the house's " + sp.label; }
+            if (arg == "house") return "no house seat in view";
+        }
         if (best < 0) return "no seat within 4 m";
         sitOn(best);
         return "sitting on " + g_pieces[size_t(best)].label;
@@ -2977,6 +3065,34 @@ std::string lab(const std::string& sub, const std::string& arg) {
             util::log("homes: findstack: %s", o.empty() ? "none" : o.c_str());
         });
         return "looking";
+    }
+    if (sub == "findseat") {  // findseat [R]: the house's own seats within R m (8), for testing
+        const float r = arg.empty() ? 8.f : float(atof(arg.c_str()));
+        jobs::post("findseat", [r] {
+            const Vector3 me = game::coords(game::me());
+            std::vector<Entity> found;
+            std::string o;
+            for (float dx = -r; dx <= r && found.size() < 8; dx += 0.3f)
+                for (float dy = -r; dy <= r && found.size() < 8; dy += 0.3f) {
+                    const build::Hit a = build::probe(game::vec(me.x + dx, me.y + dy, me.z + 1.5f), game::vec(me.x + dx, me.y + dy, me.z - 1.5f), 16, game::me());
+                    if (!a.ok || !game::exists(a.e) || ourPiece(a.e) || !ENTITY::IS_ENTITY_AN_OBJECT(a.e) || !seatKeys().count(game::modelOf(a.e))) continue;
+                    bool dup = false;
+                    for (const Entity& e : found) dup = dup || e == a.e;
+                    if (dup) continue;
+                    found.push_back(a.e);
+                    const Vector3 c = game::coords(a.e);
+                    o += util::fmt("%s %016llX at %.2f %.2f %.2f hd %.2f; ", build::houseName(game::modelOf(a.e)).c_str(), (unsigned long long)game::modelOf(a.e), c.x, c.y, c.z, game::heading(a.e));
+                }
+            util::log("homes: findseat: %s", o.empty() ? "none" : o.c_str());
+        });
+        return "looking";
+    }
+    if (sub == "face") {  // face X Y: turn to face that point
+        float x = 0, y = 0;
+        if (sscanf(arg.c_str(), "%f %f", &x, &y) != 2) return "face X Y";
+        const Vector3 me = game::coords(game::me());
+        ENTITY::SET_ENTITY_HEADING(game::me(), std::atan2(-(x - me.x), y - me.y));
+        return "facing it";
     }
     if (sub == "stand") { jobs::post("stand", [] { standUp(); }); return "standing up"; }
     if (sub == "turn") {  // turn: the nearest flat piece in the home you're in turned round, as its hold action does it
