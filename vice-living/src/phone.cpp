@@ -25,6 +25,8 @@ using std::min;
 #pragma comment(lib, "gdiplus.lib")
 #pragma comment(lib, "ole32.lib")
 
+namespace clothes { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id); }  // clothes.cpp
+
 namespace phone {
 namespace {
 
@@ -548,7 +550,7 @@ long long g_lastSeq = 0;
 void writeCatalog() {
     int64_t b[4] = {};
     const bool money = wallet::balances(b) == wallet::Result::Ok;
-    const std::string s = "{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() +
+    const std::string s = "{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() +
                           util::fmt(",\"cash\":%lld,\"bank\":%lld}", money ? (long long)b[0] : -1LL, money ? (long long)b[1] : -1LL);
     if (s == g_lastCatalog) return;
     g_lastCatalog = s;
@@ -574,7 +576,7 @@ void readRequests(double now) {
         any = true;
         const std::string what = f[1], act = f[2], id = f[3];
         const std::string r = what == "homes" ? homes::phoneAct(act, id) : what == "garage" ? garage::phoneAct(act, id)
-                            : what == "biz" ? biz::phoneAct(act, id) : std::string("Unknown request");
+                            : what == "biz" ? biz::phoneAct(act, id) : what == "clothes" ? clothes::phoneAct(act, id) : std::string("Unknown request");
         util::log("phone app: %s %s %s: %s", what.c_str(), act.c_str(), id.c_str(), r.c_str());
         util::writeFile(file("phone\\results.json"), util::fmt("{\"seq\":%lld,\"text\":%s}", seq, js(r).c_str()));
     }

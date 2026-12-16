@@ -11,11 +11,13 @@ APPS = [  # id, label, theme, photos folder, icon
     ('furniture', 'Furniture', 'orange', 'furniture', 'furniture.png'),
     ('biz', 'Businesses', 'violet', 'biz', 'businesses.png'),
     ('rearrange', 'Rearrange House', 'blue', 'none', 'rearrange.png'),
+    ('boutique', 'Boutique', 'rose', 'none', 'boutique.png'),
 ]
 files = {
     'catalog': {'paths': ['{mods}/vodka-win64/mods/ViceLiving/phone/catalog.json'], 'access': 'read'},
     'requests': {'paths': ['{mods}/vodka-win64/mods/ViceLiving/phone/requests.txt'], 'access': 'append'},
     'results': {'paths': ['{mods}/vodka-win64/mods/ViceLiving/phone/results.json'], 'access': 'read'},
+    'clothes': {'paths': ['{mods}/vodka-win64/mods/ViceLiving/phone/clothes.json'], 'access': 'read'},
 }
 tpl = os.path.join(HERE, 'template')
 for aid, label, theme, kind, icon in APPS:

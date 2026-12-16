@@ -2497,6 +2497,7 @@ bool placeAt(Vector3* out) {
 // the real thing, held as anything else (room check, snapping, turning); A / Enter pays for it and puts it there. ----
 bool g_shop = false;
 int g_shopCat = 0, g_shopItem = 0, g_shopGen = 0;
+double g_shopWant = 0;  // when the chosen piece is shown (browsing quickly loads only the one you stop at)
 std::vector<int> shopItems(int cat) {
     std::vector<int> v;
     if (cat < 0 || cat >= int(g_furnCats.size())) return v;
@@ -2514,9 +2515,8 @@ void shopPreview() {  // the chosen piece, at the crosshair, held
     p.at = g_aim.ok ? g_aim.at : game::vec(g_pos.x + dir().x * 3.f, g_pos.y + dir().y * 3.f, g_pos.z - 1.f);
     p.heading = g_yaw + 3.14159f;
     const int gen = ++g_shopGen;
-    g_busy = true;
+    g_shopWant = 0;
     jobs::post("buy preview", [p, gen]() mutable {
-        g_busy = false;
         if (gen != g_shopGen || !g_shop || !g_on) return;
         std::string why;
         if (!makePiece(&p, &why)) return say(p.label + ": " + why);
@@ -2524,6 +2524,38 @@ void shopPreview() {  // the chosen piece, at the crosshair, held
         g_pieces.push_back(p);
         hold(int(g_pieces.size()) - 1, true);
     });
+}
+// The catalogue's photos (phone\thumbs\<model>.jpg, 160 x 90 from the photo studio's), loaded as they're shown. Textures
+// can't be freed, so at most 300 are loaded; past that the names alone show.
+int shopThumb(const std::string& model) {
+    static std::map<std::string, int> tex;
+    const auto it = tex.find(model);
+    if (it != tex.end()) return it->second;
+    if (tex.size() >= 300) return -1;
+    const std::wstring w = util::dataDir() + L"phone\\thumbs\\" + std::wstring(model.begin(), model.end()) + L".jpg";
+    int id = -1;
+    if (util::fileExists(w)) {
+        std::string path;
+        for (wchar_t c : w) path += char(c < 128 ? c : '?');
+        id = createTexture(path.c_str());
+    }
+    tex[model] = id;
+    return id;
+}
+// Copy (The Sims' eyedropper): Buy opens on the piece under the crosshair, if the catalogue sells it
+void shopCopy() {
+    if (!game::exists(g_hover)) return say("Point at a piece of furniture to copy it");
+    const uint64_t key = game::modelOf(g_hover);
+    for (int c = 0; c < int(g_furnCats.size()); ++c) {
+        const std::vector<int> items = shopItems(c);
+        for (int i = 0; i < int(items.size()); ++i)
+            if (util::modelKey(g_furn[size_t(items[size_t(i)])].model) == key) {
+                g_shop = true, g_tray = false, g_shopCat = c, g_shopItem = i;
+                util::log("rearrange: buy: open (copy of %s)", g_furn[size_t(items[size_t(i)])].label.c_str());
+                return shopPreview();
+            }
+    }
+    say("The catalogue doesn't sell that piece");
 }
 void shopOpen() {
     if (g_furnCats.empty()) return say("The furniture list is empty");
@@ -2556,12 +2588,14 @@ void shopKey(int vk, bool ok, bool del, bool back) {
     if (left || right) {
         const int n = int(shopItems(g_shopCat).size());
         if (n > 0) g_shopItem = (g_shopItem + (right ? 1 : -1) + n) % n;
-        return shopPreview();
+        dropPreview(), ++g_shopGen, g_shopWant = util::now() + 0.3;  // shown when you stop on it
+        return;
     }
     if (up || down) {
         const int n = int(g_furnCats.size());
         g_shopCat = (g_shopCat + (down ? 1 : -1) + n) % n, g_shopItem = 0;
-        return shopPreview();
+        dropPreview(), ++g_shopGen, g_shopWant = util::now() + 0.3;
+        return;
     }
     if (ok) return shopBuy();
     if (del) return say("Not yours yet: A / Enter buys it");
@@ -2661,6 +2695,7 @@ void act(int vk) {
     if (undoKey) return g_resetArmed = 0, undo();
     if (vk == 'F' || vk == VK_GAMEPAD_DPAD_RIGHT) return g_resetArmed = 0, shopOpen();
     if (vk == 'V' || vk == VK_GAMEPAD_DPAD_LEFT) return g_resetArmed = 0, recolour();
+    if (vk == 'G' || vk == VK_GAMEPAD_RIGHT_THUMBSTICK_BUTTON) return g_resetArmed = 0, shopCopy();
     if (vk == VK_HOME || vk == VK_GAMEPAD_DPAD_UP) {  // the house's things back, on a second press within 4 s
         const int n = houseMoved();
         if (n == 0) return say("None of the house's own things have been moved");
@@ -2718,9 +2753,27 @@ void draw() {
     if (g_shop) {
         const std::vector<int> items = shopItems(g_shopCat);
         const int sel = std::clamp(g_shopItem, 0, std::max(0, int(items.size()) - 1));
-        drawRect(0.15f, 0.675f, 0.70f, 0.11f, 0x000000C8);
+        drawRect(0.15f, 0.525f, 0.70f, 0.26f, 0x000000C8);
+        for (int o = -2; o <= 2; ++o) {  // the photos above the names
+            const int k = sel + o;
+            if (k < 0 || k >= int(items.size())) continue;
+            const int t = shopThumb(g_furn[size_t(items[size_t(k)])].model);
+            const float w = o == 0 ? 0.125f : 0.1f, x = 0.5f + float(o) * 0.14f - w / 2, y = o == 0 ? 0.56f : 0.573f;
+            if (o == 0) drawRect(x - 0.004f, y - 0.006f, w + 0.008f, w * 0.5625f * 16.f / 9.f + 0.012f, 0xF0609CFF);
+            if (t >= 0) drawImage(t, x, y, w, w * 0.5625f * 16.f / 9.f, o == 0 ? 1.f : 0.7f);
+        }
+        static int64_t cash = -1, bankNow = -1;
+        static double readAt = -10;
+        if (now_ - readAt > 1.0) {
+            readAt = now_;
+            int64_t c = 0, b[4] = {};
+            cash = wallet::read(&c) == wallet::Result::Ok ? c : -1;
+            bankNow = wallet::balances(b) == wallet::Result::Ok ? b[1] : -1;
+        }
+        if (cash >= 0 || bankNow >= 0)
+            drawText(util::fmt("Cash %s      BuckMe %s", cash >= 0 ? money(cash).c_str() : "?", bankNow >= 0 ? money(bankNow).c_str() : "?").c_str(), 0.84f, 0.532f, 0.014f, 0xFFFFFF90, 2);
         drawText(util::fmt("BUY      %s  (%d / %d)      %d / %d", g_furnCats.empty() ? "" : g_furnCats[size_t(g_shopCat)].c_str(), g_shopCat + 1, int(g_furnCats.size()),
-                           items.empty() ? 0 : sel + 1, int(items.size())).c_str(), 0.5f, 0.68f, 0.016f, 0xFFFFFFB0, 1);
+                           items.empty() ? 0 : sel + 1, int(items.size())).c_str(), 0.5f, 0.532f, 0.016f, 0xFFFFFFB0, 1);
         for (int o = -2; o <= 2; ++o) {
             const int k = sel + o;
             if (k < 0 || k >= int(items.size())) continue;
@@ -2757,7 +2810,7 @@ void draw() {
     else if (g_held >= 0) line = "A / Enter / Click: put it here      LB RB / Z X: turn      V / D-pad left: colour      Ctrl: don't snap      X / Delete: to storage      B / Esc: put it back";
     else {
         const int n = int(stored().size());
-        line = (game::exists(g_hover) ? "A / Enter / Click: move it      V / D-pad left: colour      X / Delete: put it in storage      " : "") +
+        line = (game::exists(g_hover) ? "A / Enter / Click: move it      V / D-pad left: colour      G / R3: buy another      X / Delete: put it in storage      " : "") +
                util::fmt("F / D-pad right: buy      Y / Tab: storage (%d)      ", n) + (g_undo.empty() ? "" : "Backspace / D-pad down: undo      ") +
                (util::now() < g_resetArmed ? "Home / D-pad up AGAIN: put the house's things back      " : houseMoved() > 0 ? "Home / D-pad up: the house's things back      " : "") + "B / Esc: done";
     }
@@ -2912,6 +2965,7 @@ bool frame(double now) {
             act(vk);
         }
     } else g_presses.clear();
+    if (g_on && g_shop && g_shopWant > 0 && now >= g_shopWant) shopPreview();
     if (g_on) draw();
     return true;
 }
@@ -3507,6 +3561,8 @@ Ped partnerAround(float within) {
 std::string partnerLabel() { return partnerName(); }
 void refundBank(int64_t amount) { refund(amount); }
 std::string moneyText(int64_t v) { return money(v); }
+bool payFor(int64_t price, std::string* how) { return pay(price, how); }  // for clothes.cpp
+void refundTo(int64_t amount) { refund(amount); }
 
 // Phone (2026-12-15): the Real Estate and Furniture apps, and what the photo studio needs.
 int phoneRealEstate() { return g_phoneRE; }

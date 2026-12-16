@@ -226,6 +226,40 @@ const VIEWS = {
   },
 };
 
+// ---- Boutique: the game's whole wardrobe catalogue, the pieces no store sells too, into the wardrobe of the lead you play ----
+let CL = null;  // clothes.json, read once: [{i item, n name, c category, w 'M' or 'F', p price}]
+async function loadClothes() {
+  try { CL = JSON.parse(await phone.call('file.read', 'clothes')); } catch (e) { CL = []; phone.log('clothes: ' + e); }
+  render();
+}
+const LEAD = { M: 'Jason', F: 'Lucia' };
+VIEWS.boutique = function (h) {
+  if (!CL) { page('Boutique', '<div class="empty">Opening the racks…</div>'); loadClothes(); return; }
+  const who = C.clothesWho || '';
+  const playing = who ? `Shopping as ${LEAD[who]}` : 'Play as Jason or Lucia to buy';
+  if (h[0] === 'piece') {
+    const x = CL.find((y) => y.i === h[1]);
+    if (!x) return page('Gone', '');
+    const mine = x.w === who;
+    page(x.n, hero('', x.n) + `<div class="line">${esc(x.c)} · for ${LEAD[x.w]}</div><div class="price">${money(x.p)}</div>` +
+      (mine ? btn('Buy · ' + money(x.p), `confirm2(this, () => ask('clothes','buy','${x.i}','Buying'), 'Press again to buy')`)
+            : `<div class="note">This is ${LEAD[x.w]}'s. Play as ${LEAD[x.w]} to buy it.</div>`) +
+      '<div class="note">It goes straight into the wardrobe. Put it on at a wardrobe, or in any clothes store\'s changing room.</div>', bank());
+    return;
+  }
+  if (h[0] === 'cat') {
+    const list = CL.filter((x) => x.w === h[1] && x.c === h[2]).sort((a, b) => a.n.localeCompare(b.n));
+    return page(h[2], list.map((x) => row('#piece/' + x.i, x.n, money(x.p))).join(''), `${LEAD[h[1]]} · ${list.length} pieces · ${bank()}`);
+  }
+  if (h[0] === 'who') {
+    const cats = groups(CL.filter((x) => x.w === h[1]), 'c');
+    return page(LEAD[h[1]] + "'s Clothes", [...cats].sort((a, b) => a[0].localeCompare(b[0])).map(([k, v]) => row('#cat/' + h[1] + '/' + encodeURIComponent(k), k, v.length)).join(''), playing);
+  }
+  const order = who === 'F' ? ['F', 'M'] : ['M', 'F'];
+  page('Boutique', order.map((w) => row('#who/' + w, LEAD[w] + "'s Clothes", CL.filter((x) => x.w === w).length)).join('') +
+    '<div class="note">Every piece of the game\'s wardrobe, the ones no store sells too. Bought pieces go straight into the wardrobe of the lead you play.</div>', playing + ' · ' + bank());
+};
+
 // Selling: press twice.
 // Buying and selling take two presses: a detail page opens with its first button chosen, so one press too many
 // would otherwise spend real BuckMe money.
