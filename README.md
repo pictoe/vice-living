@@ -21,7 +21,7 @@ Kerosene doesn't need to be installed: the parts of it the mods use are built in
 
 ## Vice Living
 
-Five apps on the iFruit phone: **Real Estate**, **Cars**, **Furniture**, **Businesses** and **Rearrange House**.
+Six apps on the iFruit phone: **Real Estate**, **Cars**, **Furniture**, **Businesses**, **Rearrange House** and **Boutique** (every piece of the wardrobe, for Jason and Lucia).
 
 - **Homes:** buy one outright or as a cheaper fixer-upper. Look inside first, go there, go inside, and sell it for 70%.
 - **Living there:** no menus. Look at something and press **E** or **D-pad right**:
