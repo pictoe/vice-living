@@ -164,6 +164,85 @@ bool floorAt(float x, float y, float from, float* z) {
     *z = hit.z;
     return true;
 }
+
+// ---- room for a piece: would a model, set at `at` turned `hd`, cut into a wall or other furniture? ----
+// GET_MODEL_DIMENSIONS (read into 32-byte buffers, as vehicles.cpp does); kept once it's plausible (the model is loaded).
+struct Box { float x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0; bool ok = false; };
+Box modelBox(uint64_t key) {
+    static std::map<uint64_t, Box> cache;
+    const auto it = cache.find(key);
+    if (it != cache.end()) return it->second;
+    alignas(16) float mn[8] = {}, mx[8] = {};
+    vh::invoke<void>(0x2FAB58182347222Aull, key, reinterpret_cast<Any>(mn), reinterpret_cast<Any>(mx));
+    Box b;
+    b.x0 = mn[0], b.y0 = mn[1], b.z0 = mn[2], b.x1 = mx[0], b.y1 = mx[1], b.z1 = mx[2];
+    const bool fin = std::isfinite(b.x0) && std::isfinite(b.y0) && std::isfinite(b.z0) && std::isfinite(b.x1) && std::isfinite(b.y1) && std::isfinite(b.z1);
+    b.ok = fin && b.x1 > b.x0 && b.y1 > b.y0 && b.z1 >= b.z0 && b.x1 - b.x0 < 20.f && b.y1 - b.y0 < 20.f && b.z1 - b.z0 < 10.f;
+    if (b.ok) cache[key] = b;
+    return b;
+}
+// Something solid (the building, objects; not peds) on the line a-b, other than `ignore`. g_whyNoRoom: what (for `homes fit`).
+std::string g_whyNoRoom;
+bool solidOn(Vector3 a, Vector3 b, const Entity& ignore) {  // glass and see-through things count (options 4, not 7)
+    // Hidden things (a house's own piece you moved stays where it stood, invisible) and the piece itself don't count: the line
+    // goes on past them (a probe stops at its first hit and ignores one entity).
+    Entity skip = ignore;
+    for (int tries = 0; tries < 4; ++tries) {
+        const int h = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(a, b, 17, skip, 4);
+        alignas(16) uint64_t hit[2] = {}, normal[2] = {}, ent[2] = {};
+        alignas(16) float end[4] = {};
+        if (vh::invoke<uint32_t>(0xAEF704E212175383ull, h, hit, end, normal, ent, FALSE) != 2 || !(hit[0] & 0xFF) || !std::isfinite(end[2])) return false;
+        Entity e;
+        e.a = ent[0], e.b = ent[1];
+        const Vector3 at = game::vec(end[0], end[1], end[2]);
+        if (game::exists(e) && (e == ignore || !ENTITY::IS_ENTITY_VISIBLE(e))) {
+            const float len = game::dist(a, b), done = game::dist(a, at) + 0.01f;
+            if (len <= done) return false;
+            const float t = done / len;
+            a = game::vec(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
+            skip = e;
+            continue;
+        }
+        const char* what = !game::exists(e) ? "the building" : e == game::me() ? "YOU" : ENTITY::IS_ENTITY_A_PED(e) ? "a ped" : ENTITY::IS_ENTITY_AN_OBJECT(e) ? "an object" : "an entity";
+        g_whyNoRoom = util::fmt("%s %016llX at %.2f %.2f %.2f on %.2f %.2f %.2f -> %.2f %.2f %.2f", what, game::exists(e) ? (unsigned long long)game::modelOf(e) : 0ull,
+                                at.x, at.y, at.z, a.x, a.y, a.z, b.x, b.y, b.z);
+        return true;
+    }
+    return true;  // something keeps being in the way
+}
+// True: nothing cuts the piece's outline (its four sides and two diagonals, 4 cm in, low and at 60% of its height).
+// Rugs (under 15 cm tall), things that hang flat on a wall (under 12 cm deep) and models of unknown size always fit.
+bool roomFor(uint64_t key, Vector3 at, float hd, const Entity& ignore) {
+    const Box b = modelBox(key);
+    if (!b.ok) return true;
+    const float ht = b.z1 - b.z0;
+    if (ht < 0.15f || std::min(b.x1 - b.x0, b.y1 - b.y0) < 0.12f) return true;
+    const float m = 0.04f, cs = std::cos(hd), sn = std::sin(hd);
+    const float xs[2] = {b.x0 + m, b.x1 - m}, ys[2] = {b.y0 + m, b.y1 - m};
+    for (const float z : {b.z0 + std::min(0.12f, ht * 0.3f), b.z0 + ht * 0.6f}) {
+        auto w = [&](float x, float y) { return game::vec(at.x + x * cs - y * sn, at.y + x * sn + y * cs, at.z + z); };
+        const Vector3 c[4] = {w(xs[0], ys[0]), w(xs[1], ys[0]), w(xs[1], ys[1]), w(xs[0], ys[1])};
+        for (int k = 0; k < 4; ++k) if (solidOn(c[k], c[(k + 1) % 4], ignore)) return false;
+        if (solidOn(c[0], c[2], ignore) || solidOn(c[1], c[3], ignore)) return false;
+    }
+    return true;
+}
+// Indoors in home h: on its plan and under a roof (not out on a patio or in a courtyard).
+bool indoors(const Home& h, const Vector3& p) {
+    return insideHome(h, p) && rayHit(game::vec(p.x, p.y, p.z + 0.3f), game::vec(p.x, p.y, p.z + 12.f), nullptr);
+}
+// The nearest spot to *at (same height, within `reach`) with room for the piece, and indoors in `in` if given; false: none.
+bool nearestRoom(uint64_t key, Vector3* at, float hd, const Entity& ignore, float reach, const Home* in = nullptr) {
+    auto fits = [&](const Vector3& c) { return (!in || indoors(*in, c)) && roomFor(key, c, hd, ignore); };
+    if (fits(*at)) return true;
+    for (float r = 0.15f; r <= reach + 0.001f; r += 0.15f)
+        for (int k = 0; k < 8; ++k) {
+            const float a = float(k) * 0.7853982f;
+            const Vector3 c = game::vec(at->x + std::cos(a) * r, at->y + std::sin(a) * r, at->z);
+            if (fits(c)) { *at = c; return true; }
+        }
+    return false;
+}
 // How many of the home's rooms have a floor at the expected height, with the layout turned one way or the other.
 int roomsWithFloor(const Home& h, int sign, float floorZ) {
     int n = 0;
@@ -681,10 +760,23 @@ void putDown() {
         if (g_carrying < 0 || g_carrying >= int(g_pieces.size())) return;
         Piece& p = g_pieces[size_t(g_carrying)];
         if (game::exists(p.e)) {
+            // set down where it's held, on the floor; slid up to a metre to clear walls and other furniture
+            Vector3 at = game::coords(p.e);
+            float fz = 0;
+            const Vector3 me = game::coords(game::me());
+            at.z = floorAt(at.x, at.y, me.z + 0.3f, &fz) && std::fabs(fz - (me.z - 1.f)) < 1.2f ? fz : floorAhead(1.0f).z;
+            const float hd = game::heading(p.e);
+            const Home* in = nullptr;
+            for (const Home& h : g_homes) if (h.id == p.home) in = &h;
+            if (!nearestRoom(p.key, &at, hd, p.e, 1.05f, in)) {
+                util::notify("No room here for %s: walk to a clearer spot", p.label.c_str());
+                return;
+            }
             ENTITY::DETACH_ENTITY(p.e, TRUE, FALSE);
+            ENTITY::RESET_ENTITY_ALPHA(p.e);
             ENTITY::SET_ENTITY_COLLISION(p.e, TRUE, TRUE, FALSE);
-            p.at = floorAhead(1.0f);
-            p.heading = game::heading(game::me()) + 3.14159f;
+            p.at = at;
+            p.heading = hd;
             ENTITY::SET_ENTITY_COORDS_NO_OFFSET(p.e, p.at, FALSE, FALSE, FALSE, 0.f);
             ENTITY::SET_ENTITY_HEADING(p.e, p.heading);
             ENTITY::FREEZE_ENTITY_POSITION(p.e, TRUE);
@@ -1466,9 +1558,9 @@ void hideObj(const Entity& e) {
 
 // A probe: what's first along a line (flags 1 the map, 16 objects), and the surface's slope.
 struct Hit { bool ok = false; Vector3 at{}, normal{}; Entity e; };
-Hit probe(Vector3 a, Vector3 b, int flags, const Entity& ignore) {
+Hit probe(Vector3 a, Vector3 b, int flags, const Entity& ignore, int options = 7) {  // options 7: glass and see-through ignored
     Hit r;
-    const int h = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(a, b, flags, ignore, 7);
+    const int h = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(a, b, flags, ignore, options);
     alignas(16) uint64_t hit[2] = {}, ent[2] = {};
     alignas(16) float end[4] = {}, nrm[4] = {};
     if (vh::invoke<uint32_t>(0xAEF704E212175383ull, h, hit, end, nrm, ent, FALSE) != 2 || !(hit[0] & 0xFF) || !std::isfinite(end[2])) return r;
@@ -1476,7 +1568,12 @@ Hit probe(Vector3 a, Vector3 b, int flags, const Entity& ignore) {
     r.e.a = ent[0], r.e.b = ent[1];
     return r;
 }
-// The house's own object of this model at this spot, if the game has made it (lines through where it stands).
+bool isPiece(const Entity& e) {
+    for (const Piece& p : g_pieces) if (game::exists(p.e) && p.e == e) return true;
+    return false;
+}
+// The house's own object of this model at this spot, if the game has made it (lines through where it stands). Our pieces
+// don't count: a copy of it standing on the same spot (put back, or barely moved) would be found and hidden instead.
 Entity findObject(uint64_t key, Vector3 at) {
     const Vector3 ends[][2] = {
         {game::vec(at.x, at.y, at.z + 2.5f), game::vec(at.x, at.y, at.z - 0.3f)},
@@ -1486,8 +1583,22 @@ Entity findObject(uint64_t key, Vector3 at) {
         {game::vec(at.x, at.y - 1.2f, at.z + 0.9f), game::vec(at.x, at.y + 1.2f, at.z + 0.9f)},
     };
     for (const auto& l : ends) {
-        const Hit h = probe(l[0], l[1], 16, game::me());
-        if (h.ok && game::exists(h.e) && game::modelOf(h.e) == key && std::hypot(game::coords(h.e).x - at.x, game::coords(h.e).y - at.y) < 0.4f) return h.e;
+        Vector3 a = l[0];
+        Entity skip = game::me();
+        for (int tries = 0; tries < 3; ++tries) {
+            const Hit h = probe(a, l[1], 16, skip);
+            if (!h.ok || !game::exists(h.e)) break;
+            if (isPiece(h.e)) {  // past it
+                const float len = game::dist(a, l[1]), done = game::dist(a, h.at) + 0.01f;
+                if (len <= done) break;
+                const float t = done / len;
+                a = game::vec(a.x + (l[1].x - a.x) * t, a.y + (l[1].y - a.y) * t, a.z + (l[1].z - a.z) * t);
+                skip = h.e;
+                continue;
+            }
+            if (game::modelOf(h.e) == key && std::hypot(game::coords(h.e).x - at.x, game::coords(h.e).y - at.y) < 0.4f) return h.e;
+            break;
+        }
     }
     return Entity{};
 }
@@ -1498,6 +1609,10 @@ void keepGone(double now) {
     const Vector3 me = game::coords(game::me());
     for (Gone& g : g_gone) {
         if (game::dist(me, g.at) > 50.f) { g.e = Entity{}; continue; }
+        if (game::exists(g.e) && isPiece(g.e)) {  // one of ours was taken for it (builds before 2026-12-16): shown again
+            ENTITY::SET_ENTITY_VISIBLE(g.e, TRUE), ENTITY::SET_ENTITY_COLLISION(g.e, TRUE, TRUE, 0);
+            g.e = Entity{};
+        }
         if (game::exists(g.e) && game::modelOf(g.e) == g.key) {
             if (ENTITY::IS_ENTITY_VISIBLE(g.e)) hideObj(g.e);
             continue;
@@ -1544,6 +1659,11 @@ int g_held = -1;             // the piece being moved
 Vector3 g_heldFrom{};
 float g_heldFromHd = 0, g_heldHd = 0, g_heldLift = 0;
 bool g_heldFromStore = false;
+bool g_heldOk = false;       // the held piece stands where it fits (a piece from storage: once it's found a spot)
+Vector3 g_fitWant{}, g_fitAt{};  // the last spot asked for, and where it fit
+float g_fitHd = 99.f;
+bool g_fitOk = false;
+double g_noRoomAt = 0;
 bool g_busy = false;         // a copy or a piece from storage is being made
 bool g_tray = false;
 int g_traySel = 0;
@@ -1621,6 +1741,7 @@ void leaveMode() {
 void hold(int k, bool fromStore) {
     Piece& p = g_pieces[size_t(k)];
     g_held = k, g_heldFrom = p.at, g_heldFromHd = p.heading, g_heldHd = p.heading, g_heldFromStore = fromStore;
+    g_heldOk = !fromStore, g_fitHd = 99.f, g_noRoomAt = 0;
     float fz = 0;
     g_heldLift = !fromStore && floorAt(p.at.x, p.at.y, p.at.z + 0.3f, &fz) ? std::clamp(p.at.z - fz, -0.3f, 0.6f) : 0.f;
     if (game::exists(p.e)) ENTITY::SET_ENTITY_COLLISION(p.e, FALSE, FALSE, 0);
@@ -1690,6 +1811,7 @@ void putBack() {  // what's held goes back where it was (from storage: back in s
 }
 void place() {
     Piece& p = g_pieces[size_t(g_held)];
+    if (!g_heldOk) return say("No room here: point at a clearer spot");
     if (game::exists(p.e)) {
         ENTITY::SET_ENTITY_COLLISION(p.e, TRUE, TRUE, 0);
         ENTITY::FREEZE_ENTITY_POSITION(p.e, TRUE);
@@ -1772,7 +1894,8 @@ void act(int vk) {
 void aim() {
     const Vector3 d = dir();
     const Entity heldE = g_held >= 0 ? g_pieces[size_t(g_held)].e : Entity{};
-    g_aim = probe(g_pos, game::vec(g_pos.x + d.x * 30.f, g_pos.y + d.y * 30.f, g_pos.z + d.z * 30.f), 17, game::exists(heldE) ? heldE : Entity(game::me()));
+    // glass stops the crosshair (options 4): nothing is placed or picked up through a window
+    g_aim = probe(g_pos, game::vec(g_pos.x + d.x * 30.f, g_pos.y + d.y * 30.f, g_pos.z + d.z * 30.f), 17, game::exists(heldE) ? heldE : Entity(game::me()), 4);
     g_hover = Entity{}, g_hoverPiece = -1;
     if (g_held >= 0 || !g_aim.ok || !game::exists(g_aim.e) || !ENTITY::IS_ENTITY_AN_OBJECT(g_aim.e)) return;
     for (int k = 0; k < int(g_pieces.size()); ++k)
@@ -1784,6 +1907,7 @@ void aim() {
 }
 
 void draw() {
+    const double now_ = util::now();
     drawRect(0.4985f, 0.497f, 0.003f, 0.006f, 0xFFFFFFE0);  // the crosshair
     if (game::exists(g_hover)) {
         float x, y;
@@ -1815,7 +1939,8 @@ void draw() {
                    (util::now() < g_discardArmed ? (p.house ? "X / Delete again: throw it away" : "X / Delete again: sell for " + money(p.price / 2))
                                                  : (p.house ? "X / Delete: throw away" : "X / Delete: sell")) + "      B / Esc: close";
         }
-    } else if (g_held >= 0) line = "A / Enter / Click: put it here      LB RB / Z X: turn      X / Delete: to storage      B / Esc: put it back";
+    } else if (g_held >= 0 && now_ - g_noRoomAt < 0.4) line = "No room there: it stays where it last fit      Z X / LB RB: turn it      B / Esc: put it back";
+    else if (g_held >= 0) line = "A / Enter / Click: put it here      LB RB / Z X: turn      X / Delete: to storage      B / Esc: put it back";
     else {
         const int n = int(stored().size());
         line = (game::exists(g_hover) ? "A / Enter / Click: move it      X / Delete: put it in storage      " : "") +
@@ -1915,9 +2040,16 @@ bool frame(double now) {
             const auto mid = middleOf(p.key);  // the piece's middle under the crosshair, not its origin
             const float cs = std::cos(g_heldHd), sn = std::sin(g_heldHd);
             to.x -= mid.first * cs - mid.second * sn, to.y -= mid.first * sn + mid.second * cs;
-            p.at = to, p.heading = g_heldHd;
-            ENTITY::SET_ENTITY_COORDS_NO_OFFSET(p.e, to, FALSE, FALSE, FALSE, 0.f);
-            ENTITY::SET_ENTITY_HEADING(p.e, g_heldHd);
+            // only where it fits: slid up to 60 cm clear of walls and other furniture, else it stays where it last fit
+            if (game::dist(to, g_fitWant) > 0.03f || std::fabs(g_heldHd - g_fitHd) > 0.01f) {
+                g_fitWant = to, g_fitHd = g_heldHd, g_fitAt = to;
+                g_fitOk = nearestRoom(p.key, &g_fitAt, g_heldHd, p.e, 0.6f, &g_homes[size_t(g_home)]);
+            }
+            if (g_fitOk) {
+                p.at = g_fitAt, p.heading = g_heldHd, g_heldOk = true;
+                ENTITY::SET_ENTITY_COORDS_NO_OFFSET(p.e, g_fitAt, FALSE, FALSE, FALSE, 0.f);
+                ENTITY::SET_ENTITY_HEADING(p.e, g_heldHd);
+            } else g_noRoomAt = now;
         }
     }
     // buttons: the keys ViceHook passed on, and the mouse's
@@ -1992,6 +2124,16 @@ void frame(double now) {
     static double goneAt = 0;
     if (now - goneAt > 0.5) goneAt = now, build::keepGone(now);
     if (build::frame(now)) return;
+    // a carried piece that cuts into a wall or other furniture shows see-through (Put Down slides it clear, or says there's no room)
+    static double carryAt = 0;
+    if (g_carrying >= 0 && g_carrying < int(g_pieces.size()) && now - carryAt > 0.2) {
+        carryAt = now;
+        const Piece& p = g_pieces[size_t(g_carrying)];
+        if (game::exists(p.e)) {
+            if (roomFor(p.key, game::coords(p.e), game::heading(p.e), p.e)) ENTITY::RESET_ENTITY_ALPHA(p.e);
+            else ENTITY::SET_ENTITY_ALPHA(p.e, 120, FALSE);
+        }
+    }
     if (now - g_spotsAt > 0.5) g_spotsAt = now, rebuildSpots(now), checkSight();
     // sleeping: the screen goes dark and comes back
     if (now < g_fadeUntil) {
@@ -2134,6 +2276,38 @@ std::string lab(const std::string& sub, const std::string& arg) {
         return "no such furniture";
     }
     if (sub == "build") { build::g_want = true; return "rearranging"; }
+    if (sub == "wallpos") {  // wallpos [M]: stand M m (0.9) from the nearest wall, facing it (testing the room check)
+        const Ped me = game::me();
+        const Vector3 p = game::coords(me);
+        float best = 1e9f, bx = 0, by = 0;
+        for (int k = 0; k < 24; ++k) {
+            const float a = float(k) * 0.2617994f, dx = std::cos(a), dy = std::sin(a);
+            Vector3 hit;
+            if (rayHit(game::vec(p.x, p.y, p.z), game::vec(p.x + dx * 6.f, p.y + dy * 6.f, p.z), &hit)) {
+                const float d = std::hypot(hit.x - p.x, hit.y - p.y);
+                if (d < best) best = d, bx = dx, by = dy;
+            }
+        }
+        if (best > 6.f) return "no wall within 6 m";
+        const float keep = arg.empty() ? 0.9f : float(atof(arg.c_str()));
+        const Vector3 to = game::vec(p.x + bx * (best - keep), p.y + by * (best - keep), p.z - 0.95f);
+        ENTITY::SET_ENTITY_COORDS_NO_OFFSET(me, to, FALSE, FALSE, FALSE, 0.f);
+        ENTITY::SET_ENTITY_HEADING(me, std::atan2(-bx, by));
+        return util::fmt("wall %.2f m away; now %.2f m from it at %.2f %.2f, facing it", best, keep, to.x, to.y);
+    }
+    if (sub == "fit") {  // the pieces of the home you're in: where, and whether they have room there
+        const int hi = homeYouAreIn();
+        if (hi < 0) return "not in a home";
+        std::string out;
+        for (const Piece& p : g_pieces)
+            if (p.home == g_homes[size_t(hi)].id && !p.stored && game::exists(p.e)) {
+                const Vector3 c = game::coords(p.e);
+                const Box b = modelBox(p.key);
+                out += util::fmt("[%s at %.2f %.2f %.2f hd %.2f, %.2fx%.2fx%.2f m: %s] ", p.label.c_str(), c.x, c.y, c.z, game::heading(p.e),
+                                 b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0, roomFor(p.key, c, game::heading(p.e), p.e) ? "room" : ("CUTS " + g_whyNoRoom).c_str());
+            }
+        return out.empty() ? "no pieces out" : out;
+    }
     if (sub == "probe") {  // what the middle of the view rests on: is the house's own furniture an entity a script can reach?
         const Vector3 cam = CAM::GET_FINAL_RENDERED_CAM_COORD(), dir = camDir();
         std::string o;
