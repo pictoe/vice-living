@@ -7,6 +7,7 @@ Vice Living adds six apps to the iFruit phone's home screen: **Real Estate**, **
 - **Homes:** buy one outright, or as a cheaper fixer-upper. You can look inside before you buy, go there, go inside once it's yours, and sell it for 70%.
 - **Furniture:** bought inside a home you own. It goes into that home's storage until you place it with Rearrange House.
 - **Cars:** delivered beside you and kept in your garage with their paint and parts. You can bring any saved car to you.
+- **Garages:** about 140 house garages across the map that no mission uses, for sale under Real Estate > Garages. A garage on a home's lot comes with that home.
 - **Businesses:** shops, restaurants, gas stations, motels and clubs. Each pays its income into BuckMe every in-game day.
 - **Clothes (Boutique):** every piece of the game's wardrobe, about 4,800 of them, the ones no store sells too. That covers T-shirts, shirts, hoodies, jackets, pants, dresses, swimwear, shoes, hats, glasses, masks, watches, jewellery and more. Jason's and Lucia's are listed apart. A piece you buy goes straight into the wardrobe of the lead you're playing, and you put it on at a wardrobe or in any clothes store's changing room. Another lead's pieces can be browsed but are bought as that lead.
 
@@ -48,6 +49,16 @@ Everything else happens in the world, with no menu. Look at something and its na
 - **Fixer-uppers:** every job puts its tool out in the room: a broom to sweep, a mop bucket, a toolbox, a drill, a spray bottle or a cleaning trolley. Use the tool to do the job. Each finished job leaves the home in better shape.
 
 The button does nothing while LB or RB is held, while the phone is out, or while the Kerosene or Character Creator menu is open. So their button combinations never trigger it.
+
+## Garages
+
+Buy a garage in **Real Estate > Garages**. They're listed by area, cheapest first, with how many cars fit (1 to 4). A garage built onto a home, or on its lot, isn't sold on its own: it comes with the home, and the home's page says so.
+
+- **Park:** drive up to the garage door and press **E** or **D-pad right**. The car goes inside with its paint and parts, and you're left standing at the door.
+- **Take out:** on foot at the door, press **E** or **D-pad right**. With more than one car inside, hold the button to pick the next one. The car comes out on the driveway with you in it.
+- **Sell:** from the garage's page, for 70% of what you paid. Take the cars out first. A home's garage goes when you sell the home, and any cars in it go back to your car list, where **Bring It Here** fetches them.
+
+Owned garages have a car marker on the map.
 
 ## Rearrange House
 
