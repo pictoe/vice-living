@@ -760,6 +760,9 @@ void testPlaces();            // lab: where the game would file every catalog it
 void testAdd(const std::string& file);  // lab: addlist
 bool clothesOrHair(uint32_t id);  // a wardrobe item that is clothing, an accessory or a hairstyle (not makeup, nails, a colour)
 void testOutfit(int n);      // lab: Wardrobe > Outfits > Wear Outfit N
+std::string outfitNow();     // what the lead you are wears, as a saved outfit's list ("" if unreadable)
+void wearOutfit(const std::string& list, const std::string& what);  // the list's clothes 1:1, body / face / hair as they are now (posts the job)
+std::string outfitClothes(const std::string& list);  // the clothes of such a list, sorted (to tell two outfits apart)
 // Spawn by Hash (0.12.0): any piece by its item hash.
 int itemKind(uint32_t id);                    // 1 catalog piece, 2 Extra Pieces, 0 unknown to Kerosene (the game may still have it)
 std::string itemLabel(uint32_t id);           // its name, "" when Kerosene doesn't know it

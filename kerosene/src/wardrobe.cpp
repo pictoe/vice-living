@@ -512,13 +512,15 @@ void creatorWholeHold() {
 #endif
 }
 int g_outfitPress = 0;
-void applyList(const std::string& list, std::string what) {
+// plain (Vice Living's home wardrobe): pieces still off the saved 1:1 list are only logged, not toasted (the Character
+// Creator's head parts, which it puts back itself after a build, are always among them there).
+void applyList(const std::string& list, std::string what, bool plain = false) {
     failsafe::beforeChange("an outfit");  // 0.12.0: the restore point, before the first change of the session
     keepOff("you changed into an outfit");
     creatorWholeHold();
     const int press = ++g_outfitPress;
     util::toast(i18n::tr("Changing into %s...").c_str(), what.c_str());
-    jobs::post(util::fmt("Changing into %s", what.c_str()).c_str(), [list, what, press] {
+    jobs::post(util::fmt("Changing into %s", what.c_str()).c_str(), [list, what, press, plain] {
         if (press != g_outfitPress) return util::log("wardrobe: %s skipped: another outfit was picked after it", what.c_str());
         const double jobStart = util::now();
         // 0.11.0: a look from Wear Their Look comes off first, unless the outfit was saved in a look (wear:): then the
@@ -640,7 +642,7 @@ void applyList(const std::string& list, std::string what) {
                 util::log("wardrobe: %s into %s: %zu off, %zu on in the wardrobe; one build, %.1f s in all%s", whoName(), what.c_str(), cameOff.size(),
                           wentOn.size(), util::now() - jobStart, left ? util::fmt(", %zu piece%s not as saved", left, left == 1 ? "" : "s").c_str() : "");
                 if (same && !left) util::notify(i18n::tr("%s: %s, exactly as saved").c_str(), whoLabel().c_str(), what.c_str());
-                else if (left)
+                else if (left && !plain)
                     util::notify(i18n::tr("%s: %s, except %d piece%s the game wouldn't change (ViceHook.log)").c_str(), whoLabel().c_str(), what.c_str(),
                                  int(left), i18n::plural(left));
                 else util::notify("%s: %s", whoLabel().c_str(), what.c_str());
@@ -5027,6 +5029,48 @@ std::vector<std::pair<uint32_t, std::string>> findItems(const std::string& text,
 void testWear(uint32_t id) {
     const CatItem* c = catalog(id);
     setPiece(id, c ? label(*c) : util::fmt("%08X", id), true);
+}
+// Vice Living's home wardrobe (2026-12-17): what the lead you are wears now as an outfit list ("" when the wardrobe can't
+// be read), and dressing them in one, the Outfits page's own way (one build, 1:1).
+std::string outfitNow() { return reload() ? storySaveList() : std::string(); }
+namespace {
+// A piece the home wardrobe changes: clothing and accessories in the catalog (not the body, hair, makeup or a colour).
+bool homeClothing(uint32_t id) {
+    const CatItem* c = catalog(id);
+    return c && !isBody(id) && kCats[c->cat].group == 0;
+}
+uint32_t tokenItem(std::string t) {
+    if (!t.empty() && t[0] == '=') t.erase(0, 1);
+    else if (t.rfind("live:", 0) == 0) t.erase(0, 5);
+    return uint32_t(strtoul(t.c_str(), nullptr, 16));
+}
+bool lookToken(const std::string& t) { return t.rfind("look:", 0) == 0 || t.rfind("wear:", 0) == 0; }
+}  // namespace
+// The clothes of an outfit list, sorted: two outfits with the same are the same outfit.
+std::string outfitClothes(const std::string& list) {
+    std::vector<std::string> v;
+    for (const std::string& raw : util::split(list, ',')) {
+        const std::string t = util::trim(raw);
+        if (t.empty() || t[0] == '=' || lookToken(t) || !homeClothing(tokenItem(t))) continue;
+        v.push_back(t);
+    }
+    std::sort(v.begin(), v.end());
+    v.erase(std::unique(v.begin(), v.end()), v.end());
+    std::string out;
+    for (const std::string& t : v) out += (out.empty() ? "" : ",") + t;
+    return out;
+}
+// The outfit's clothes, 1:1, with everything else (body, face, hair, makeup) as the character has it now: a change of
+// clothes never puts back an old haircut or face.
+void wearOutfit(const std::string& list, const std::string& what) {
+    const std::string now = outfitNow();
+    std::string out;
+    auto add = [&out](const std::string& t) { out += (out.empty() ? "" : ",") + t; };
+    for (const std::string& raw : util::split(list, ','))
+        if (const std::string t = util::trim(raw); !t.empty() && !lookToken(t) && homeClothing(tokenItem(t))) add(t);
+    for (const std::string& raw : util::split(now, ','))
+        if (const std::string t = util::trim(raw); !t.empty() && !lookToken(t) && !homeClothing(tokenItem(t))) add(t);
+    applyList(now.empty() ? list : out, what, true);
 }
 void testOutfit(int n) {
     util::Ini ini;

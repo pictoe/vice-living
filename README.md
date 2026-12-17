@@ -60,9 +60,9 @@ Six apps on the iFruit phone. The phone is the shop: you buy, sell and travel th
 | **Furniture** | About 1,900 pieces, by room. They go into your home's storage. |
 | **Rearrange House** | A free camera over your home, as in The Sims. Move, turn, colour and put away anything, the house's own furniture too. Buy mode puts the real piece at the crosshair. |
 | **Businesses** | Each pays its income into BuckMe every in-game day. |
-| **Boutique** | Every piece of the wardrobe (about 4,800, the ones no store sells too), Jason's and Lucia's. |
+| **Boutique** | Every piece of the wardrobe (about 4,800, the ones no store sells too), Jason's and Lucia's. Put it on at a wardrobe at home. |
 
-**At home:** the front door, a wall safe for your cash, beds to sleep in, a repair tool for each fixer-upper job, and every chair and sofa to sit on.
+**At home:** the front door, a wall safe for your cash, beds to sleep in, a repair tool for each fixer-upper job, every chair and sofa to sit on, and wardrobes: tap to change into your next saved outfit, hold to save what you wear (8 outfits each for Jason and Lucia; hair and face stay as they are).
 
 **Garages:** drive up to the door and press E / D-pad right to park. On foot at the door, E takes a car out (hold for the next one).
 

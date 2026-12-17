@@ -2,6 +2,11 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.10: wardrobes at home
+- Every **wardrobe and chest of drawers** in your home, the ones you buy and the house's own, is a wardrobe. Tap E / D-pad right to change into your next saved outfit; hold to save what you're wearing. Jason and Lucia keep 8 outfits each.
+- A piece bought in the **Boutique** waits at the wardrobe: it's the first thing offered there, so you can put it on as soon as you're home.
+- An outfit is the clothes, shoes and accessories, put back exactly. Hair, face and makeup stay as they are, so a Character Creator look is never undone by a change of clothes.
+
 ## v1.9.2: your cars on the map
 - Each car of yours left out in the world has the game's own **Parked Vehicle** marker on the map, so you can find where you left it. It follows the car, and goes while you drive it, while it's in a garage, or when it's wrecked.
 
