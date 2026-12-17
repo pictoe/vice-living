@@ -1,0 +1,99 @@
+# Vice Living installer: copies the mod into a runner folder (VODKA, Larp, LarpCity...) and puts the six apps on the phone.
+#   powershell -ExecutionPolicy Bypass -File install.ps1 -Runner "C:\Games\vodka-win64"
+# or drag the runner folder (the one holding mods\) onto Install.cmd. Nothing of yours is touched: your homes, cars,
+# furniture and garages live in files the release doesn't have (homes.ini, garage.txt, garages.ini...), so they stay.
+param([string]$Runner, [switch]$NoApps, [switch]$NoPhoneKitFix)
+$ErrorActionPreference = 'Stop'
+$here = $PSScriptRoot
+
+function Say($t, $c = 'Gray') { Write-Host $t -ForegroundColor $c }
+function Stop-With($t) { Say $t 'Red'; if ($Host.Name -eq 'ConsoleHost') { Read-Host 'Press Enter to close' | Out-Null }; exit 1 }
+
+if (-not $Runner) { $Runner = Read-Host 'Runner folder (the one with mods\ in it, e.g. C:\Games\vodka-win64)' }
+$Runner = $Runner.Trim('"', ' ')
+if ((Split-Path $Runner -Leaf) -ieq 'mods') { $Runner = Split-Path $Runner -Parent }   # the mods folder itself was dropped
+if (-not (Test-Path (Join-Path $Runner 'mods'))) { Stop-With "No mods folder in $Runner. Pick the folder that holds mods\ (and ViceHook)." }
+$mods = Join-Path $Runner 'mods'
+if (-not (Get-ChildItem $mods -Filter 'ViceHook*.dll' -EA SilentlyContinue) -and -not (Test-Path (Join-Path $Runner 'ViceHook.dll'))) {
+    Say "Warning: no ViceHook.dll found in $mods. Vice Living needs ViceHook 0.3.2 or newer to load." 'Yellow'
+}
+if (Get-Process vodka, larp -EA SilentlyContinue) { Stop-With 'Close the game first, then run this again.' }
+
+# ---- the mod and its data ----
+$copied = 0; $bad = @()
+function Copy-Checked($src, $dst) {
+    New-Item -ItemType Directory -Force (Split-Path $dst -Parent) | Out-Null
+    Copy-Item -LiteralPath $src -Destination $dst -Force
+    if ((Get-FileHash -LiteralPath $src).Hash -ne (Get-FileHash -LiteralPath $dst).Hash) { $script:bad += $dst } else { $script:copied++ }
+}
+Say "Installing Vice Living into $mods" 'Cyan'
+Copy-Checked (Join-Path $here 'mods\ViceLiving.asi') (Join-Path $mods 'ViceLiving.asi')
+$data = Join-Path $here 'mods\ViceLiving'
+foreach ($f in Get-ChildItem $data -Recurse -File) {
+    Copy-Checked $f.FullName (Join-Path (Join-Path $mods 'ViceLiving') $f.FullName.Substring($data.Length + 1))
+}
+Say "  $copied files copied and checked"
+
+# ---- the phone apps (VISE + phone-kit) ----
+$kit = Join-Path $Runner 'scripts\phone_kit'
+if ($NoApps) { Say 'Phone apps skipped (-NoApps).' 'Yellow' }
+elseif (-not (Test-Path $kit)) {
+    Say "No scripts\phone_kit in $Runner, so the phone apps weren't installed. Install VISE 0.5.2+ and phone-kit 0.3.0, then run this again." 'Yellow'
+} else {
+    $runnerName = Split-Path $Runner -Leaf      # phone-kit's {mods} is the folder above VISE's
+    $tpl = Join-Path $here 'phone-apps\template'
+    $phone = Join-Path $mods 'ViceLiving\phone'
+    $files = [ordered]@{}
+    foreach ($k in @(@('catalog', 'catalog.json', 'read'), @('requests', 'requests.txt', 'append'), @('results', 'results.json', 'read'), @('clothes', 'clothes.json', 'read'))) {
+        $files[$k[0]] = [ordered]@{ paths = @("{mods}/$runnerName/mods/ViceLiving/phone/$($k[1])"); access = $k[2] }
+    }
+    $apps = @(@('realestate', 'Real Estate', 'green', 'homes', 'realestate.png'), @('cars', 'Cars', 'red', 'cars', 'cars.png'),
+              @('furniture', 'Furniture', 'orange', 'furniture', 'furniture.png'), @('biz', 'Businesses', 'violet', 'biz', 'businesses.png'),
+              @('rearrange', 'Rearrange House', 'blue', 'none', 'rearrange.png'), @('boutique', 'Boutique', 'rose', 'none', 'boutique.png'))
+    foreach ($a in $apps) {
+        $out = Join-Path $kit "apps\living-$($a[0])"
+        New-Item -ItemType Directory -Force (Join-Path $out 'photos') | Out-Null
+        $html = (Get-Content (Join-Path $tpl 'index.html') -Raw -Encoding UTF8).Replace('__ID__', $a[0]).Replace('__TITLE__', $a[1]).Replace('__THEME__', $a[2])
+        [IO.File]::WriteAllText((Join-Path $out 'index.html'), $html)
+        foreach ($f in 'app.js', 'app.css') { Copy-Checked (Join-Path $tpl $f) (Join-Path $out $f) }
+        $icon = Join-Path $phone "icons\$($a[4])"
+        if (Test-Path $icon) { Copy-Checked $icon (Join-Path $out 'icon.png') }
+        $json = [ordered]@{ label = $a[1]; entry = 'index.html'; icon = 'icon.png'; files = $files } | ConvertTo-Json -Depth 5
+        [IO.File]::WriteAllText((Join-Path $out 'app.json'), $json)
+        $n = 0
+        $src = Join-Path $phone $a[3]
+        if (Test-Path $src) {
+            foreach ($p in Get-ChildItem $src -Filter *.jpg) { Copy-Item $p.FullName (Join-Path $out "photos\$($p.Name)") -Force; $n++ }
+        }
+        Say ("  phone app {0,-16} {1} photos" -f $a[1], $n)
+    }
+}
+
+# ---- phone-kit 0.3.0 fixes (issue #1): the phone froze after switching apps, and a slow first frame closed the app ----
+# phone-kit is Apache-2.0 (dazacode/phone-kit). Only the exact 0.3.0 lines are changed, and a copy of the file is kept
+# as phone_kit_runtime.luau.before-vice-living. -NoPhoneKitFix leaves it alone.
+$rtFile = Join-Path $Runner 'scripts\phone_kit_runtime.luau'
+if (-not $NoApps -and -not $NoPhoneKitFix -and (Test-Path $rtFile)) {
+    $rt = [IO.File]::ReadAllText($rtFile)
+    $fixes = @(
+        # switching apps: the old app's frames were never let go (closing was cleared straight away), until the game ran out
+        @('if open_app then close("another app") end', 'if open_app then close("another app"); drop_frames() end'),
+        # the handset gets 8 s to reach the hand instead of 1.5 s (a busy frame could close the app with an error)
+        @('if not rt.id and vise.time.clock() - opened_at < 1.5 then return end', 'if not rt.id and vise.time.clock() - opened_at < 8.0 then return end'))
+    $done = 0; $had = 0
+    foreach ($f in $fixes) {
+        if ($rt.Contains($f[1])) { $had++ }
+        elseif (([regex]::Matches($rt, [regex]::Escape($f[0]))).Count -eq 1) { $rt = $rt.Replace($f[0], $f[1]); $done++ }
+    }
+    if ($done) {
+        $bak = "$rtFile.before-vice-living"
+        if (-not (Test-Path $bak)) { Copy-Item $rtFile $bak }
+        [IO.File]::WriteAllText($rtFile, $rt)
+        Say "  phone-kit: $done fix(es) applied (app switching, slow first frame); the old file is kept beside it" 'Green'
+    } elseif ($had -eq $fixes.Count) { Say '  phone-kit: fixes already in' }
+    else { Say '  phone-kit: a version these fixes are not for, left as it is' 'Yellow' }
+}
+
+if ($bad.Count) { Stop-With ("These files didn't copy right (disk full, or the game still open?):`n  " + ($bad -join "`n  ")) }
+Say 'Done. Start the game and open the phone (D-pad up): the apps are behind its Next Page tile.' 'Green'
+if ($Host.Name -eq 'ConsoleHost' -and -not $env:VL_NO_PAUSE) { Read-Host 'Press Enter to close' | Out-Null }

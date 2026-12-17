@@ -5,10 +5,15 @@
 //  * Your cars stay where you left them: a saved car you got out of is remembered where it stands; when you go far
 //    away it's taken out of the world, and it's back in the same place, with its parts, when you return.
 //  * Bring It Here: any saved car, next to you, at once.
-// Data: garage.txt, one car a line: name|model key|parts|placed|x|y|z|heading|price paid|kept in (a garage you own, garages.cpp)
+//  * Insurance (2026-12-17): a car of yours that's destroyed (or sunk, not being a boat) is wrecked: it no longer comes
+//    back by itself. The Cars app claims it: 5% of what it cost (at least $500) and it's delivered beside you, repaired,
+//    with all its parts. (Before, a wreck came back whole for nothing once you'd been away from it.)
+// Data: garage.txt, one car a line: name|model key|parts|placed|x|y|z|heading|price paid|kept in (a garage you own,
+// garages.cpp)|wrecked (1)
 #include "kerosene.h"
 
 namespace garages { std::string labelOf(const std::string& id); }  // garages.cpp
+namespace vehicles { bool lastOnRoad(); }  // vehspot.cpp: the last spot was a road slot
 
 #include <algorithm>
 #include <cmath>
@@ -25,6 +30,7 @@ struct Car {
     float heading = 0.f;
     int64_t paid = 0;
     std::string in;       // kept in one of your garages (its id): not in the world till it's taken out
+    bool wrecked = false; // destroyed: comes back only through an insurance claim
     Vehicle v;            // in the world now (this session)
     bool busy = false;    // a job is making or removing it
 };
@@ -54,18 +60,19 @@ void load() {
         c.heading = strtof(f[7].c_str(), nullptr);
         c.paid = _atoi64(f[8].c_str());
         if (f.size() >= 10) c.in = util::trim(f[9]);
+        if (f.size() >= 11) c.wrecked = util::trim(f[10]) == "1";
         if (c.key) g_cars.push_back(c);
     }
 }
 void save() {
-    std::string out = "# Vice Living garage: name|model key|parts|placed|x|y|z|heading|price paid|kept in\n";
+    std::string out = "# Vice Living garage: name|model key|parts|placed|x|y|z|heading|price paid|kept in|wrecked\n";
     for (const Car& c : g_cars) {
         std::string items;
         for (size_t i = 0; i < c.items.size(); ++i) items += util::fmt(i ? ",%08X" : "%08X", c.items[i]);
         // the parts go in on their own: util::fmt stops at 1,024 characters, and a car has up to ~150 parts (9 each). Cut short,
         // the line lost its last fields and the car was dropped when the list was read again (v1.0 to v1.7).
         out += c.name + util::fmt("|%016llX|", (unsigned long long)c.key) + items +
-               util::fmt("|%d|%.2f|%.2f|%.2f|%.3f|%lld|", c.placed ? 1 : 0, c.at.x, c.at.y, c.at.z, c.heading, (long long)c.paid) + c.in + "\n";
+               util::fmt("|%d|%.2f|%.2f|%.2f|%.3f|%lld|", c.placed ? 1 : 0, c.at.x, c.at.y, c.at.z, c.heading, (long long)c.paid) + c.in + (c.wrecked ? "|1" : "") + "\n";
     }
     util::writeFile(path(), out);
     g_dirty = false;
@@ -104,6 +111,25 @@ int64_t priceOf(const models::Model& m) {
     return std::max<int64_t>(500, (p + 250) / 500 * 500);
 }
 
+// Insurance: 5% of what the car cost (its list price when it was saved off the street), at least $500.
+int64_t claimFee(const Car& c) {
+    int64_t base = c.paid;
+    if (base <= 0)
+        if (const models::Model* m = models::find(models::VEHICLES, c.key)) base = priceOf(*m);
+    if (base <= 0) base = 50000;  // not for sale (police, military): as a mid-range car
+    return std::max<int64_t>(500, (base / 20 + 50) / 100 * 100);
+}
+bool isBoat(uint64_t key) {
+    const models::Model* m = models::find(models::VEHICLES, key);
+    return m && m->category == "Boats";
+}
+// Destroyed: dead (blown up, burnt out), or under water and dead in it (a car, not a boat).
+bool wreckedNow(const Car& c) {
+    if (ENTITY::IS_ENTITY_DEAD(c.v)) return true;
+    return !isBoat(c.key) && ENTITY::IS_ENTITY_IN_WATER(c.v) && ENTITY::GET_ENTITY_SUBMERGED_LEVEL(c.v) > 0.85f &&
+           !VEHICLE::IS_VEHICLE_DRIVEABLE(c.v, FALSE, FALSE);
+}
+
 // ---- in the world ----
 // Worker fiber: makes car `i` at the spot with its parts back on. Its own vehicle: not one of the spawner's.
 bool make(int i, Vector3 at, float heading) {
@@ -135,9 +161,17 @@ void unmake(int i) {
     if (game::spawnedByKerosene(v)) game::deleteEntity(v);
 }
 
+// Where a delivered car was put: beside you, or out on the road when you were indoors (vehspot.cpp).
+std::string besideText(const Vector3& at) {
+    const float d = game::dist(at, game::coords(game::me()));
+    if (vehicles::lastOnRoad()) return util::fmt("out on the road, %.0f m away", d);
+    return d < 25.f ? std::string("beside you") : util::fmt("%.0f m away", d);  // the near-you search stays within ~20 m
+}
+
 void bringHere(int i) {
     jobs::post("Bringing your car", [i] {
         if (i < 0 || i >= int(g_cars.size())) return;
+        if (g_cars[size_t(i)].wrecked) return util::notify("%s is wrecked: claim it on insurance in the Cars app", g_cars[size_t(i)].name.c_str());
         if (g_cars[size_t(i)].v.valid() && game::vehicle() == g_cars[size_t(i)].v) return util::notify("You're in it");
         unmake(i);
         Vector3 at; float hd;
@@ -145,7 +179,28 @@ void bringHere(int i) {
         if (!make(i, at, hd)) return util::notify("Couldn't bring %s", g_cars[size_t(i)].name.c_str());
         Car& c = g_cars[size_t(i)];
         c.placed = true, c.at = at, c.heading = hd, c.in.clear(), g_dirty = true;
-        util::notify("%s is here", c.name.c_str());
+        util::notify("%s is %s", c.name.c_str(), besideText(at) == "beside you" ? "here" : besideText(at).c_str());
+    });
+}
+
+void claim(int i) {
+    jobs::post("Insurance claim", [i] {
+        if (i < 0 || i >= int(g_cars.size())) return;
+        if (!g_cars[size_t(i)].wrecked) return util::notify("%s isn't wrecked", g_cars[size_t(i)].name.c_str());
+        if (g_cars[size_t(i)].v.valid() && game::exists(g_cars[size_t(i)].v) && game::vehicle() == g_cars[size_t(i)].v)
+            return util::notify("Get out of the wreck first");
+        Vector3 at; float hd;
+        if (!vehicles::spotFor(g_cars[size_t(i)].key, &at, &hd)) return util::notify("No clear spot near you: move somewhere more open");
+        const int64_t fee = claimFee(g_cars[size_t(i)]);
+        std::string how;
+        if (!homes::charge(fee, &how)) return util::notify("Can't claim: %s", how.c_str());
+        unmake(i);  // the wreck goes
+        if (!make(i, at, hd)) { homes::refundBank(fee); return util::notify("%s couldn't be delivered: refunded", g_cars[size_t(i)].name.c_str()); }
+        Car& c = g_cars[size_t(i)];
+        c.wrecked = false, c.placed = true, c.at = at, c.heading = hd, c.in.clear();
+        save();
+        util::notify("Insurance paid out: %s is %s, repaired (%s, %s)", c.name.c_str(), besideText(at).c_str(), homes::moneyText(fee).c_str(), how.c_str());
+        ui::refresh();
     });
 }
 
@@ -187,13 +242,14 @@ void buy(const models::Model& m) {
         if (!make(i, at, hd)) { homes::refundBank(price); g_cars.pop_back(); return util::notify("%s couldn't be delivered: refunded", name.c_str()); }
         g_cars[size_t(i)].items = myshop::parts(g_cars[size_t(i)].v);  // its factory parts are its look
         save();
-        util::notify("Bought %s for %s (%s): it's beside you", name.c_str(), homes::moneyText(price).c_str(), how.c_str());
+        util::notify("Bought %s for %s (%s): it's %s", name.c_str(), homes::moneyText(price).c_str(), how.c_str(), besideText(at).c_str());
         ui::refresh();
     });
 }
 
 std::string photoOf(uint64_t key) { return util::fmt("phone\\cars\\%016llx.jpg", (unsigned long long)key); }
 std::string whereText(const Car& c) {
+    if (c.wrecked) return "Wrecked: claim it on insurance";
     if (c.v.valid() && game::exists(c.v) && game::vehicle() == c.v) return "You're in it";
     if (!c.in.empty()) return "In " + garages::labelOf(c.in);
     if (!c.placed) return "Out somewhere";
@@ -345,6 +401,11 @@ void tick(double now) {
     for (size_t i = 0; i < g_cars.size(); ++i) {
         Car& c = g_cars[i];
         if (c.v.valid() && !game::exists(c.v)) c.v = Vehicle{};  // the game took it away: it comes back at its spot
+        if (c.v.valid() && !c.wrecked && wreckedNow(c)) {
+            c.wrecked = true, g_dirty = true, g_saveAt = 0;
+            util::log("garage: %s wrecked", c.name.c_str());
+            util::notify("%s is wrecked. Claim it on insurance in the Cars app (%s)", c.name.c_str(), homes::moneyText(claimFee(c)).c_str());
+        }
         if (c.v.valid()) {
             if (c.v == mine) continue;
             const Vector3 p = game::coords(c.v);
@@ -356,7 +417,7 @@ void tick(double now) {
                 jobs::post("garage", [ci] { unmake(ci); });
                 return;
             }
-        } else if (g_stay && c.placed && c.in.empty() && game::dist(c.at, me) < 150.f) {
+        } else if (g_stay && c.placed && c.in.empty() && !c.wrecked && game::dist(c.at, me) < 150.f) {
             const int ci = int(i);
             const Vector3 at = c.at;
             const float hd = c.heading;
@@ -384,6 +445,25 @@ std::string lab(const std::string& sub, const std::string& arg) {
     }
     if (sub == "getout") { TASK::TASK_LEAVE_VEHICLE(game::me(), game::vehicle(), 0, Entity{}, 0, 0); return "out"; }
     if (sub == "bring") { bringHere(atoi(arg.c_str())); return "bringing"; }
+    if (sub == "claim") { claim(atoi(arg.c_str())); return "claiming"; }
+    if (sub == "wreck") {  // test: blow car N up where it stands
+        const int i = atoi(arg.c_str());
+        if (i < 0 || i >= int(g_cars.size()) || !g_cars[size_t(i)].v.valid() || !game::exists(g_cars[size_t(i)].v)) return "not in the world";
+        jobs::post("Test wreck", [i] {  // you stand beside it: kept unhurt till the fire's out of reach
+            const Ped me = game::me();
+            ENTITY::SET_ENTITY_INVINCIBLE(me, TRUE);
+            if (i < int(g_cars.size()) && game::exists(g_cars[size_t(i)].v)) VEHICLE::EXPLODE_VEHICLE(g_cars[size_t(i)].v, TRUE, FALSE, Entity{});
+            WAIT(10000);
+            ENTITY::SET_ENTITY_INVINCIBLE(me, FALSE);
+        });
+        return "boom";
+    }
+    if (sub == "state") {
+        const int i = atoi(arg.c_str());
+        if (i < 0 || i >= int(g_cars.size())) return "no such car";
+        const Car& c = g_cars[size_t(i)];
+        return util::fmt("%s wrecked %d fee %lld in world %d", c.name.c_str(), c.wrecked ? 1 : 0, (long long)claimFee(c), c.v.valid() && game::exists(c.v) ? 1 : 0);
+    }
     if (sub == "buy") {
         for (const models::Model& m : models::list(models::VEHICLES))
             if (m.name == arg && m.setup.empty()) { buy(m); return util::fmt("buying %s for %lld", arg.c_str(), (long long)priceOf(m)); }
@@ -394,7 +474,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
             if (m.name == arg) return util::fmt("%s (%s): %lld", arg.c_str(), m.category.c_str(), (long long)priceOf(m));
         return "no such model";
     }
-    return "garage list|save NAME|bring N|buy MODEL|price MODEL";
+    return "garage list|save NAME|bring N|claim N|wreck N|state N|buy MODEL|price MODEL";
 }
 
 int phonePage() { return g_phone; }  // Phone: the Cars app
@@ -424,6 +504,7 @@ std::string park(const std::string& gid, Vector3 standAt, float standHeading) {
     if (!v.valid() || !game::exists(v)) return "Drive a car up to the door";
     if (ENTITY::GET_ENTITY_POPULATION_TYPE(v) == 8u && !game::spawnedByKerosene(v)) return "That's the game's own car for you: it parks at your safehouse";
     if (!(VEHICLE::GET_PED_IN_VEHICLE_SEAT(v, -1) == game::me())) return "Get in the driver's seat";
+    if (ENTITY::IS_ENTITY_DEAD(v)) return "It's wrecked: claim it on insurance in the Cars app";
     int i = indexOf(v);
     if (i < 0) {  // a car off the street: it becomes one of yours, as it is
         Car c;
@@ -462,15 +543,28 @@ bool takeOut(int i, Vector3 at, float heading) {
             }
         return true;
     };
+    // the spot, then 3.2 m to either side of it, then further down the driveway (and its sides): never into a wall or
+    // off the driveway's level. Only after all nine the game's own free spot nearby (once the street, 13 m off: v1.8).
+    auto clearTo = [&](Vector3 p) {  // nothing solid between the door's spot and there
+        const int h = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(game::vec(at.x, at.y, at.z + 1.f), game::vec(p.x, p.y, p.z + 1.f),
+                                                                                  1 | 16, game::me(), 7);
+        alignas(16) uint64_t hit[2] = {}, normal[2] = {}, ent[2] = {};
+        alignas(16) float end[4] = {};
+        return !(vh::invoke<uint32_t>(0xAEF704E212175383ull, h, hit, end, normal, ent, FALSE) == 2 && (hit[0] & 0xFF));
+    };
     bool found = false;
-    for (float k : {0.f, 3.5f, 7.0f}) {
-        const Vector3 p = game::vec(at.x + fx * k, at.y + fy * k, at.z);
-        if (!freeAt(p)) continue;
-        float gz;
-        if (k > 0.f && (!game::groundZ(game::vec(p.x, p.y, p.z + 2.f), &gz) || std::fabs(gz - at.z) > 1.0f)) continue;
-        at = p, found = true;
-        break;
-    }
+    const float sx = fy, sy = -fx;  // sideways
+    for (float k : {0.f, 3.5f, 7.0f})
+        for (float side : {0.f, 3.2f, -3.2f}) {
+            if (found) break;
+            const Vector3 p = game::vec(at.x + fx * k + sx * side, at.y + fy * k + sy * side, at.z);
+            if (!freeAt(p)) continue;
+            float gz;
+            if (k > 0.f || side != 0.f) {
+                if (!game::groundZ(game::vec(p.x, p.y, p.z + 2.f), &gz) || std::fabs(gz - at.z) > 1.0f || !clearTo(p)) continue;
+            }
+            at = p, found = true;
+        }
     if (!found && !vehicles::spotFor(g_cars[size_t(i)].key, &at, &heading)) return false;
     if (!make(i, at, heading)) return false;
     Car& c = g_cars[size_t(i)];
@@ -499,9 +593,9 @@ std::string phoneJson() {
         }
     s += "],\"cars\":[";
     for (size_t i = 0; i < g_cars.size(); ++i)
-        s += util::fmt("%s{\"i\":%zu,\"name\":%s,\"model\":%s,\"key\":\"%016llx\",\"where\":%s,\"in\":%s}", i ? "," : "", i, phone::js(g_cars[i].name).c_str(),
-                       phone::js(modelName(g_cars[i].key)).c_str(), (unsigned long long)g_cars[i].key, phone::js(whereText(g_cars[i])).c_str(),
-                       phone::js(g_cars[i].in).c_str());
+        s += util::fmt("%s{\"i\":%zu,\"name\":%s,\"model\":%s,\"key\":\"%016llx\",\"where\":%s,\"in\":%s,\"wrecked\":%d,\"claim\":%lld}", i ? "," : "", i,
+                       phone::js(g_cars[i].name).c_str(), phone::js(modelName(g_cars[i].key)).c_str(), (unsigned long long)g_cars[i].key,
+                       phone::js(whereText(g_cars[i])).c_str(), phone::js(g_cars[i].in).c_str(), g_cars[i].wrecked ? 1 : 0, (long long)claimFee(g_cars[i]));
     return s + "]";
 }
 std::string phoneAct(const std::string& act, const std::string& id) {
@@ -515,8 +609,15 @@ std::string phoneAct(const std::string& act, const std::string& id) {
     if (act == "bring") {
         const int i = atoi(id.c_str());
         if (i < 0 || i >= int(g_cars.size())) return "No such car";
+        if (g_cars[size_t(i)].wrecked) return g_cars[size_t(i)].name + " is wrecked: claim it on insurance";
         bringHere(i);
         return "Bringing " + g_cars[size_t(i)].name;
+    }
+    if (act == "claim") {
+        const int i = atoi(id.c_str());
+        if (i < 0 || i >= int(g_cars.size())) return "No such car";
+        claim(i);
+        return "Claiming " + g_cars[size_t(i)].name;
     }
     return "Unknown request";
 }

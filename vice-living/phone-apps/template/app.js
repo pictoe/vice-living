@@ -56,6 +56,13 @@ function toast(t) {
   toastTimer = setTimeout(() => el.classList.remove('on'), 3500);
 }
 
+// B on an app's first page leaves the app (issue #1). phone-kit's own B goes back in history until the page it saw first,
+// but it remembers that page once for every app (sessionStorage is shared), so after switching apps B on the second app's
+// first page went back into the first app's page, a dead one: the phone stayed blank until the game was restarted.
+window.addEventListener('phone-back', (e) => {
+  if ((!location.hash || location.hash === '#') && !document.querySelector('dialog[open]')) { e.preventDefault(); phone.close(); }
+});
+
 // ---- views: the hash is the place in the app, so B (history back) goes back a page ----
 function go(h) { location.hash = h; }
 window.addEventListener('hashchange', render);
@@ -198,8 +205,14 @@ const VIEWS = {
     if (h[0] === 'mycar') {
       const x = mine[Number(h[1])];
       if (!x) return page('Gone', '<div class="empty">This car was removed.</div>');
+      if (x.wrecked)  // insurance (v1.9): a wreck comes back only through a claim
+        return page(x.name, hero(photo(x.key), x.name) + `<div class="line">${esc(x.model)}</div><div class="price">Wrecked</div>` +
+          btn('Claim Insurance · ' + money(x.claim), `confirm2(this, () => ask('garage','claim','${x.i}','Claiming'), 'Press again to claim')`) +
+          '<div class="note">Delivered beside you, repaired, with its paint and parts. The claim is 5% of what it cost.</div>', bank());
+      const kept = x.in ? (C.garages || []).find((g) => g.id === x.in) : null;
       return page(x.name, hero(photo(x.key), x.name) + `<div class="line">${esc(x.model)}</div><div class="price">${esc(x.where)}</div>` +
-        btn('Bring It Here', `ask('garage','bring','${x.i}','Bringing it')`), bank());
+        (kept ? btn('Go to ' + kept.name, `ask('garages','go',${JSON.stringify(kept.id).replace(/"/g, '&quot;')},'Going there')`) : '') +
+        btn('Bring It Here', `ask('garage','bring','${x.i}','Bringing it')`, kept ? 'sv-outline' : ''), bank());
     }
     if (h[0] === 'cat') {
       const list = dealer.filter((x) => x.cat === h[1]).sort((a, b) => a.price - b.price);

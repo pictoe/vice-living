@@ -13,12 +13,12 @@ APPS = [  # id, label, theme, photos folder, icon
     ('rearrange', 'Rearrange House', 'blue', 'none', 'rearrange.png'),
     ('boutique', 'Boutique', 'rose', 'none', 'boutique.png'),
 ]
-files = {
-    'catalog': {'paths': ['{mods}/vodka-win64/mods/ViceLiving/phone/catalog.json'], 'access': 'read'},
-    'requests': {'paths': ['{mods}/vodka-win64/mods/ViceLiving/phone/requests.txt'], 'access': 'append'},
-    'results': {'paths': ['{mods}/vodka-win64/mods/ViceLiving/phone/results.json'], 'access': 'read'},
-    'clothes': {'paths': ['{mods}/vodka-win64/mods/ViceLiving/phone/clothes.json'], 'access': 'read'},
-}
+# phone-kit's {mods} is the folder above VISE's, so the runner's own folder name goes in the path (it was fixed as
+# vodka-win64 before v1.8.1, which broke the apps for anyone whose runner folder is called something else)
+RUNNER = os.path.basename(os.path.normpath(GAME))
+files = {k: {'paths': ['{mods}/' + RUNNER + '/mods/ViceLiving/phone/' + f], 'access': a}
+         for k, f, a in [('catalog', 'catalog.json', 'read'), ('requests', 'requests.txt', 'append'),
+                         ('results', 'results.json', 'read'), ('clothes', 'clothes.json', 'read')]}
 tpl = os.path.join(HERE, 'template')
 for aid, label, theme, kind, icon in APPS:
     out = os.path.join(GAME, 'scripts', 'phone_kit', 'apps', 'living-' + aid)
