@@ -77,7 +77,7 @@ void entitySpawned(int, uint64_t, const Entity&) {}
 void playerModelChanged(uint64_t, uint64_t) {}
 std::vector<std::string> dataLines(int) { return {}; }
 }  // namespace addons
-namespace animals { bool controlling() { return false; } }
+namespace animals { bool controlling() { return false; } void becameAnimal(const Ped&) {} }
 namespace asplayer {
 Snapshot capture(const Ped&) { return {}; }
 void apply(const Ped&, const Snapshot&, bool, bool) {}
@@ -85,7 +85,37 @@ void keepOwn(const Ped&) {}
 void release(const Ped&) {}
 }  // namespace asplayer
 namespace bodyguards { bool isBodyguard(const engine::Handle&) { return false; } }
-namespace failsafe { void beforeChange(const char*) {} }
+namespace failsafe {
+void beforeChange(const char*) {}
+int buildMenu() { return -1; }
+int health(const Ped&, int) { return -1; }
+}  // namespace failsafe
+// The home wardrobe (2026-12-17) compiles Kerosene's wardrobe code for its dressing; the pages and features around it that
+// this mod doesn't have are off, as in the Character Creator.
+namespace hashspawn { int buildMenu() { return -1; } void preset(int) {} }
+namespace npc { void select(const Ped&) {} }
+namespace wearlook {
+bool active() { return false; }
+bool anyOn() { return false; }
+int look() { return -1; }
+int start(uint64_t, int, std::string* why) { if (why) *why = "not in this mod"; return 0; }
+int takeOff(std::string*, bool) { return 0; }
+uint64_t model() { return 0; }
+void chose(const Ped&) {}
+}  // namespace wearlook
+namespace bodyshape {
+int buildMenu() { return -1; }
+int rootMenu() { return -1; }
+}  // namespace bodyshape
+namespace peds {
+bool isLookSaved(uint64_t, int) { return false; }
+void toggleSavedLook(uint64_t, int) {}
+Ped clothingCandidate() { return Ped{}; }
+std::string nameOf(uint64_t key) {
+    const models::Model* m = models::find(models::PEDS, key);
+    return m ? m->name : util::fmt("0x%016llX", (unsigned long long)key);
+}
+}  // namespace peds
 namespace freecam { bool active() { return false; } bool ghostOn() { return false; } }
 namespace noclip { bool active() { return false; } }
 namespace bookmarks { void rememberSpot() {} void forgetLastSpot() {} }

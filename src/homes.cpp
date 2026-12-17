@@ -1538,7 +1538,7 @@ namespace build { void forgetHome(const std::string& id); std::string houseName(
 // ---- living in a home (2026-12-15): things in the house are used where they are, with D-pad right (E on a keyboard,
 // which the game's own bindings give D-pad right). The phone apps only shop. Tap to use; some things also take a hold.
 namespace {
-enum class Use { DoorIn, DoorOut, Safe, Bed, Job, Piece, PutDown, HouseSeat };
+enum class Use { DoorIn, DoorOut, Safe, Bed, Job, Piece, PutDown, HouseSeat, Wardrobe };
 struct Spot { Use kind; Vector3 at; float radius; int home, arg; std::string label, tap, hold; float heading = 0; bool seen = true; int piece = -1; Entity e{}; };
 std::vector<Spot> g_spots;
 double g_spotsAt = 0;
@@ -1735,6 +1735,178 @@ const std::set<uint64_t>& seatKeys() {
     util::log("homes: %zu seat models known", keys.size());
     return keys;
 }
+// ---- Wardrobe (2026-12-17) ----------------------------------------------------------------------------------------
+// At a wardrobe or chest of drawers in your home (one you bought, or the house's own) Jason or Lucia changes clothes:
+// E puts on a piece bought in the Boutique that they haven't worn yet, else the next of their saved outfits; hold E
+// saves what they wear as an outfit (8 each; when all are used it goes over the one worn last). Kept in
+// ViceLiving\wardrobe.ini. The dressing is Kerosene's wardrobe code, compiled in: the whole outfit in one build of the
+// game's own dressing, every piece 1:1, and the Character Creator told to let it stand.
+constexpr int kOutfits = 8;
+bool wardrobeWord(std::string m) {
+    for (char& c : m) c = char(tolower((unsigned char)c));
+    if (m.find("tool_drawer") != std::string::npos || m.find("rob_drawers") != std::string::npos || m.find("rub_drawers") != std::string::npos ||
+        m.find("plastic") != std::string::npos)
+        return false;
+    for (const char* w : {"wardrobe", "drawers_unit", "cabinet_drawers", "dresser", "closet", "armoire", "drawer_"})
+        if (m.find(w) != std::string::npos) return true;
+    return false;
+}
+const std::set<uint64_t>& wardrobeKeys() {
+    static std::set<uint64_t> keys;
+    static bool made = false;
+    if (made) return keys;
+    made = true;
+    for (const Furn& f : g_furn)
+        if (wardrobeWord(f.model)) keys.insert(util::modelKey(f.model));
+    for (const std::string& raw : util::readLines(util::dataDir() + L"objects.txt")) {
+        if (raw.empty() || raw[0] == '#') continue;
+        const auto f = util::split(raw, '|');
+        if (f.size() < 2 || !wardrobeWord(f[1])) continue;
+        keys.insert(f.size() > 2 && f[2].rfind("0x", 0) == 0 ? strtoull(f[2].c_str() + 2, nullptr, 16) : util::modelKey(f[1]));
+    }
+    util::log("homes: %zu wardrobe models known", keys.size());
+    return keys;
+}
+bool isWardrobe(const Piece& p) { return wardrobeKeys().count(p.key) != 0; }
+util::Ini g_wd;
+bool g_wdLoaded = false;
+std::wstring wdPath() { return util::dataDir() + L"wardrobe.ini"; }
+util::Ini& wd() {
+    if (!g_wdLoaded) g_wdLoaded = true, g_wd.load(wdPath());
+    return g_wd;
+}
+void wdSave() {
+    g_wd.save(wdPath(), "# Vice Living: the home wardrobe. jason.N / lucia.N: a saved outfit (Kerosene's outfit list); .last: the one worn last;\n"
+                        "# new.<lead>: pieces bought in the Boutique, not put on yet\n");
+}
+// "jason" / "lucia" for the lead you play, "" for anyone else
+std::string leadKey() {
+    const Ped me = game::me();
+    if (!game::exists(me) || !wardrobe::isStoryCharacter(me)) return "";
+    return PED::IS_PED_MALE(me) ? "jason" : "lucia";
+}
+std::string leadLabel(const std::string& k) { return k == "jason" ? "Jason" : "Lucia"; }
+std::vector<int> savedOutfits(const std::string& lead) {
+    std::vector<int> v;
+    for (int n = 1; n <= kOutfits; ++n)
+        if (!wd().get(util::fmt("%s.%d", lead.c_str(), n)).empty()) v.push_back(n);
+    return v;
+}
+std::vector<uint32_t> newPieces(const std::string& lead) {
+    std::vector<uint32_t> v;
+    for (const std::string& t : util::split(wd().get("new." + lead), ','))
+        if (const uint32_t id = uint32_t(strtoul(util::trim(t).c_str(), nullptr, 16))) v.push_back(id);
+    return v;
+}
+void setNewPieces(const std::string& lead, const std::vector<uint32_t>& v) {
+    std::string s;
+    for (uint32_t id : v) s += util::fmt("%s%08X", s.empty() ? "" : ",", id);
+    wd().set("new." + lead, s);
+    wdSave();
+}
+std::string pieceName(uint32_t id) {
+    const std::string n = wardrobe::itemLabel(id);
+    return n.empty() ? util::fmt("piece %08X", id) : n;
+}
+// An outfit's name: its jacket, top or dress, else its first piece the catalogue names
+std::string outfitTitle(const std::string& list) {
+    std::string first;
+    for (const std::string& raw : util::split(list, ',')) {
+        std::string t = util::trim(raw);
+        if (t.rfind("live:", 0) == 0) t = t.substr(5);
+        else if (t.empty() || t.find(':') != std::string::npos || t[0] == '=') continue;  // 1:1 pieces, looks
+        const uint32_t id = uint32_t(strtoul(t.c_str(), nullptr, 16));
+        if (!id) continue;
+        const std::string n = wardrobe::itemLabel(id);
+        if (n.empty()) continue;
+        std::string g = wardrobe::itemGroup(id);
+        for (char& c : g) c = char(tolower((unsigned char)c));
+        for (const char* w : {"jacket", "coat", "dress", "top", "shirt", "hoodie", "sweat", "jumpsuit", "vest"})
+            if (g.find(w) != std::string::npos) return n;
+        if (first.empty()) first = n;
+    }
+    return first;
+}
+int nextOutfit(const std::string& lead) {
+    const std::vector<int> v = savedOutfits(lead);
+    if (v.empty()) return 0;
+    const int last = wd().geti(lead + ".last", 0);
+    for (int n : v) if (n > last) return n;
+    return v.front();
+}
+int saveSlot(const std::string& lead) {  // the first free one, else the one worn last
+    for (int n = 1; n <= kOutfits; ++n)
+        if (wd().get(util::fmt("%s.%d", lead.c_str(), n)).empty()) return n;
+    const int last = wd().geti(lead + ".last", 0);
+    return last >= 1 && last <= kOutfits ? last : 1;
+}
+// The spot's words for the lead you play (false: not Jason or Lucia, so no wardrobe)
+bool wardrobeWords(const std::string& name, std::string* label, std::string* tap, std::string* hold) {
+    const std::string lead = leadKey();
+    if (lead.empty()) return false;
+    const std::vector<int> v = savedOutfits(lead);
+    const std::vector<uint32_t> nw = newPieces(lead);
+    *label = name + (v.empty() ? "" : util::fmt(" · %zu outfit%s", v.size(), v.size() == 1 ? "" : "s"));
+    hold->clear();
+    if (!nw.empty()) *tap = "Put on " + pieceName(nw.front()) + " (new)";
+    else if (!v.empty()) {
+        const int k = nextOutfit(lead);
+        const std::string t = outfitTitle(wd().get(util::fmt("%s.%d", lead.c_str(), k)));
+        *tap = util::fmt("Wear outfit %d", k) + (t.empty() ? "" : ": " + t);
+    } else {
+        *tap = "Save this outfit";
+        return true;
+    }
+    const int slot = saveSlot(lead);
+    *hold = int(v.size()) < kOutfits ? "Save this outfit" : util::fmt("Save over outfit %d", slot);
+    return true;
+}
+// E (tap) / hold at a wardrobe. Returns what happened, for the dev command.
+std::string useWardrobe(bool hold) {
+    const std::string lead = leadKey();
+    if (lead.empty()) { util::notify("Only Jason or Lucia change clothes here"); return "not Jason or Lucia"; }
+    const std::vector<int> v = savedOutfits(lead);
+    std::vector<uint32_t> nw = newPieces(lead);
+    if (hold || (v.empty() && nw.empty())) {
+        const std::string list = wardrobe::outfitNow();
+        if (list.empty()) { util::notify("The wardrobe couldn't tell what %s is wearing", leadLabel(lead).c_str()); return "couldn't read the outfit"; }
+        for (int n : v)
+            if (wardrobe::outfitClothes(wd().get(util::fmt("%s.%d", lead.c_str(), n))) == wardrobe::outfitClothes(list)) {  // the same clothes
+                wd().seti(lead + ".last", n), wdSave();
+                util::notify("That's outfit %d already", n);
+                return util::fmt("already outfit %d", n);
+            }
+        const int slot = saveSlot(lead);
+        wd().set(util::fmt("%s.%d", lead.c_str(), slot), list);
+        wd().seti(lead + ".last", slot);
+        wdSave();
+        const std::string t = outfitTitle(list);
+        util::log("homes: wardrobe: %s saved outfit %d (%s): %s", leadLabel(lead).c_str(), slot, t.c_str(), list.c_str());
+        util::notify("Saved as outfit %d in %s's wardrobe%s", slot, leadLabel(lead).c_str(), t.empty() ? "" : (": " + t).c_str());
+        return util::fmt("saved outfit %d", slot);
+    }
+    if (!nw.empty()) {
+        const uint32_t id = nw.front();
+        nw.erase(nw.begin());
+        setNewPieces(lead, nw);
+        util::log("homes: wardrobe: %s puts on %08X %s", leadLabel(lead).c_str(), id, pieceName(id).c_str());
+        wardrobe::wearItem(game::me(), id);
+        return "putting on " + pieceName(id);
+    }
+    const int k = nextOutfit(lead);
+    wd().seti(lead + ".last", k);
+    wdSave();
+    util::log("homes: wardrobe: %s wears outfit %d", leadLabel(lead).c_str(), k);
+    wardrobe::wearOutfit(wd().get(util::fmt("%s.%d", lead.c_str(), k)), util::fmt("outfit %d", k));
+    return util::fmt("wearing outfit %d", k);
+}
+Spot wardrobeSpot(Vector3 at, int home, int piece, const Entity& e, const std::string& name) {
+    Spot sp{Use::Wardrobe, at, 1.6f, home, piece, "", "", ""};
+    wardrobeWords(name, &sp.label, &sp.tap, &sp.hold);
+    sp.piece = piece, sp.e = e;
+    return sp;
+}
+
 // The top of entity e under (x, y): a line down onto it (other things in the way are passed through). False: not hit.
 bool topOf(const Entity& e, float x, float y, float zTop, float zBottom, float* z) {
     Entity skip = game::me();
@@ -1970,7 +2142,12 @@ void rebuildSpots(double now) {
                     se.a = ent[0], se.b = ent[1];
                     bool mine = false;
                     for (const Piece& pc : g_pieces) mine = mine || (game::exists(pc.e) && pc.e == se);
-                    if (!mine && !seatedOn(se) && game::exists(se) && ENTITY::IS_ENTITY_AN_OBJECT(se) && ENTITY::IS_ENTITY_VISIBLE(se) && seatKeys().count(game::modelOf(se))) {
+                    if (!mine && game::exists(se) && ENTITY::IS_ENTITY_AN_OBJECT(se) && ENTITY::IS_ENTITY_VISIBLE(se) && wardrobeKeys().count(game::modelOf(se)) &&
+                        !leadKey().empty()) {  // the house's own wardrobe or chest of drawers
+                        std::string nm = build::houseName(game::modelOf(se));
+                        for (char& c : nm) c = char(tolower((unsigned char)c));
+                        g_spots.push_back(wardrobeSpot(game::vec(end[0], end[1], end[2]), i, -1, se, nm.find("drawer") != std::string::npos ? "Chest of drawers" : "Wardrobe"));
+                    } else if (!mine && !seatedOn(se) && game::exists(se) && ENTITY::IS_ENTITY_AN_OBJECT(se) && ENTITY::IS_ENTITY_VISIBLE(se) && seatKeys().count(game::modelOf(se))) {
                         const std::string nm = build::houseName(game::modelOf(se));
                         Spot sp{Use::HouseSeat, game::vec(end[0], end[1], end[2]), 1.6f, i, -1, nm == "The house's own" ? "Seat" : nm, seatedOn(se) ? "Stand up" : "Sit down", ""};
                         sp.e = se;
@@ -1981,7 +2158,9 @@ void rebuildSpots(double now) {
             if (g_carrying < 0)
                 for (int k = 0; k < int(g_pieces.size()); ++k)
                     if (g_pieces[size_t(k)].home == h.id && game::exists(g_pieces[size_t(k)].e) && !isBedModel(g_pieces[size_t(k)].model))
-                        if (isSeat(g_pieces[size_t(k)]))  // a chair or sofa: sit on it; hold to move it
+                        if (isWardrobe(g_pieces[size_t(k)]) && !leadKey().empty())  // E: change clothes, hold: save the outfit (moved in Rearrange House)
+                            g_spots.push_back(wardrobeSpot(g_pieces[size_t(k)].at, i, k, g_pieces[size_t(k)].e, g_pieces[size_t(k)].label));
+                        else if (isSeat(g_pieces[size_t(k)]))  // a chair or sofa: sit on it; hold to move it
                             g_spots.push_back({Use::Piece, seatedOn(g_pieces[size_t(k)].e) ? me : g_pieces[size_t(k)].at, 1.6f, i, k, g_pieces[size_t(k)].label,  // sitting: on you
                                                seatedOn(g_pieces[size_t(k)].e) ? "Stand up" : "Sit down", "Pick up and move"});
                         else
@@ -2042,6 +2221,7 @@ void act(const Spot& sp, bool hold) {
             if (hold && sp.arg >= 0 && sp.arg < int(g_pieces.size())) { turnRound(g_pieces[size_t(sp.arg)]); break; }
             g_selPiece = sp.arg; pickUp(sp.arg); break;
         case Use::PutDown: putDown(); break;
+        case Use::Wardrobe: useWardrobe(hold); break;
     }
     g_spotsAt = 0;
 }
@@ -3147,6 +3327,16 @@ void frame(double now) {
     g_useWas = g_keyDown;
 }
 
+// The Boutique (clothes.cpp): a piece bought for a lead waits at their wardrobe at home, to be put on there
+void wardrobeBought(bool male, uint32_t id) {
+    const std::string lead = male ? "jason" : "lucia";
+    std::vector<uint32_t> v = newPieces(lead);
+    v.erase(std::remove(v.begin(), v.end(), id), v.end());
+    v.push_back(id);
+    if (v.size() > 12) v.erase(v.begin());
+    setNewPieces(lead, v);
+}
+
 // lab: homes list|enter ID|buy ID|leave|sign ID
 std::string lab(const std::string& sub, const std::string& arg) {
     if (!g_loaded) load();
@@ -3393,16 +3583,42 @@ std::string lab(const std::string& sub, const std::string& arg) {
         });
         return "looking";
     }
-    if (sub == "findseat") {  // findseat [R]: the house's own seats within R m (8), for testing
+    if (sub == "wardrobe") {  // wardrobe state|spot|use|save|forget N|new ITEM: the home wardrobe, for testing
+        const std::string lead = leadKey();
+        if (arg == "use" || arg == "save") return "wardrobe: " + useWardrobe(arg == "save");
+        if (arg == "spot") {
+            for (const Spot& sp : g_spots)
+                if (sp.kind == Use::Wardrobe) return "wardrobe spot: " + sp.label + " | " + sp.tap + " | " + sp.hold;
+            return "wardrobe spot: none";
+        }
+        if (arg.rfind("forget ", 0) == 0) {
+            if (lead.empty()) return "not Jason or Lucia";
+            wd().set(lead + "." + arg.substr(7), ""), wdSave();
+            return "forgot outfit " + arg.substr(7);
+        }
+        if (arg.rfind("new ", 0) == 0) {
+            if (lead.empty()) return "not Jason or Lucia";
+            std::vector<uint32_t> v = newPieces(lead);
+            v.push_back(uint32_t(strtoul(arg.c_str() + 4, nullptr, 16)));
+            setNewPieces(lead, v);
+            return "new piece waiting";
+        }
+        if (lead.empty()) return "wardrobe state: not Jason or Lucia";
+        std::string sl;
+        for (int n : savedOutfits(lead)) sl += util::fmt("%s%d", sl.empty() ? "" : ",", n);
+        return util::fmt("wardrobe state: %s outfits [%s] last %d new %zu", lead.c_str(), sl.c_str(), wd().geti(lead + ".last", 0), newPieces(lead).size());
+    }
+    if (sub == "findseat" || sub == "findwardrobe") {  // findseat|findwardrobe [R]: the house's own seats / wardrobes within R m (8), for testing
         const float r = arg.empty() ? 8.f : float(atof(arg.c_str()));
-        jobs::post("findseat", [r] {
+        const bool wardrobes = sub == "findwardrobe";
+        jobs::post("findseat", [r, wardrobes] {
             const Vector3 me = game::coords(game::me());
             std::vector<Entity> found;
             std::string o;
             for (float dx = -r; dx <= r && found.size() < 8; dx += 0.3f)
                 for (float dy = -r; dy <= r && found.size() < 8; dy += 0.3f) {
                     const build::Hit a = build::probe(game::vec(me.x + dx, me.y + dy, me.z + 1.5f), game::vec(me.x + dx, me.y + dy, me.z - 1.5f), 16, game::me());
-                    if (!a.ok || !game::exists(a.e) || ourPiece(a.e) || !ENTITY::IS_ENTITY_AN_OBJECT(a.e) || !seatKeys().count(game::modelOf(a.e))) continue;
+                    if (!a.ok || !game::exists(a.e) || ourPiece(a.e) || !ENTITY::IS_ENTITY_AN_OBJECT(a.e) || !(wardrobes ? wardrobeKeys() : seatKeys()).count(game::modelOf(a.e))) continue;
                     bool dup = false;
                     for (const Entity& e : found) dup = dup || e == a.e;
                     if (dup) continue;
@@ -3410,7 +3626,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
                     const Vector3 c = game::coords(a.e);
                     o += util::fmt("%s %016llX at %.2f %.2f %.2f hd %.2f; ", build::houseName(game::modelOf(a.e)).c_str(), (unsigned long long)game::modelOf(a.e), c.x, c.y, c.z, game::heading(a.e));
                 }
-            util::log("homes: findseat: %s", o.empty() ? "none" : o.c_str());
+            util::log("homes: %s: %s", wardrobes ? "findwardrobe" : "findseat", o.empty() ? "none" : o.c_str());
         });
         return "looking";
     }
