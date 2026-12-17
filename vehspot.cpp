@@ -146,6 +146,15 @@ std::vector<Spot> roadSlots(const Vector3& from, float heading, const Footprint&
     return out;
 }
 
+// Under a roof: something solid up to 10 m straight above (a ceiling, a floor above). The game's interiors reach out
+// over a home's yard and driveway, so being in one isn't being indoors.
+bool roofed(float x, float y, float z) {
+    const int h = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(game::vec(x, y, z + 1.2f), game::vec(x, y, z + 11.f), 1 | 16, game::me(), 7);
+    alignas(16) uint64_t hit[2] = {}, normal[2] = {}, ent[2] = {};
+    alignas(16) float end[4] = {};
+    return vh::invoke<uint32_t>(0xAEF704E212175383ull, h, hit, end, normal, ent, FALSE) == 2 && (hit[0] & 0xFF);
+}
+
 // A clear spot near you for a vehicle of footprint `fp`. Beside You: a row just past your front, then beside you,
 // then further rows ahead and behind, side by side like a car park, all facing your way (`sideFirst`: beside you
 // before ahead of you, for when you're moving). On the Road: the road slots first. Its height: the ground there plus
@@ -169,8 +178,11 @@ bool findSpot(const Footprint& fp, bool sideFirst, Spot* out) {
 
     // Indoors (a home, a shop): never in the room with you (v1.9; it was put down beside the sofa). The nearest road
     // outside first, facing the way it runs, then a spot near you that's outdoors; nothing at all rather than inside.
-    const bool indoors = INTERIOR::GET_INTERIOR_FROM_ENTITY(ref) != 0 || INTERIOR::GET_INTERIOR_AT_COORDS(rp) != 0;
-    auto outdoors = [&](float x, float y, float z) { return !indoors || INTERIOR::GET_INTERIOR_AT_COORDS(game::vec(x, y, z + 1.f)) == 0; };
+    const bool indoors = (INTERIOR::GET_INTERIOR_FROM_ENTITY(ref) != 0 || INTERIOR::GET_INTERIOR_AT_COORDS(rp) != 0) && roofed(rp.x, rp.y, baseZ);
+    auto outdoors = [&](float x, float y, float z) {
+        return !indoors || INTERIOR::GET_INTERIOR_AT_COORDS(game::vec(x, y, z + 1.f)) == 0 || !roofed(x, y, z);
+    };
+    if (indoors) util::log("spawn: you're indoors: the car goes outside");
     if ((g_place == 1 && ui::settings.experimental) || indoors) {
         for (const Spot& s : roadSlots(rp, rh, fp, indoors ? 90.f : 40.f)) {
             if (!outdoors(s.pos.x, s.pos.y, s.ground)) continue;

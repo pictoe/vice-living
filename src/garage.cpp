@@ -165,7 +165,7 @@ void unmake(int i) {
 std::string besideText(const Vector3& at) {
     const float d = game::dist(at, game::coords(game::me()));
     if (vehicles::lastOnRoad()) return util::fmt("out on the road, %.0f m away", d);
-    return d < 12.f ? std::string("beside you") : util::fmt("%.0f m away", d);
+    return d < 25.f ? std::string("beside you") : util::fmt("%.0f m away", d);  // the near-you search stays within ~20 m
 }
 
 void bringHere(int i) {
