@@ -23,6 +23,10 @@ Big purchases are paid from BuckMe (the bank). Pocket cash covers the rest.
 2. Copy the `ViceLiving` data folder into the same `mods\` folder. It holds the lists of homes, furniture and places, and the photos (if you have them).
 3. Run `python phone-apps\install.py <runner folder>`. This writes the six apps into `scripts\phone_kit\apps\living-*`.
 
+### Project ReVIve
+
+Vice Living also runs on [Project ReVIve](https://github.com/VictoryX-dev/Revive), with ViceHook loaded by `ViceHookBoot.dll` from a folder of its own. See [revive/README.md](revive/README.md).
+
 ## On the phone
 
 Open the phone (D-pad up, or the Up arrow on a keyboard). The home screen has room for only one added app at a time. Use its **Next Page** tile to flip between the six.
