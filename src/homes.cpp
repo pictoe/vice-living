@@ -3591,6 +3591,13 @@ std::string lab(const std::string& sub, const std::string& arg) {
                 if (sp.kind == Use::Wardrobe) return "wardrobe spot: " + sp.label + " | " + sp.tap + " | " + sp.hold;
             return "wardrobe spot: none";
         }
+        if (arg == "clear") {  // this lead's outfits and waiting pieces gone (a test's clean start)
+            if (lead.empty()) return "not Jason or Lucia";
+            for (int n = 1; n <= kOutfits; ++n) wd().set(util::fmt("%s.%d", lead.c_str(), n), "");
+            wd().seti(lead + ".last", 0);
+            setNewPieces(lead, {});
+            return "wardrobe cleared";
+        }
         if (arg.rfind("forget ", 0) == 0) {
             if (lead.empty()) return "not Jason or Lucia";
             wd().set(lead + "." + arg.substr(7), ""), wdSave();
