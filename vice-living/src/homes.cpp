@@ -2229,12 +2229,25 @@ bool mouseDown(int vk) {  // ViceHook's keyboard block hides keys from GetAsyncK
 }
 bool rotDeg() { return game::rotUnitsKnown() && game::rotIsDegrees(); }
 Vector3 dir() { return game::vec(-std::sin(g_yaw) * std::cos(g_pitch), std::cos(g_yaw) * std::cos(g_pitch), std::sin(g_pitch)); }
+// Storage: this home's, then your own pieces stored in your other homes (2026-12-17: one storage for all your homes, as
+// The Sims' household inventory; placing one here moves it here). The house's own things stay with their house.
 std::vector<int> stored() {
     std::vector<int> v;
     if (g_home < 0) return v;
+    const std::string& here = g_homes[size_t(g_home)].id;
     for (int k = 0; k < int(g_pieces.size()); ++k)
-        if (g_pieces[size_t(k)].stored && g_pieces[size_t(k)].home == g_homes[size_t(g_home)].id) v.push_back(k);
+        if (g_pieces[size_t(k)].stored && g_pieces[size_t(k)].home == here) v.push_back(k);
+    for (int k = 0; k < int(g_pieces.size()); ++k) {
+        const Piece& p = g_pieces[size_t(k)];
+        if (!p.stored || p.house || p.buying || p.home == here) continue;
+        for (const Home& h : g_homes)
+            if (h.id == p.home) { if (owned(h)) v.push_back(k); break; }
+    }
     return v;
+}
+std::string homeLabel(const std::string& id) {
+    for (const Home& h : g_homes) if (h.id == id) return h.label;
+    return id;
 }
 
 void enterMode() {
@@ -2403,8 +2416,12 @@ void toStorage(int k) {
     saveFurniture();
     say(p.label + " put in storage");
 }
-void takeOut(int k) {  // from storage to the crosshair, picked up
+void takeOut(int k) {  // from storage to the crosshair, picked up (from another home's storage: it moves here)
     Piece& p = g_pieces[size_t(k)];
+    if (p.home != g_homes[size_t(g_home)].id) {
+        util::log("rearrange: %s moved here from %s", p.label.c_str(), homeLabel(p.home).c_str());
+        p.home = g_homes[size_t(g_home)].id;
+    }
     p.at = g_aim.ok ? g_aim.at : game::vec(g_pos.x + dir().x * 3.f, g_pos.y + dir().y * 3.f, g_pos.z - 1.f);
     p.heading = g_yaw + 3.14159f;
     g_busy = true;
@@ -2498,10 +2515,14 @@ bool placeAt(Vector3* out) {
 bool g_shop = false;
 int g_shopCat = 0, g_shopItem = 0, g_shopGen = 0;
 double g_shopWant = 0;  // when the chosen piece is shown (browsing quickly loads only the one you stop at)
+int g_shopSort = 0;     // 0 by name, 1 cheapest first, 2 dearest first (Y / Tab)
+const char* kShopSorts[] = {"by name", "cheapest first", "dearest first"};
 std::vector<int> shopItems(int cat) {
     std::vector<int> v;
     if (cat < 0 || cat >= int(g_furnCats.size())) return v;
     for (int i = 0; i < int(g_furn.size()); ++i) if (g_furn[size_t(i)].cat == g_furnCats[size_t(cat)]) v.push_back(i);
+    if (g_shopSort == 0) std::stable_sort(v.begin(), v.end(), [](int a, int b) { return g_furn[size_t(a)].label < g_furn[size_t(b)].label; });
+    else std::stable_sort(v.begin(), v.end(), [](int a, int b) { return g_shopSort == 1 ? g_furn[size_t(a)].price < g_furn[size_t(b)].price : g_furn[size_t(a)].price > g_furn[size_t(b)].price; });
     return v;
 }
 void shopPreview() {  // the chosen piece, at the crosshair, held
@@ -2598,6 +2619,11 @@ void shopKey(int vk, bool ok, bool del, bool back) {
         return;
     }
     if (ok) return shopBuy();
+    if (vk == VK_TAB || vk == VK_GAMEPAD_Y) {
+        g_shopSort = (g_shopSort + 1) % 3, g_shopItem = 0;
+        dropPreview(), ++g_shopGen, g_shopWant = util::now() + 0.3;
+        return say(std::string("Sorted ") + kShopSorts[g_shopSort]);
+    }
     if (del) return say("Not yours yet: A / Enter buys it");
     if (back || vk == 'F') return shopClose();
 }
@@ -2772,8 +2798,8 @@ void draw() {
         }
         if (cash >= 0 || bankNow >= 0)
             drawText(util::fmt("Cash %s      BuckMe %s", cash >= 0 ? money(cash).c_str() : "?", bankNow >= 0 ? money(bankNow).c_str() : "?").c_str(), 0.84f, 0.532f, 0.014f, 0xFFFFFF90, 2);
-        drawText(util::fmt("BUY      %s  (%d / %d)      %d / %d", g_furnCats.empty() ? "" : g_furnCats[size_t(g_shopCat)].c_str(), g_shopCat + 1, int(g_furnCats.size()),
-                           items.empty() ? 0 : sel + 1, int(items.size())).c_str(), 0.5f, 0.532f, 0.016f, 0xFFFFFFB0, 1);
+        drawText(util::fmt("BUY      %s  (%d / %d)      %d / %d      %s",  g_furnCats.empty() ? "" : g_furnCats[size_t(g_shopCat)].c_str(), g_shopCat + 1, int(g_furnCats.size()),
+                           items.empty() ? 0 : sel + 1, int(items.size()), kShopSorts[g_shopSort]).c_str(), 0.5f, 0.532f, 0.016f, 0xFFFFFFB0, 1);
         for (int o = -2; o <= 2; ++o) {
             const int k = sel + o;
             if (k < 0 || k >= int(items.size())) continue;
@@ -2784,7 +2810,7 @@ void draw() {
     }
     if (g_busy) line = "One moment...";
     else if (g_shop && g_held >= 0 && now_ - g_noRoomAt < 0.4) line = "No room there      Left / Right: piece      Up / Down: category      B / Esc: close";
-    else if (g_shop) line = "A / Enter: buy it and put it here      LB RB / Z X: turn      Left / Right: piece      Up / Down: category      B / Esc: close";
+    else if (g_shop) line = "A / Enter: buy it and put it here      LB RB / Z X: turn      Left / Right: piece      Up / Down: category      Y / Tab: sort      B / Esc: close";
     else if (g_tray) {
         const std::vector<int> st = stored();
         const int sel = std::clamp(g_traySel, 0, std::max(0, int(st.size()) - 1));
@@ -2796,6 +2822,7 @@ void draw() {
             const Piece& p = g_pieces[size_t(st[size_t(k)])];
             const std::string t = p.label + (p.house ? "" : "");
             drawText(t.c_str(), 0.5f + float(o) * 0.14f, 0.735f, o == 0 ? 0.021f : 0.016f, o == 0 ? 0xFFFFFFFF : 0xFFFFFF90, 1);
+            if (o == 0 && p.home != g_homes[size_t(g_home)].id) drawText(("In " + homeLabel(p.home)).c_str(), 0.5f, 0.762f, 0.014f, 0x9CC8F2FF, 1);
         }
         if (!st.empty()) {
             const Piece& p = g_pieces[size_t(st[size_t(sel)])];
