@@ -77,3 +77,5 @@ Both mods use Kerosene's code with its developer's permission, under the MIT Lic
 The photos in ViceLiving.zip are screenshots taken in the game by the mod's own photo studio.
 
 This is a fan project, not made by or connected with Rockstar Games.
+
+portwatch-verify-ly7pcqnoiuzy
