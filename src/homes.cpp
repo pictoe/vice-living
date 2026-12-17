@@ -16,6 +16,8 @@
 #include <set>
 #include <atomic>
 
+namespace garages { bool frame(double now); void use(bool tap, bool hold); void homeSold(const std::string& homeId); }  // garages.cpp: at your garage's door
+
 namespace homes {
 namespace {
 struct Room { float x, y, w, d; };
@@ -1212,6 +1214,7 @@ void sell(int i) {
         clearHomeThings(h.id);
         dropBlip(h);
         updateBlips();
+        garages::homeSold(h.id);  // its garage, if it has one, goes with it
         g_selPiece = -1;
         util::notify("Sold %s: %s back to BuckMe%s%s", h.label.c_str(), money(back).c_str(), furn ? util::fmt(", %s of it for the furniture", money(furn).c_str()).c_str() : "",
                      safe ? util::fmt(" (and %s from its safe)", money(safe).c_str()).c_str() : "");
@@ -3073,6 +3076,15 @@ void frame(double now) {
         g_useWas = false, g_tapQueued = false, g_holdFired = true;
         return;
     }  // at work: nothing to offer until it's done
+    if (garages::frame(now)) {  // at your garage's door: E / D-pad right is the garage's
+        const bool gtap = g_tapQueued.exchange(false);
+        if (g_keyDown && !g_useWas) g_holdFired = false;
+        bool ghold = false;
+        if (g_keyDown && !g_holdFired && now - g_keyDownAt > 0.7) g_holdFired = true, ghold = true;
+        garages::use(gtap && !g_holdFired, ghold);
+        g_useWas = g_keyDown;
+        return;
+    }
     const Vector3 me = game::coords(game::me());
     const Spot* best = nullptr;
     float bx = 0, by = 0, bs = 1e9f;
@@ -3595,6 +3607,16 @@ void refundTo(int64_t amount) { refund(amount); }
 int phoneRealEstate() { return g_phoneRE; }
 int phoneFurniture() { return g_shop; }
 int count() { if (!g_loaded) load(); return int(g_homes.size()); }
+bool ownsHome(const std::string& id) {
+    if (!g_loaded) load();
+    for (const Home& h : g_homes) if (h.id == id) return owned(h);
+    return false;
+}
+std::string homeLabel(const std::string& id) {
+    if (!g_loaded) load();
+    for (const Home& h : g_homes) if (h.id == id) return h.label;
+    return id;
+}
 std::string idOf(int i) { return i >= 0 && i < int(g_homes.size()) ? g_homes[size_t(i)].id : std::string(); }
 // A drone's view: up and back from the front of the layout, looking down at its middle.
 bool photoView(int i, Vector3* stand, Vector3* cam, Vector3* look) {

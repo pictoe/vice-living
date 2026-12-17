@@ -5,8 +5,10 @@
 //  * Your cars stay where you left them: a saved car you got out of is remembered where it stands; when you go far
 //    away it's taken out of the world, and it's back in the same place, with its parts, when you return.
 //  * Bring It Here: any saved car, next to you, at once.
-// Data: Kerosene\garage.txt, one car a line: name|model key|parts|placed|x|y|z|heading|price paid
+// Data: garage.txt, one car a line: name|model key|parts|placed|x|y|z|heading|price paid|kept in (a garage you own, garages.cpp)
 #include "kerosene.h"
+
+namespace garages { std::string labelOf(const std::string& id); }  // garages.cpp
 
 #include <algorithm>
 #include <cmath>
@@ -22,6 +24,7 @@ struct Car {
     Vector3 at{};
     float heading = 0.f;
     int64_t paid = 0;
+    std::string in;       // kept in one of your garages (its id): not in the world till it's taken out
     Vehicle v;            // in the world now (this session)
     bool busy = false;    // a job is making or removing it
 };
@@ -50,16 +53,19 @@ void load() {
         c.at = game::vec(strtof(f[4].c_str(), nullptr), strtof(f[5].c_str(), nullptr), strtof(f[6].c_str(), nullptr));
         c.heading = strtof(f[7].c_str(), nullptr);
         c.paid = _atoi64(f[8].c_str());
+        if (f.size() >= 10) c.in = util::trim(f[9]);
         if (c.key) g_cars.push_back(c);
     }
 }
 void save() {
-    std::string out = "# Vice Living garage: name|model key|parts|placed|x|y|z|heading|price paid\n";
+    std::string out = "# Vice Living garage: name|model key|parts|placed|x|y|z|heading|price paid|kept in\n";
     for (const Car& c : g_cars) {
         std::string items;
         for (size_t i = 0; i < c.items.size(); ++i) items += util::fmt(i ? ",%08X" : "%08X", c.items[i]);
-        out += util::fmt("%s|%016llX|%s|%d|%.2f|%.2f|%.2f|%.3f|%lld\n", c.name.c_str(), (unsigned long long)c.key, items.c_str(),
-                         c.placed ? 1 : 0, c.at.x, c.at.y, c.at.z, c.heading, (long long)c.paid);
+        // the parts go in on their own: util::fmt stops at 1,024 characters, and a car has up to ~150 parts (9 each). Cut short,
+        // the line lost its last fields and the car was dropped when the list was read again (v1.0 to v1.7).
+        out += c.name + util::fmt("|%016llX|", (unsigned long long)c.key) + items +
+               util::fmt("|%d|%.2f|%.2f|%.2f|%.3f|%lld|", c.placed ? 1 : 0, c.at.x, c.at.y, c.at.z, c.heading, (long long)c.paid) + c.in + "\n";
     }
     util::writeFile(path(), out);
     g_dirty = false;
@@ -138,7 +144,7 @@ void bringHere(int i) {
         if (!vehicles::spotFor(g_cars[size_t(i)].key, &at, &hd)) return util::notify("No clear spot near you: move somewhere more open");
         if (!make(i, at, hd)) return util::notify("Couldn't bring %s", g_cars[size_t(i)].name.c_str());
         Car& c = g_cars[size_t(i)];
-        c.placed = true, c.at = at, c.heading = hd, g_dirty = true;
+        c.placed = true, c.at = at, c.heading = hd, c.in.clear(), g_dirty = true;
         util::notify("%s is here", c.name.c_str());
     });
 }
@@ -189,6 +195,7 @@ void buy(const models::Model& m) {
 std::string photoOf(uint64_t key) { return util::fmt("phone\\cars\\%016llx.jpg", (unsigned long long)key); }
 std::string whereText(const Car& c) {
     if (c.v.valid() && game::exists(c.v) && game::vehicle() == c.v) return "You're in it";
+    if (!c.in.empty()) return "In " + garages::labelOf(c.in);
     if (!c.placed) return "Out somewhere";
     const Vector3 me = game::coords(game::me());
     const float dx = c.at.x - me.x, dy = c.at.y - me.y, d = std::hypot(dx, dy);
@@ -349,7 +356,7 @@ void tick(double now) {
                 jobs::post("garage", [ci] { unmake(ci); });
                 return;
             }
-        } else if (g_stay && c.placed && game::dist(c.at, me) < 150.f) {
+        } else if (g_stay && c.placed && c.in.empty() && game::dist(c.at, me) < 150.f) {
             const int ci = int(i);
             const Vector3 at = c.at;
             const float hd = c.heading;
@@ -392,6 +399,88 @@ std::string lab(const std::string& sub, const std::string& arg) {
 
 int phonePage() { return g_phone; }  // Phone: the Cars app
 
+// ---- garages you own (garages.cpp) ----
+// Its garage went (sold with its home): the cars kept in it go back to your list, where Bring It Here fetches them.
+int releaseFrom(const std::string& gid) {
+    if (!g_loaded) load();
+    int n = 0;
+    for (Car& c : g_cars) if (c.in == gid) c.in.clear(), ++n;
+    if (n) save();
+    return n;
+}
+int keptIn(const std::string& gid, std::vector<int>* list) {
+    if (!g_loaded) load();
+    if (list) list->clear();
+    int n = 0;
+    for (size_t i = 0; i < g_cars.size(); ++i)
+        if (g_cars[i].in == gid) { ++n; if (list) list->push_back(int(i)); }
+    return n;
+}
+std::string carName(int i) { return i >= 0 && i < int(g_cars.size()) ? g_cars[size_t(i)].name : std::string(); }
+// Worker fiber: the car you're driving goes into garage `gid` and out of the world; you're left standing at standAt.
+std::string park(const std::string& gid, Vector3 standAt, float standHeading) {
+    if (!g_loaded) load();
+    Vehicle v = game::vehicle();
+    if (!v.valid() || !game::exists(v)) return "Drive a car up to the door";
+    if (ENTITY::GET_ENTITY_POPULATION_TYPE(v) == 8u && !game::spawnedByKerosene(v)) return "That's the game's own car for you: it parks at your safehouse";
+    if (!(VEHICLE::GET_PED_IN_VEHICLE_SEAT(v, -1) == game::me())) return "Get in the driver's seat";
+    int i = indexOf(v);
+    if (i < 0) {  // a car off the street: it becomes one of yours, as it is
+        Car c;
+        c.key = game::modelOf(v);
+        c.name = modelName(c.key);
+        c.items = myshop::parts(v);
+        g_cars.push_back(c);
+        i = int(g_cars.size()) - 1;
+    } else {
+        g_cars[size_t(i)].items = myshop::parts(v);  // what the Mod Shop put on it since
+    }
+    Car& c = g_cars[size_t(i)];
+    c.in = gid, c.placed = false, c.v = Vehicle{};
+    TASK::CLEAR_PED_TASKS_IMMEDIATELY(game::me(), FALSE, FALSE);  // out of it, at once
+    WAIT(0);
+    ENTITY::SET_ENTITY_COORDS_NO_OFFSET(game::me(), standAt, FALSE, FALSE, FALSE, -1.0f);
+    ENTITY::SET_ENTITY_HEADING(game::me(), standHeading);
+    for (int k = 0; k < 10 && PED::IS_PED_IN_ANY_VEHICLE(game::me(), FALSE, FALSE, FALSE); ++k) WAIT(50);
+    game::deleteEntity(v);
+    save();
+    ui::refresh();
+    return c.name + " is in " + garages::labelOf(gid);
+}
+// Worker fiber: car `i` out of its garage at the spot (or beside you if that's taken), you at the wheel.
+bool takeOut(int i, Vector3 at, float heading) {
+    if (!g_loaded) load();
+    if (i < 0 || i >= int(g_cars.size())) return false;
+    // a car already on the driveway (the house's own, often): further down the driveway, else beside you
+    const float fx = -std::sin(heading), fy = std::cos(heading);  // the way it faces: away from the door
+    const std::vector<Vehicle> around = game::nearbyVehicles(25.f, 40);
+    auto freeAt = [&](Vector3 p) {
+        for (const Vehicle& o : around)
+            if (game::exists(o)) {
+                const Vector3 q = game::coords(o);
+                if (std::hypot(q.x - p.x, q.y - p.y) < 4.2f && std::fabs(q.z - p.z) < 3.f) return false;
+            }
+        return true;
+    };
+    bool found = false;
+    for (float k : {0.f, 3.5f, 7.0f}) {
+        const Vector3 p = game::vec(at.x + fx * k, at.y + fy * k, at.z);
+        if (!freeAt(p)) continue;
+        float gz;
+        if (k > 0.f && (!game::groundZ(game::vec(p.x, p.y, p.z + 2.f), &gz) || std::fabs(gz - at.z) > 1.0f)) continue;
+        at = p, found = true;
+        break;
+    }
+    if (!found && !vehicles::spotFor(g_cars[size_t(i)].key, &at, &heading)) return false;
+    if (!make(i, at, heading)) return false;
+    Car& c = g_cars[size_t(i)];
+    c.in.clear(), c.placed = true, c.at = at, c.heading = heading;
+    PED::SET_PED_INTO_VEHICLE(game::me(), c.v, -1);
+    save();
+    ui::refresh();
+    return true;
+}
+
 std::string phoneJson() {
     if (!g_loaded) load();
     std::string s = "\"dealer\":[";
@@ -410,8 +499,9 @@ std::string phoneJson() {
         }
     s += "],\"cars\":[";
     for (size_t i = 0; i < g_cars.size(); ++i)
-        s += util::fmt("%s{\"i\":%zu,\"name\":%s,\"model\":%s,\"key\":\"%016llx\",\"where\":%s}", i ? "," : "", i, phone::js(g_cars[i].name).c_str(),
-                       phone::js(modelName(g_cars[i].key)).c_str(), (unsigned long long)g_cars[i].key, phone::js(whereText(g_cars[i])).c_str());
+        s += util::fmt("%s{\"i\":%zu,\"name\":%s,\"model\":%s,\"key\":\"%016llx\",\"where\":%s,\"in\":%s}", i ? "," : "", i, phone::js(g_cars[i].name).c_str(),
+                       phone::js(modelName(g_cars[i].key)).c_str(), (unsigned long long)g_cars[i].key, phone::js(whereText(g_cars[i])).c_str(),
+                       phone::js(g_cars[i].in).c_str());
     return s + "]";
 }
 std::string phoneAct(const std::string& act, const std::string& id) {

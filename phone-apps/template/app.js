@@ -100,9 +100,55 @@ function homeCard(x) {
   return card({ href: '#home/' + x.id, photo: 'photos/' + x.id + '.jpg', title: x.name,
     price: x.owned ? 'Yours' : money(x.price), line: `${x.kind}, ${x.rooms} rooms, ${x.m2} m² · ${x.area}` });
 }
+function garageCard(x) {
+  return card({ href: '#gar/' + x.id, photo: 'photos/' + x.id + '.jpg', title: x.name,
+    price: x.owned ? `Yours · ${x.cars.length} of ${x.spaces}` : x.home ? 'With the home' : money(x.price), line: `Garage, ${x.spaces} space${x.spaces === 1 ? '' : 's'} · ${x.area}` });
+}
+// Garages (2026-12-17): the house garages nothing in the game uses. Bought here; used at their door (E / D-pad right).
+function garagesView(h) {
+  const all = C.garages || [];
+  if (h[0] === 'gar') {
+    const x = all.find((y) => y.id === h[1]);
+    if (!x) return page('Gone', '<div class="empty">This garage is not in the list any more.</div>');
+    const id = JSON.stringify(x.id).replace(/"/g, '&quot;');
+    let b = hero('photos/' + x.id + '.jpg', x.name) +
+      `<div class="facts"><div><b>${x.spaces}</b> space${x.spaces === 1 ? '' : 's'}</div><div><b>Garage</b></div></div>
+       <div class="line">${esc(x.area)}, ${esc(x.region)}</div>`;
+    if (x.owned) {
+      b += `<div class="price">Yours · ${x.cars.length} of ${x.spaces} used</div>` +
+        (x.cars.length ? '<div class="sec">Kept Here</div>' + x.cars.map((c) => `<div class="line">${esc(c)}</div>`).join('') : '') +
+        btn('Go There', `ask('garages','go',${id},'Going there')`) +
+        (x.home ? `<div class="note">It goes with ${esc(x.with)}: it's sold with the home, and any cars in it come back to your car list.</div>`
+        : x.cars.length ? '<div class="note">Take your cars out before selling it.</div>'
+          : btn('Sell for ' + money(x.sells), `confirm2(this, () => ask('garages','sell',${id},'Selling'))`, 'sv-destructive')) +
+        '<div class="note">Drive up to its door and press E / D-pad right to park. On foot at the door, E takes a car out; hold E for the next one.</div>';
+    } else if (x.home) {
+      b += `<div class="price">Comes with ${esc(x.with)}</div>` +
+        btn('See the Home', `location.hash = '#home/' + ${JSON.stringify(x.home).replace(/"/g, '&quot;')}`) +
+        btn('Go There', `ask('garages','go',${id},'Going there')`, 'sv-outline') +
+        '<div class="note">Built on that home\'s lot: it\'s yours when the home is.</div>';
+    } else {
+      b += `<div class="price">${money(x.price)}</div>` +
+        btn('Buy · ' + money(x.price), `confirm2(this, () => ask('garages','buy',${id},'Buying'), 'Press again to buy')`) +
+        btn('Go There', `ask('garages','go',${id},'Going there')`, 'sv-outline') +
+        '<div class="note">Cars you park in it are kept with their paint and parts, out of the world, till you take them out.</div>';
+    }
+    return page(x.name, b, bank());
+  }
+  if (h[0] === 'mygar') return page('My Garages', all.filter((x) => x.owned).map(garageCard).join('') || '<div class="empty">None yet.</div>', bank());
+  if (h[0] === 'garea') {
+    const list = all.filter((x) => !x.owned && !x.home && (h[1] === '*' || x.region === h[1])).sort((a, b) => a.price - b.price);
+    return page(h[1] === '*' ? 'All Garages' : h[1], list.map(garageCard).join(''), `${list.length} for sale, cheapest first`);
+  }
+  const mine = all.filter((x) => x.owned).length, sale = all.filter((x) => !x.owned && !x.home);
+  const reg = groups(sale, 'region');
+  page('Garages', row('#mygar', 'My Garages', mine) + row('#garea/*', 'All Garages', sale.length) +
+    '<div class="sec">By Area</div>' + [...reg].map(([k, v]) => row('#garea/' + encodeURIComponent(k), k, v.length)).join(''), bank());
+}
 const VIEWS = {
   realestate(h) {
     const homes = C.homes || [];
+    if (['garages', 'gar', 'mygar', 'garea'].includes(h[0])) return garagesView(h);
     if (h[0] === 'home') {
       const x = homes.find((y) => y.id === h[1]);
       if (!x) return page('Gone', '<div class="empty">This home is not in the list any more.</div>');
@@ -110,6 +156,8 @@ const VIEWS = {
       let b = hero('photos/' + x.id + '.jpg', x.name) +
         `<div class="facts"><div><b>${x.rooms}</b> rooms</div><div><b>${x.m2}</b> m²</div><div><b>${esc(x.kind)}</b></div></div>
          <div class="line">${esc(x.area)}, ${esc(x.region)}</div>`;
+      const gar = (C.garages || []).filter((g) => g.home === x.id);
+      if (gar.length) b += gar.map((g) => `<a class="line" href="#gar/${encodeURIComponent(g.id)}">With a ${g.spaces}-car garage${g.owned && g.cars.length ? ` · ${g.cars.length} parked` : ''} ›</a>`).join('');
       if (x.owned) {
         b += `<div class="price">Yours${x.repair < 100 ? ` · ${x.repair}% repaired` : ''}</div>` +
           btn('Go Home', `ask('homes','enter',${id},'Going home')`) + btn('Go Outside', `ask('homes','go',${id},'Going outside')`, 'sv-outline') +
@@ -130,7 +178,8 @@ const VIEWS = {
     }
     const mine = homes.filter((x) => x.owned).length;
     const reg = groups(homes.filter((x) => !x.owned), 'region');
-    let b = row('#mine', 'My Homes', mine) + row('#area/*', 'All Listings', homes.length - mine);
+    let b = row('#mine', 'My Homes', mine) + row('#area/*', 'All Listings', homes.length - mine) +
+      row('#garages', 'Garages', (C.garages || []).filter((g) => !g.owned && !g.home).length);
     b += '<div class="sec">By Area</div>' + [...reg].map(([k, v]) => row('#area/' + encodeURIComponent(k), k, v.length)).join('');
     page('Real Estate', b, bank());
   },

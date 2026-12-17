@@ -4,7 +4,8 @@
 
 HMODULE g_module = nullptr;
 namespace homes { void frame(double now); void onKey(DWORD key, BOOL wasDown, BOOL isUp); }
-namespace clothes { std::string lab(const std::string& sub, const std::string& arg); }  // the Boutique (clothes.cpp)  // using the things in your homes (homes.cpp)
+namespace clothes { std::string lab(const std::string& sub, const std::string& arg); }
+namespace garages { void tick(double now); std::string lab(const std::string& sub, const std::string& arg); }  // the Boutique (clothes.cpp)  // using the things in your homes (homes.cpp)
 
 namespace {
 // Developer commands without Kerosene's lab: a line in ViceLiving\command.txt ("phone shoot homes 5", "homes ...",
@@ -28,7 +29,7 @@ void commands() {
         for (size_t i = 2; i < w.size(); ++i) rest += (rest.empty() ? "" : " ") + w[i];
         const std::string r = at(0) == "phone" ? phone::lab(at(1), rest) : at(0) == "homes" ? homes::lab(at(1), rest)
                             : at(0) == "garage" ? garage::lab(at(1), rest) : at(0) == "biz" ? biz::lab(at(1), rest)
-                            : at(0) == "clothes" ? clothes::lab(at(1), rest)
+                            : at(0) == "clothes" ? clothes::lab(at(1), rest) : at(0) == "garages" ? garages::lab(at(1), rest)
                             : "unknown command";
         util::log("command %s: %s", line.c_str(), r.c_str());
     }
@@ -43,8 +44,8 @@ void mainScript() {
     garage::buildMenu();
     biz::buildMenu();
     phone::buildMenu();
-    util::log("Vice Living ready: homes %d, furniture %d, businesses %d (phone apps: Real Estate, Cars, Furniture, Businesses)",
-              homes::count(), homes::furnCount(), biz::placeCount());
+    util::log("Vice Living ready: homes %d, furniture %d, businesses %d, %s (phone apps: Real Estate, Cars, Furniture, Businesses)",
+              homes::count(), homes::furnCount(), biz::placeCount(), garages::lab("count", "").c_str());
     double nextCmd = 0;
     for (;;) {
         const double now = util::now();
@@ -54,6 +55,7 @@ void mainScript() {
         homes::tick(now);
         homes::frame(now);
         garage::tick(now);
+        garages::tick(now);
         biz::tick(now);
         phone::tick(now);
         if (now >= nextCmd) nextCmd = now + 1.0, commands();

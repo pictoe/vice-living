@@ -26,6 +26,8 @@ using std::min;
 #pragma comment(lib, "ole32.lib")
 
 namespace clothes { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id); }  // clothes.cpp
+namespace garages { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id);  // garages.cpp
+int count(); std::string idOf(int i); Vector3 nearOf(int i, int k); bool photoView(int i, bool find, Vector3* stand, Vector3* cam, Vector3* look); }
 
 namespace phone {
 namespace {
@@ -433,6 +435,38 @@ void shootHomes(int most) {
     end();
 }
 
+// Garages (2026-12-17): each one's door found (and remembered) on the way, the photo from its driveway. They go with the
+// homes' photos (phone\homes), as the Real Estate app shows both.
+void shootGarages(int most) {
+    const int n = garages::count();
+    begin("garages", n);
+    int made = 0;
+    for (int i = 0; i < n; ++i) {
+        if (stopNow() || (most > 0 && made >= most)) break;
+        --g_left;
+        const std::string id = garages::idOf(i), path = "phone\\homes\\" + id + ".jpg", key = "garage." + id;
+        if (util::fileExists(file(path))) { ++g_had; continue; }
+        if (failedBefore(key)) continue;
+        ++made;
+        now(key);
+        camOff();
+        bool landed = false;
+        for (int k = 0; k < 4 && !landed; ++k) landed = landAt(garages::nearOf(i, k), teleport::Mode::Ground);
+        if (!landed) { fail(key, "couldn't land there"); continue; }
+        wait(2.5);
+        Vector3 stand, cam, look;
+        if (!garages::photoView(i, true, &stand, &cam, &look)) { fail(key, "no door found"); continue; }
+        if (!landAt(stand, teleport::Mode::Ground)) { fail(key, "couldn't land at the door"); continue; }
+        wait(1.0);
+        camAt(cam, look, 55.f);
+        wait(2.0);
+        std::string why;
+        if (grab(file(path), &why)) ++g_done; else fail(key, why);
+        DeleteFileW(file("phone\\studio-now.txt").c_str());
+    }
+    end();
+}
+
 // Straight down from 60 m above: the first thing hit (a roof, a tree, the ground).
 bool rayDown(float x, float y, float top, Vector3* out) {
     const int h = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(game::vec(x, y, top), game::vec(x, y, top - 120.f), 1, game::me(), 7);
@@ -550,7 +584,7 @@ long long g_lastSeq = 0;
 void writeCatalog() {
     int64_t b[4] = {};
     const bool money = wallet::balances(b) == wallet::Result::Ok;
-    const std::string s = "{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() +
+    const std::string s = "{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() + "," + garages::phoneJson() +
                           util::fmt(",\"cash\":%lld,\"bank\":%lld}", money ? (long long)b[0] : -1LL, money ? (long long)b[1] : -1LL);
     if (s == g_lastCatalog) return;
     g_lastCatalog = s;
@@ -576,7 +610,8 @@ void readRequests(double now) {
         any = true;
         const std::string what = f[1], act = f[2], id = f[3];
         const std::string r = what == "homes" ? homes::phoneAct(act, id) : what == "garage" ? garage::phoneAct(act, id)
-                            : what == "biz" ? biz::phoneAct(act, id) : what == "clothes" ? clothes::phoneAct(act, id) : std::string("Unknown request");
+                            : what == "biz" ? biz::phoneAct(act, id) : what == "clothes" ? clothes::phoneAct(act, id)
+                            : what == "garages" ? garages::phoneAct(act, id) : std::string("Unknown request");
         util::log("phone app: %s %s %s: %s", what.c_str(), act.c_str(), id.c_str(), r.c_str());
         util::writeFile(file("phone\\results.json"), util::fmt("{\"seq\":%lld,\"text\":%s}", seq, js(r).c_str()));
     }
@@ -670,6 +705,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
         else if (what == "furniture") jobs::post("Phone studio", [most] { shootThings(false, most); });
         else if (what == "homes") jobs::post("Phone studio", [most] { shootHomes(most); });
         else if (what == "biz") jobs::post("Phone studio", [most] { shootBiz(most); });
+        else if (what == "garages") jobs::post("Phone studio", [most] { shootGarages(most); });
         else return "phone shoot cars|furniture|homes|biz [how many]";
         return "shooting " + what;
     }
