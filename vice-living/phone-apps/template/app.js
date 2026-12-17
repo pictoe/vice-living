@@ -308,7 +308,7 @@ VIEWS.boutique = function (h) {
     page(x.n, hero('', x.n) + `<div class="line">${esc(x.c)} · for ${LEAD[x.w]}</div><div class="price">${money(x.p)}</div>` +
       (mine ? btn('Buy · ' + money(x.p), `confirm2(this, () => ask('clothes','buy','${x.i}','Buying'), 'Press again to buy')`)
             : `<div class="note">This is ${LEAD[x.w]}'s. Play as ${LEAD[x.w]} to buy it.</div>`) +
-      '<div class="note">It goes straight into the wardrobe. Put it on at a wardrobe, or in any clothes store\'s changing room.</div>', bank());
+      '<div class="note">It goes straight into the wardrobe. At home, a wardrobe or chest of drawers puts it on first (E / D-pad right); a clothes store\'s changing room has it too.</div>', bank());
     return;
   }
   if (h[0] === 'cat') {

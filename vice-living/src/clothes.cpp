@@ -11,6 +11,7 @@ namespace homes {  // homes.cpp: Vice Living's money (pocket cash first, then Bu
 bool payFor(int64_t price, std::string* how);
 void refundTo(int64_t amount);
 std::string moneyText(int64_t v);
+void wardrobeBought(bool male, uint32_t id);  // it waits at the wardrobe at home, to be put on there
 }
 
 namespace clothes {
@@ -77,7 +78,8 @@ void buy(uint32_t id) {
                                 homes::moneyText(item.price).c_str());
         }
         util::log("clothes: bought %08X %s for %d", item.id, item.label.c_str(), item.price);
-        util::notify("%s is in %s's wardrobe (%s, %s). Put it on at any wardrobe or clothes store", item.label.c_str(), leadName(item.who),
+        homes::wardrobeBought(item.who == 'M', item.id);
+        util::notify("%s is in %s's wardrobe (%s, %s). Put it on at a wardrobe at home, or in a clothes store", item.label.c_str(), leadName(item.who),
                      homes::moneyText(item.price).c_str(), how.c_str());
     });
 }
