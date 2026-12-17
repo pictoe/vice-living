@@ -5,6 +5,8 @@
 //  * Your cars stay where you left them: a saved car you got out of is remembered where it stands; when you go far
 //    away it's taken out of the world, and it's back in the same place, with its parts, when you return.
 //  * Bring It Here: any saved car, next to you, at once.
+//  * Map markers (2026-12-17): each car of yours left out in the world has the game's personal-vehicle marker, at the
+//    car while it's in the world, at its spot while it isn't. None while you drive it, in a garage, or wrecked.
 //  * Selling (2026-12-17): the Cars app sells a car of yours for 60% of what you paid; one taken off the street (no
 //    papers) for 10% of its list price. Not a wreck (claim it first), not the one you're sitting in.
 //  * Insurance (2026-12-17): a car of yours that's destroyed (or sunk, not being a boat) is wrecked: it no longer comes
@@ -35,6 +37,7 @@ struct Car {
     bool wrecked = false; // destroyed: comes back only through an insurance claim
     Vehicle v;            // in the world now (this session)
     bool busy = false;    // a job is making or removing it
+    int blip = 0;         // its map marker (this session)
 };
 std::vector<Car> g_cars;
 bool g_loaded = false, g_dirty = false, g_stay = true;
@@ -222,6 +225,7 @@ void sell(int i) {
         const std::string name = c.name;
         unmake(i);
         if (c.v.valid() && game::exists(c.v)) return util::notify("Couldn't take %s away: try again", name.c_str());
+        if (c.blip) engine::blips::remove(c.blip);
         g_cars.erase(g_cars.begin() + i);
         if (g_cur >= int(g_cars.size())) g_cur = -1;
         save();
@@ -416,6 +420,24 @@ int buildMenu() {
     return g_main;
 }
 
+// Map markers: the game's own look for your car (style and icon tried in the lab's blip grid).
+void updateBlips(const Vehicle& mine) {
+    if (!engine::blips::available()) return;
+    for (Car& c : g_cars) {
+        const bool inWorld = c.v.valid() && game::exists(c.v);
+        const bool want = c.placed && c.in.empty() && !c.wrecked && !(inWorld && c.v == mine);
+        if (c.blip && !engine::blips::exists(c.blip)) c.blip = 0;
+        if (!want) { if (c.blip) engine::blips::remove(c.blip); continue; }
+        const Vector3 at = inWorld ? game::coords(c.v) : c.at;
+        if (!c.blip) {
+            c.blip = engine::blips::addAt(toVec3(at), util::joaat("blip_style_personal_vehicle"));
+            if (c.blip) engine::blips::setIcon(c.blip, util::joaat("blip_car"));
+        } else {
+            engine::blips::moveTo(c.blip, toVec3(at));
+        }
+    }
+}
+
 // UI fiber. Every 1.5 s: remember where saved cars were left; take far ones out of the world; bring back near ones.
 void tick(double now) {
     static double next = 0;
@@ -423,9 +445,11 @@ void tick(double now) {
     next = now + 1.5;
     if (!g_loaded) load();
     if (g_dirty && now >= g_saveAt) { save(); g_saveAt = now + 10.0; }
-    if (g_cars.empty() || jobs::busy() || !game::exists(game::me())) return;
-    const Vector3 me = game::coords(game::me());
+    if (g_cars.empty() || !game::exists(game::me())) return;
     const Vehicle mine = game::vehicle();
+    updateBlips(mine);
+    if (jobs::busy()) return;
+    const Vector3 me = game::coords(game::me());
     for (size_t i = 0; i < g_cars.size(); ++i) {
         Car& c = g_cars[i];
         if (c.v.valid() && !game::exists(c.v)) c.v = Vehicle{};  // the game took it away: it comes back at its spot
@@ -491,7 +515,8 @@ std::string lab(const std::string& sub, const std::string& arg) {
         const int i = atoi(arg.c_str());
         if (i < 0 || i >= int(g_cars.size())) return "no such car";
         const Car& c = g_cars[size_t(i)];
-        return util::fmt("%s wrecked %d fee %lld in world %d", c.name.c_str(), c.wrecked ? 1 : 0, (long long)claimFee(c), c.v.valid() && game::exists(c.v) ? 1 : 0);
+        return util::fmt("%s wrecked %d fee %lld in world %d marker %d", c.name.c_str(), c.wrecked ? 1 : 0, (long long)claimFee(c), c.v.valid() && game::exists(c.v) ? 1 : 0,
+                         c.blip && engine::blips::exists(c.blip) ? 1 : 0);
     }
     if (sub == "buy") {
         for (const models::Model& m : models::list(models::VEHICLES))
