@@ -40,6 +40,7 @@ Six apps on the iFruit phone: **Real Estate**, **Cars**, **Furniture**, **Busine
   - Colour: step any piece through the game's own colours.
 - **Chairs and sofas:** sit on them, the house's own ones too; hold to move yours.
 - **Cars:** delivered beside you and kept in your garage with their paint and parts. Bring any of them to you.
+- **Garages:** about 140 house garages no mission uses, for sale in Real Estate. Drive up to the door to park; take cars out on foot. A garage on a home's lot comes with that home.
 - **Businesses:** each pays its income into BuckMe every in-game day.
 
 Install:
