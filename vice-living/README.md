@@ -6,7 +6,7 @@ Vice Living adds six apps to the iFruit phone's home screen: **Real Estate**, **
 
 - **Homes:** buy one outright, or as a cheaper fixer-upper. You can look inside before you buy, go there, go inside once it's yours, and sell it for 70%.
 - **Furniture:** bought inside a home you own. It goes into that home's storage until you place it with Rearrange House.
-- **Cars:** delivered beside you and kept in your garage with their paint and parts. You can bring any saved car to you.
+- **Cars:** delivered beside you (or to the road outside when you're indoors) and kept with their paint and parts. Bring any saved car to you, or sell it: 60% of what you paid, 10% of its price for one taken off the street.
 - **Garages:** about 140 house garages across the map that no mission uses, for sale under Real Estate > Garages. A garage on a home's lot comes with that home.
 - **Businesses:** shops, restaurants, gas stations, motels and clubs. Each pays its income into BuckMe every in-game day.
 - **Clothes (Boutique):** every piece of the game's wardrobe, about 4,800 of them, the ones no store sells too. That covers T-shirts, shirts, hoodies, jackets, pants, dresses, swimwear, shoes, hats, glasses, masks, watches, jewellery and more. Jason's and Lucia's are listed apart. A piece you buy goes straight into the wardrobe of the lead you're playing, and you put it on at a wardrobe or in any clothes store's changing room. Another lead's pieces can be browsed but are bought as that lead.
@@ -63,6 +63,8 @@ Owned garages have a car marker on the map.
 ## Insurance
 
 A car of yours that's blown up, or sunk if it isn't a boat, is wrecked. It stays where it is and doesn't come back by itself, and **Bring It Here** and parking turn it away. In **Cars > My Garage** it shows as **Wrecked**: **Claim Insurance** costs 5% of what the car cost (its list price for a car you took off the street), at least $500, and delivers it beside you, repaired, with its paint and parts.
+
+Indoors, a car you buy, bring or claim goes to the nearest road outside, facing the way it runs, never into the room.
 
 ## Rearrange House
 

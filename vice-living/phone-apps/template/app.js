@@ -212,7 +212,9 @@ const VIEWS = {
       const kept = x.in ? (C.garages || []).find((g) => g.id === x.in) : null;
       return page(x.name, hero(photo(x.key), x.name) + `<div class="line">${esc(x.model)}</div><div class="price">${esc(x.where)}</div>` +
         (kept ? btn('Go to ' + kept.name, `ask('garages','go',${JSON.stringify(kept.id).replace(/"/g, '&quot;')},'Going there')`) : '') +
-        btn('Bring It Here', `ask('garage','bring','${x.i}','Bringing it')`, kept ? 'sv-outline' : ''), bank());
+        btn('Bring It Here', `ask('garage','bring','${x.i}','Bringing it')`, kept ? 'sv-outline' : '') +
+        btn('Sell · ' + money(x.sells), `confirm2(this, () => ask('garage','sell','${x.i}','Selling'), 'Press again to sell')`, 'sv-outline') +
+        `<div class="note">${x.papers ? 'Sells for 60% of what you paid.' : 'Taken off the street, no papers: sells for 10% of its price.'}</div>`, bank());
     }
     if (h[0] === 'cat') {
       const list = dealer.filter((x) => x.cat === h[1]).sort((a, b) => a.price - b.price);
