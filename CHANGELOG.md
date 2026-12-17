@@ -1,0 +1,48 @@
+# Changelog
+
+Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
+
+## v1.9: insurance, installer, phone fix
+- **Insurance:** a car of yours that's blown up (or sunk, if it isn't a boat) is wrecked. It no longer comes back whole by itself once you've been away. Open it in **Cars > My Garage** and **Claim Insurance** (5% of what it cost, at least $500): it's delivered beside you, repaired, with its paint and parts.
+- **Fix (issue #1):** the phone froze or stayed blank after switching between apps (Boutique and Furniture most often) until the game was restarted. B on an app's first page now leaves the app instead of going back into the previous app's page.
+- **phone-kit fixes**, applied by the installer to your own copy of phone-kit 0.3.0 (the old file is kept beside it): an app's frames are let go when you switch apps, and a slow first frame no longer closes the app.
+- **Installer:** `Install.cmd`. Drag the runner folder onto it, or run it and type the folder. It copies and checks every file and puts the six apps on the phone. Python is no longer needed.
+- **Fix:** the phone apps couldn't read their data when the runner folder wasn't named `vodka-win64`.
+- **Cars:** a car kept in a garage has a **Go to** button for that garage.
+- **Garages:** a car taken out comes out on the driveway beside the door when something's parked in front, not out on the street. A 15th home garage (House 1, Kelly County) now comes with its home, with its photo, and three garage doors were corrected.
+
+## v1.8: garages
+- About 140 house garages that no mission uses are for sale in **Real Estate > Garages**, with photos, by area. Drive up to the door to park; take cars out on foot. Sell for 70% once empty.
+- A garage on a home's lot comes with the home.
+- Fix: a car with a lot of parts could disappear from your car list after a restart.
+
+## v1.7.1: Project ReVIve support
+- A loader (`ViceLiving-ReVIve-loader.zip`) so the mod runs on Project ReVIve too.
+
+## v1.7: shared storage, sorting
+- One storage for all your homes: place a piece stored in another home and it moves here.
+- Buy mode sorts by name or price.
+
+## v1.6: Boutique, catalogue photos, Copy
+- **Boutique** app: every piece of the wardrobe, Jason's and Lucia's.
+- Buy mode shows a photo of each piece. **Copy** (G / R3) opens Buy on the piece you point at.
+
+## v1.5: buy mode and colours
+- **Buy mode** in Rearrange: the whole catalogue at the crosshair.
+- **Colour**: step any piece through the game's own colours.
+- Selling a home pays back half of what its furniture cost.
+
+## v1.4: put the house's things back
+- Home or D-pad up twice puts the house's own furniture back where it was.
+
+## v1.3: sit anywhere at home
+- Sit on the house's own chairs, sofas and stools. Fixed: Stand Up sometimes stopped working.
+
+## v1.2 and v1.2.1: hang, snap, undo, sit
+- Pictures and mirrors hang on walls. Pieces snap flush to walls. Undo. What stands on a table moves with it.
+
+## v1.1
+- Furniture only goes where it fits; nothing passes through windows.
+
+## v1.0
+- First release: Real Estate, Cars, Furniture, Businesses and Rearrange House, plus the Character Creator.

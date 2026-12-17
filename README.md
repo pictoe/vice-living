@@ -1,53 +1,72 @@
 # Vice Living
 
-Two mods for GTA VI on PC: **Vice Living**, which puts five shopping apps on the game's own phone and lets you live in what you buy, and the **Character Creator**, a menu that gives Jason and Lucia a new face, skin, eyes and body parts.
+Two mods for GTA VI on PC: **Vice Living**, which puts six shopping apps on the game's own phone and lets you live in what you buy, and the **Character Creator**, a menu that gives Jason and Lucia a new face, skin, eyes and body parts.
 
 They're separate: install either one, or both.
 
+**[Download](../../releases/latest)** · [Install](#install) · [What's in it](#vice-living) · [Character Creator](#character-creator) · [Problems?](#problems) · [Changelog](CHANGELOG.md)
+
+<p align="center">
+  <img src="docs/img/realestate.jpg" width="19%" alt="Real Estate app on the in-game phone">
+  <img src="docs/img/garages.jpg" width="19%" alt="Garages for sale">
+  <img src="docs/img/cars.jpg" width="19%" alt="Cars app">
+  <img src="docs/img/furniture.jpg" width="19%" alt="Furniture app">
+  <img src="docs/img/boutique.jpg" width="19%" alt="Boutique app">
+</p>
+
 ## Download
 
-Get the zips from the [Releases](../../releases) page:
+Get the zips from the [latest release](../../releases/latest):
 
-- **ViceLiving.zip**: the mod, its data, every photo the phone apps show, and the app installer.
-- **CharacterCreator.zip**: the mod and its parts catalogue.
+| Zip | What's in it |
+|---|---|
+| **ViceLiving.zip** | The mod, its data, every photo the phone apps show, and `Install.cmd`. |
+| **CharacterCreator.zip** | The mod and its parts catalogue. |
+| **ViceLiving-ReVIve-loader.zip** | Only for [Project ReVIve](https://github.com/VictoryX-dev/Revive): the loader it needs. |
 
 ## What you need
 
-- The game running on PC through VODKA (or another runner) with **ViceHook**, which loads `.asi` mods from the runner's `mods\` folder.
+- The game running on PC through VODKA (or another runner) with **ViceHook** 0.3.2 or newer, which loads `.asi` mods from the runner's `mods\` folder.
 - For Vice Living's phone apps: [VISE](https://github.com/letilav0/VISE) 0.5.2 or newer and [phone-kit](https://github.com/dazacode/phone-kit) 0.3.0.
-- For the app installer: Python 3.
 
 Kerosene doesn't need to be installed: the parts of it the mods use are built into them.
 
+## Install
+
+**Vice Living**
+
+1. Close the game and unzip **ViceLiving.zip**.
+2. Drag your runner folder (the one with `mods\` in it, such as `vodka-win64`) onto **Install.cmd**, or double-click it and type the folder.
+
+It copies the mod, checks every file, and puts the six apps on the phone (behind the home screen's **Next Page** tile). Updating works the same way and keeps your homes, furniture, cars and garages.
+
+<details><summary>Installing by hand</summary>
+
+1. Copy what's in the zip's `mods` folder (`ViceLiving.asi` and the `ViceLiving` folder) into the runner's `mods\` folder.
+2. Install the apps with Python 3: `python phone-apps\install.py <runner folder>`. It writes them to `scripts\phone_kit\apps\living-*`, with their photos.
+3. Python skips the phone-kit fixes `Install.cmd` makes (see [Problems](#problems)).
+</details>
+
+**Character Creator:** unzip **CharacterCreator.zip** and copy what's in its `mods` folder into the runner's `mods\` folder.
+
 ## Vice Living
 
-Six apps on the iFruit phone: **Real Estate**, **Cars**, **Furniture**, **Businesses**, **Rearrange House** and **Boutique** (every piece of the wardrobe, for Jason and Lucia).
+Six apps on the iFruit phone. The phone is the shop: you buy, sell and travel there. Everything else happens in the world: look at something and press **E** or **D-pad right** (hold for the second action).
 
-- **Homes:** buy one outright or as a cheaper fixer-upper. Look inside first, go there, go inside, and sell it for 70%.
-- **Living there:** no menus. Look at something and press **E** or **D-pad right**:
-  - the front door;
-  - a wall safe for your cash;
-  - beds to sleep in;
-  - a tool for each repair job (a broom, a mop bucket, a toolbox and more).
-- **Furniture:** goes into the home's storage. Place it with Rearrange House.
-- **Rearrange House:** a free camera over your home, as in The Sims. Move, turn and put away anything, the house's own furniture too.
-  - Hang pictures and mirrors on walls.
-  - Pieces snap flush to a wall.
-  - What stands on a table moves with it.
-  - Backspace or D-pad down undoes.
-  - Home or D-pad up, twice, puts the house's own things back.
-  - Buy mode: browse the whole furniture catalogue with the real piece at the crosshair, and buy it where it stands.
-  - Colour: step any piece through the game's own colours.
-- **Chairs and sofas:** sit on them, the house's own ones too; hold to move yours.
-- **Cars:** delivered beside you and kept in your garage with their paint and parts. Bring any of them to you.
-- **Garages:** about 140 house garages no mission uses, for sale in Real Estate. Drive up to the door to park; take cars out on foot. A garage on a home's lot comes with that home.
-- **Businesses:** each pays its income into BuckMe every in-game day.
+| App | What you do with it |
+|---|---|
+| **Real Estate** | Buy a home outright or as a cheaper fixer-upper, look inside first, go there, sell for 70%. **Garages:** about 140 house garages no mission uses, with photos. A garage on a home's lot comes with the home. |
+| **Cars** | Buy any car; it's delivered beside you and kept with its paint and parts. Bring any of your cars to you, or go to the garage it's parked in. A wrecked car comes back through an insurance claim. |
+| **Furniture** | About 1,900 pieces, by room. They go into your home's storage. |
+| **Rearrange House** | A free camera over your home, as in The Sims. Move, turn, colour and put away anything, the house's own furniture too. Buy mode puts the real piece at the crosshair. |
+| **Businesses** | Each pays its income into BuckMe every in-game day. |
+| **Boutique** | Every piece of the wardrobe (about 4,800, the ones no store sells too), Jason's and Lucia's. |
 
-Install:
+**At home:** the front door, a wall safe for your cash, beds to sleep in, a repair tool for each fixer-upper job, and every chair and sofa to sit on.
 
-1. Unzip **ViceLiving.zip**.
-2. Copy what's in its `mods` folder (`ViceLiving.asi` and the `ViceLiving` folder) into the runner's `mods\` folder.
-3. Install the apps: `python phone-apps\install.py <runner folder>`. It writes them to `scripts\phone_kit\apps\living-*`, with their photos.
+**Garages:** drive up to the door and press E / D-pad right to park. On foot at the door, E takes a car out (hold for the next one).
+
+**Rearrange House keys:** Backspace / D-pad down undoes; Home / D-pad up twice puts the house's own things back; F / D-pad right opens Buy mode; V / D-pad left changes colour; G / R3 copies the piece you point at.
 
 How each part works: [vice-living/README.md](vice-living/README.md).
 
@@ -57,9 +76,22 @@ Pick a face, skin tone, eyes, lashes, teeth and body parts from any adult charac
 
 **End** opens the menu (on a controller, **RB + D-pad right**).
 
-Install: unzip **CharacterCreator.zip**, then copy what's in its `mods` folder into the runner's `mods\` folder. Your picks and saved looks are written to `mods\CharacterCreator\creator.ini`.
+Your picks and saved looks are written to `mods\CharacterCreator\creator.ini`.
 
 More: [character-creator/README.md](character-creator/README.md).
+
+## Problems?
+
+| What happens | What to do |
+|---|---|
+| The phone stays blank or grey after switching apps | Fixed in v1.9 ([#1](../../issues/1)). Run the new `Install.cmd`. |
+| The apps don't show on the phone | VISE and phone-kit must be installed first; then run `Install.cmd` again. They're behind the home screen's **Next Page** tile. |
+| An app opens but its lists stay empty | Run `Install.cmd` again from the runner folder you play from: the apps point at that folder by name. |
+| Nothing happens in game | Check `mods\ViceHook.log` for a "Vice Living ready" line. ViceHook 0.3.2 or newer is needed. |
+
+**phone-kit fixes:** `Install.cmd` changes two lines in your own `scripts\phone_kit_runtime.luau` (phone-kit 0.3.0), keeping the old file as `phone_kit_runtime.luau.before-vice-living`. An app's frames are let go when you switch apps, and the handset gets 8 seconds instead of 1.5 to show a slow first frame. To leave phone-kit as it is, run `powershell -ExecutionPolicy Bypass -File install.ps1 -NoPhoneKitFix` instead.
+
+Found a bug? [Open an issue](../../issues/new) with what you did and the end of `mods\ViceHook.log`.
 
 ## Building from source
 
