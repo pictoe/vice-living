@@ -2,6 +2,9 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.9.2: your cars on the map
+- Each car of yours left out in the world has the game's own **Parked Vehicle** marker on the map, so you can find where you left it. It follows the car, and goes while you drive it, while it's in a garage, or when it's wrecked.
+
 ## v1.9.1: sell your cars
 - **Sell** a car from its page in **Cars > My Garage**: 60% of what you paid. A car you took off the street has no papers and sells for 10% of its price. A wreck has to be claimed first, and you can't sell the car you're sitting in.
 

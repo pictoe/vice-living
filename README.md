@@ -56,7 +56,7 @@ Six apps on the iFruit phone. The phone is the shop: you buy, sell and travel th
 | App | What you do with it |
 |---|---|
 | **Real Estate** | Buy a home outright or as a cheaper fixer-upper, look inside first, go there, sell for 70%. **Garages:** about 140 house garages no mission uses, with photos. A garage on a home's lot comes with the home. |
-| **Cars** | Buy any car; it's delivered beside you and kept with its paint and parts. Bring any of your cars to you, or go to the garage it's parked in. Sell it for 60% of what you paid. A wrecked car comes back through an insurance claim. |
+| **Cars** | Buy any car; it's delivered beside you and kept with its paint and parts. Bring any of your cars to you, or go to the garage it's parked in. Each has a marker on the map. Sell it for 60% of what you paid. A wrecked car comes back through an insurance claim. |
 | **Furniture** | About 1,900 pieces, by room. They go into your home's storage. |
 | **Rearrange House** | A free camera over your home, as in The Sims. Move, turn, colour and put away anything, the house's own furniture too. Buy mode puts the real piece at the crosshair. |
 | **Businesses** | Each pays its income into BuckMe every in-game day. |
