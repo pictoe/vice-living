@@ -118,7 +118,7 @@ std::string g_lastFind;
 // Each side of the room: rays straight out from 0.7 m to 6 m in front of it (clear = nothing there: no house, no fence),
 // ground 3.6 m out near the garage's floor height, and from inside the room a ray at the wall that meets an object right at
 // the wall (the roller door; the walls themselves are the map).
-bool findDoor(const Garage& g, Vector3* spot, float* heading) {
+bool findDoor(const Garage& g, Vector3* spot, float* heading, int force = -1) {
     const float floorZ = g.origin.z + g.mn.z;
     struct S { float x, y, nx, ny, w; };
     const float cx = (g.mn.x + g.mx.x) / 2, cy = (g.mn.y + g.mx.y) / 2;
@@ -126,7 +126,7 @@ bool findDoor(const Garage& g, Vector3* spot, float* heading) {
                         {cx, g.mn.y, 0, -1, g.mx.x - g.mn.x}, {cx, g.mx.y, 0, 1, g.mx.x - g.mn.x}};
     const float c = std::cos(g.yaw), s = std::sin(g.yaw);
     const Vector3 mid = world(g, cx, cy, g.mn.z + 1.2f);
-    SideScore best;
+    SideScore best, forced;
     g_lastFind.clear();
     for (int k = 0; k < 4; ++k) {
         const S& sd = sides[k];
@@ -153,7 +153,9 @@ bool findDoor(const Garage& g, Vector3* spot, float* heading) {
         sc.heading = std::atan2(-nx, ny);  // facing away from the door, ready to drive off
         g_lastFind += util::fmt("side %d: clear %d ground %d door %d score %.1f; ", k, sc.clear, sc.ground ? 1 : 0, sc.doorObj ? 1 : 0, sc.score);
         if (sc.score > best.score) best = sc;
+        if (k == force) forced = sc;
     }
+    if (force >= 0 && force < 4) { *spot = forced.spot, *heading = forced.heading; return true; }  // chosen by eye (dev command side)
     if (best.score < 5.f) return false;  // no side with open ground: nothing streamed yet, or a garage you can't drive to
     *spot = best.spot, *heading = best.heading;
     return true;
@@ -513,6 +515,23 @@ std::string lab(const std::string& sub, const std::string& arg) {
         Vector3 s; float h;
         if (!doorOf(g_all[size_t(i)], &s, &h)) return "door not known";
         return util::fmt("door spot %.2f %.2f %.2f heading %.3f", s.x, s.y, s.z, h);
+    }
+    if (sub == "side") {  // side ID K: its door put on side K (0-3) and you at it, facing it (choosing by eye where the finder can't)
+        const size_t sp = arg.find(' ');
+        const int k = sp == std::string::npos ? -1 : atoi(arg.c_str() + sp + 1);
+        const int gi = find(arg.substr(0, sp));
+        if (gi < 0 || k < 0 || k > 3) return "side ID K (0-3)";
+        const Garage g = g_all[size_t(gi)];
+        jobs::post("garages side", [g, k] {
+            Vector3 spot; float hd;
+            findDoor(g, &spot, &hd, k);
+            rememberDoor(g, spot, hd);
+            const Vector3 f = doorFront(spot, hd);
+            ENTITY::SET_ENTITY_COORDS_NO_OFFSET(game::me(), game::vec(f.x, f.y, f.z + 1.0f), FALSE, FALSE, FALSE, -1.0f);
+            ENTITY::SET_ENTITY_HEADING(game::me(), hd + 3.14159f);
+            util::log("garages: side %d of %s: door %.2f %.2f %.2f %.3f", k, g.label.c_str(), spot.x, spot.y, spot.z, hd);
+        });
+        return "side set";
     }
     if (sub == "find") {  // find the door again now (forgets the old one)
         if (i < 0) return "no such garage";

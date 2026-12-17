@@ -20,9 +20,9 @@ Big purchases are paid from BuckMe (the bank). Pocket cash covers the rest.
 
 ## Install
 
-1. Copy `ViceLiving.asi` into the runner's `mods\` folder.
-2. Copy the `ViceLiving` data folder into the same `mods\` folder. It holds the lists of homes, furniture and places, and the photos (if you have them).
-3. Run `python phone-apps\install.py <runner folder>`. This writes the six apps into `scripts\phone_kit\apps\living-*`.
+Close the game, then drag the runner folder (the one holding `mods\`) onto **Install.cmd**, or double-click it and type the folder. It copies `ViceLiving.asi` and the `ViceLiving` data folder into `mods\`, checks every file, and writes the six apps into `scripts\phone_kit\apps\living-*`. It also fixes two lines in phone-kit 0.3.0 that froze the phone after switching apps, keeping the old file beside it (`-NoPhoneKitFix` skips that).
+
+By hand: copy `ViceLiving.asi` and the `ViceLiving` folder into `mods\`, then run `python phone-apps\install.py <runner folder>`.
 
 ### Project ReVIve
 
@@ -59,6 +59,10 @@ Buy a garage in **Real Estate > Garages**. They're listed by area, cheapest firs
 - **Sell:** from the garage's page, for 70% of what you paid. Take the cars out first. A home's garage goes when you sell the home, and any cars in it go back to your car list, where **Bring It Here** fetches them.
 
 Owned garages have a car marker on the map.
+
+## Insurance
+
+A car of yours that's blown up, or sunk if it isn't a boat, is wrecked. It stays where it is and doesn't come back by itself, and **Bring It Here** and parking turn it away. In **Cars > My Garage** it shows as **Wrecked**: **Claim Insurance** costs 5% of what the car cost (its list price for a car you took off the street), at least $500, and delivers it beside you, repaired, with its paint and parts.
 
 ## Rearrange House
 

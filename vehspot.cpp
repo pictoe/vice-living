@@ -8,6 +8,7 @@ namespace {
 std::vector<Vehicle> g_spawned;  // none here: this mod keeps its own cars (garage.cpp)
 Vehicle g_last;
 int g_place = 0;
+bool g_onRoad = false;  // the last spot found was a road slot
 constexpr uint64_t kGetModelDimensions = 0x2FAB58182347222Aull;
 constexpr float kGap = 1.2f;  // clear space kept between two vehicles' boxes
 
@@ -112,12 +113,12 @@ bool clear(const Box& b, const std::vector<Box>& obs) {
 // nearest roads ahead of you, nose to tail, facing the way the road runs (z: the road). Empty when the game gives
 // nothing sensible.
 constexpr uint64_t kClosestNode = 0x34DBCCABDC3002B3ull;
-std::vector<Spot> roadSlots(const Vector3& from, float heading, const Footprint& fp) {
+std::vector<Spot> roadSlots(const Vector3& from, float heading, const Footprint& fp, float reach = 40.f) {
     std::vector<Spot> out;
     if (!game::nativeOk(kClosestNode)) return out;
     std::vector<Spot> nodes;
     const float fx = -std::sin(heading), fy = std::cos(heading);
-    for (float ahead : {8.f, 18.f, 0.f, 30.f}) {
+    for (float ahead : {8.f, 18.f, 0.f, 30.f, -15.f}) {
         alignas(16) float pos[8] = {};
         alignas(16) float hdg[4] = {};
         const Vector3 probe = game::vec(from.x + fx * ahead, from.y + fy * ahead, from.z);
@@ -127,7 +128,7 @@ std::vector<Spot> roadSlots(const Vector3& from, float heading, const Footprint&
         if (!std::isfinite(pos[0]) || !std::isfinite(pos[1]) || !std::isfinite(pos[2]) || !std::isfinite(h)) continue;
         if (std::fabs(h) > 6.3f) h *= 0.0174533f;  // degrees, as in GTA V
         const float d = std::hypot(pos[0] - from.x, pos[1] - from.y);
-        if (d > 40.f || std::fabs(pos[2] - from.z) > 8.f) continue;
+        if (d > reach || std::fabs(pos[2] - from.z) > 8.f) continue;
         bool dup = false;
         for (const Spot& n : nodes) dup = dup || std::hypot(n.pos.x - pos[0], n.pos.y - pos[1]) < 3.f;
         if (!dup) nodes.push_back(Spot{game::vec(pos[0], pos[1], pos[2]), h, pos[2], true});
@@ -151,6 +152,7 @@ std::vector<Spot> roadSlots(const Vector3& from, float heading, const Footprint&
 // the model's own base height, when that ground is on your level. False when nothing nearby is clear: a crowded spot
 // makes nothing rather than an overlap.
 bool findSpot(const Footprint& fp, bool sideFirst, Spot* out) {
+    g_onRoad = false;
     Ped me = game::me();
     if (!game::exists(me)) return false;
     const Vehicle mine = game::vehicle();
@@ -165,10 +167,16 @@ bool findSpot(const Footprint& fp, bool sideFirst, Spot* out) {
     float baseZ = rp.z - rf.bottom;
     { float gz; if (game::groundZ(rp, &gz) && gz <= rp.z + 0.5f && gz > rp.z - rf.bottom - 3.f) baseZ = gz; }
 
-    if (g_place == 1 && ui::settings.experimental) {
-        for (const Spot& s : roadSlots(rp, rh, fp)) {
+    // Indoors (a home, a shop): never in the room with you (v1.9; it was put down beside the sofa). The nearest road
+    // outside first, facing the way it runs, then a spot near you that's outdoors; nothing at all rather than inside.
+    const bool indoors = INTERIOR::GET_INTERIOR_FROM_ENTITY(ref) != 0 || INTERIOR::GET_INTERIOR_AT_COORDS(rp) != 0;
+    auto outdoors = [&](float x, float y, float z) { return !indoors || INTERIOR::GET_INTERIOR_AT_COORDS(game::vec(x, y, z + 1.f)) == 0; };
+    if ((g_place == 1 && ui::settings.experimental) || indoors) {
+        for (const Spot& s : roadSlots(rp, rh, fp, indoors ? 90.f : 40.f)) {
+            if (!outdoors(s.pos.x, s.pos.y, s.ground)) continue;
             if (clear(Box{s.pos.x, s.pos.y, s.ground + fp.bottom, s.heading, fp.halfLen, fp.halfWid}, obs)) {
                 *out = s;
+                g_onRoad = true;
                 util::log("spawn: on the road, %.1f m from you", std::hypot(s.pos.x - rp.x, s.pos.y - rp.y));
                 return true;
             }
@@ -206,6 +214,7 @@ bool findSpot(const Footprint& fp, bool sideFirst, Spot* out) {
         if (rank >= bestRank) continue;
         const float ground = rank == 0 ? gz : baseZ;
         if (!clear(Box{x, y, ground + fp.bottom, rh, fp.halfLen, fp.halfWid}, obs)) continue;
+        if (!outdoors(x, y, ground)) continue;
         *out = Spot{game::vec(x, y, ground + fp.bottom + 0.35f), rh, ground, rank == 0};
         bestRank = rank;
         if (rank == 0) break;
@@ -236,6 +245,7 @@ std::vector<Vehicle> removeNow(const std::vector<Vehicle>& which) {
 
 // Vehicles just made, watched by tick for their first second.
 }  // namespace
+bool lastOnRoad() { return g_onRoad; }
 float baseHeight(const Entity& v) { return footprint(game::modelOf(v)).bottom; }
 float halfLength(const Vehicle& v) { return footprint(game::modelOf(v)).halfLen; }
 bool spotFor(uint64_t key, Vector3* pos, float* heading) {
