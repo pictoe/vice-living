@@ -5,6 +5,8 @@
 //  * Your cars stay where you left them: a saved car you got out of is remembered where it stands; when you go far
 //    away it's taken out of the world, and it's back in the same place, with its parts, when you return.
 //  * Bring It Here: any saved car, next to you, at once.
+//  * Selling (2026-12-17): the Cars app sells a car of yours for 60% of what you paid; one taken off the street (no
+//    papers) for 10% of its list price. Not a wreck (claim it first), not the one you're sitting in.
 //  * Insurance (2026-12-17): a car of yours that's destroyed (or sunk, not being a boat) is wrecked: it no longer comes
 //    back by itself. The Cars app claims it: 5% of what it cost (at least $500) and it's delivered beside you, repaired,
 //    with all its parts. (Before, a wreck came back whole for nothing once you'd been away from it.)
@@ -119,6 +121,12 @@ int64_t claimFee(const Car& c) {
     if (base <= 0) base = 50000;  // not for sale (police, military): as a mid-range car
     return std::max<int64_t>(500, (base / 20 + 50) / 100 * 100);
 }
+int64_t sellsFor(const Car& c) {
+    if (c.paid > 0) return (c.paid * 6 / 10 + 50) / 100 * 100;
+    const models::Model* m = models::find(models::VEHICLES, c.key);
+    const int64_t list = m ? priceOf(*m) : 0;
+    return (list / 10 + 50) / 100 * 100;  // no papers
+}
 bool isBoat(uint64_t key) {
     const models::Model* m = models::find(models::VEHICLES, key);
     return m && m->category == "Boats";
@@ -200,6 +208,26 @@ void claim(int i) {
         c.wrecked = false, c.placed = true, c.at = at, c.heading = hd, c.in.clear();
         save();
         util::notify("Insurance paid out: %s is %s, repaired (%s, %s)", c.name.c_str(), besideText(at).c_str(), homes::moneyText(fee).c_str(), how.c_str());
+        ui::refresh();
+    });
+}
+
+void sell(int i) {
+    jobs::post("Selling a car", [i] {
+        if (i < 0 || i >= int(g_cars.size())) return;
+        Car& c = g_cars[size_t(i)];
+        if (c.wrecked) return util::notify("%s is wrecked: claim it on insurance first", c.name.c_str());
+        if (c.v.valid() && game::exists(c.v) && game::vehicle() == c.v) return util::notify("Get out of %s first", c.name.c_str());
+        const int64_t back = sellsFor(c);
+        const std::string name = c.name;
+        unmake(i);
+        if (c.v.valid() && game::exists(c.v)) return util::notify("Couldn't take %s away: try again", name.c_str());
+        g_cars.erase(g_cars.begin() + i);
+        if (g_cur >= int(g_cars.size())) g_cur = -1;
+        save();
+        homes::refundBank(back);
+        util::log("garage: sold %s for %lld", name.c_str(), (long long)back);
+        util::notify("Sold %s: %s back to BuckMe", name.c_str(), homes::moneyText(back).c_str());
         ui::refresh();
     });
 }
@@ -446,6 +474,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
     if (sub == "getout") { TASK::TASK_LEAVE_VEHICLE(game::me(), game::vehicle(), 0, Entity{}, 0, 0); return "out"; }
     if (sub == "bring") { bringHere(atoi(arg.c_str())); return "bringing"; }
     if (sub == "claim") { claim(atoi(arg.c_str())); return "claiming"; }
+    if (sub == "sell") { sell(atoi(arg.c_str())); return "selling"; }
     if (sub == "wreck") {  // test: blow car N up where it stands
         const int i = atoi(arg.c_str());
         if (i < 0 || i >= int(g_cars.size()) || !g_cars[size_t(i)].v.valid() || !game::exists(g_cars[size_t(i)].v)) return "not in the world";
@@ -474,7 +503,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
             if (m.name == arg) return util::fmt("%s (%s): %lld", arg.c_str(), m.category.c_str(), (long long)priceOf(m));
         return "no such model";
     }
-    return "garage list|save NAME|bring N|claim N|wreck N|state N|buy MODEL|price MODEL";
+    return "garage list|save NAME|bring N|claim N|sell N|wreck N|state N|buy MODEL|price MODEL";
 }
 
 int phonePage() { return g_phone; }  // Phone: the Cars app
@@ -593,9 +622,10 @@ std::string phoneJson() {
         }
     s += "],\"cars\":[";
     for (size_t i = 0; i < g_cars.size(); ++i)
-        s += util::fmt("%s{\"i\":%zu,\"name\":%s,\"model\":%s,\"key\":\"%016llx\",\"where\":%s,\"in\":%s,\"wrecked\":%d,\"claim\":%lld}", i ? "," : "", i,
+        s += util::fmt("%s{\"i\":%zu,\"name\":%s,\"model\":%s,\"key\":\"%016llx\",\"where\":%s,\"in\":%s,\"wrecked\":%d,\"claim\":%lld,\"sells\":%lld,\"papers\":%d}", i ? "," : "", i,
                        phone::js(g_cars[i].name).c_str(), phone::js(modelName(g_cars[i].key)).c_str(), (unsigned long long)g_cars[i].key,
-                       phone::js(whereText(g_cars[i])).c_str(), phone::js(g_cars[i].in).c_str(), g_cars[i].wrecked ? 1 : 0, (long long)claimFee(g_cars[i]));
+                       phone::js(whereText(g_cars[i])).c_str(), phone::js(g_cars[i].in).c_str(), g_cars[i].wrecked ? 1 : 0, (long long)claimFee(g_cars[i]),
+                       (long long)sellsFor(g_cars[i]), g_cars[i].paid > 0 ? 1 : 0);
     return s + "]";
 }
 std::string phoneAct(const std::string& act, const std::string& id) {
@@ -612,6 +642,12 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         if (g_cars[size_t(i)].wrecked) return g_cars[size_t(i)].name + " is wrecked: claim it on insurance";
         bringHere(i);
         return "Bringing " + g_cars[size_t(i)].name;
+    }
+    if (act == "sell") {
+        const int i = atoi(id.c_str());
+        if (i < 0 || i >= int(g_cars.size())) return "No such car";
+        sell(i);
+        return "Selling " + g_cars[size_t(i)].name;
     }
     if (act == "claim") {
         const int i = atoi(id.c_str());
