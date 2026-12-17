@@ -2,6 +2,9 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.9.1: sell your cars
+- **Sell** a car from its page in **Cars > My Garage**: 60% of what you paid. A car you took off the street has no papers and sells for 10% of its price. A wreck has to be claimed first, and you can't sell the car you're sitting in.
+
 ## v1.9: insurance, installer, phone fix
 - **Insurance:** a car of yours that's blown up (or sunk, if it isn't a boat) is wrecked. It no longer comes back whole by itself once you've been away. Open it in **Cars > My Garage** and **Claim Insurance** (5% of what it cost, at least $500): it's delivered beside you, repaired, with its paint and parts.
 - **Fix (issue #1):** the phone froze or stayed blank after switching between apps (Boutique and Furniture most often) until the game was restarted. B on an app's first page now leaves the app instead of going back into the previous app's page.

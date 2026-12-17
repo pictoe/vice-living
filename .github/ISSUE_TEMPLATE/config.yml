@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Install help
+    url: https://github.com/pictoe/vice-living#problems
+    about: Common problems and what to do, in the README.

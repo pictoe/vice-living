@@ -1,0 +1,34 @@
+name: Bug report
+description: Something in Vice Living or the Character Creator doesn't work
+labels: [bug]
+body:
+  - type: dropdown
+    id: mod
+    attributes:
+      label: Which mod
+      options: [Vice Living, Character Creator, Both]
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Mod version
+      description: From the release you downloaded, e.g. v1.9.1
+    validations: { required: true }
+  - type: input
+    id: runner
+    attributes:
+      label: Runner and loader
+      description: e.g. VODKA 0.7.7 with ViceHook 0.3.2, or Project ReVIve dev-2026.12.13-99. For the phone apps, the VISE and phone-kit versions too.
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, step by step, what you expected, and what happened instead.
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes:
+      label: The end of the log
+      description: The last 50 lines or so of `mods\ViceHook.log` in your runner folder, right after it happened. For phone app problems, `phone_kit_host.log` too.
+      render: text
