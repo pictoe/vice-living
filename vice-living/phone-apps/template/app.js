@@ -24,20 +24,28 @@ async function ask(what, act, id, label) {
   if (busy) return;
   busy = true;
   const seq = Date.now();
+  // A trip (Look Inside, Go Home, Go Outside, Go There) waits in Vice Living until the phone is put away, so the app goes
+  // back to the home screen for it without waiting for the answer: phone-kit's file reads can lag on a page with a big photo.
+  const trip = (what === 'homes' && (act === 'look' || act === 'enter' || act === 'go')) || ((what === 'biz' || what === 'garages') && act === 'go');
+  let away = false;
   toast(label + '…');
   try {
     await phone.call('file.append', 'requests', `${seq}|${what}|${act}|${id}\n`);
+    if (trip) { busy = false; phone.close(); return; }
     for (let k = 0; k < 30; k++) {
       await new Promise((r) => setTimeout(r, 200));
       try {
         const r = JSON.parse(await phone.call('file.read', 'results'));
-        if (r.seq === seq) { toast(r.text); break; }
+        if (r.seq === seq) { toast(r.text); away = /^Put the phone away/.test(r.text); break; }
       } catch (e) {}
     }
   } catch (e) {
     toast('Vice Living didn\'t answer: is ViceLiving.asi in the mods folder?');
   }
   busy = false;
+  // Look Inside / Go There wait until the phone is put away (a teleport with it in your hand leaves it stuck on screen,
+  // issue #2): back to the phone's home screen, where B (R) puts it away and the trip starts.
+  if (away) { phone.close(); return; }
   setTimeout(load, 3000);
 }
 

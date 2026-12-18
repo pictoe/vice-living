@@ -235,8 +235,13 @@ void goTo(int i) {
         r.mode = teleport::Mode::Ground;
         r.quiet = true, r.label = g.label;
         bool ok = false;
+        // Your own garage: at the door, to park. One that isn't yours: out on the street in front, facing it (v1.11.1). At
+        // a stranger's garage door you're in their yard, and the owner may attack (Garage 1, Port Gellhorn: wasted in 15 s).
+        const bool mine = owned(g);
         if (known) {
-            r.to = doorFront(spot, hd), r.heading = true, r.headingRad = hd + 3.14159f;  // facing the door
+            const float out = mine ? 2.0f : 16.0f;
+            r.to = game::vec(spot.x + std::sin(hd) * out, spot.y - std::cos(hd) * out, spot.z);
+            r.heading = true, r.headingRad = hd + 3.14159f;  // facing the door
             ok = teleport::land(r).ok;
         } else {
             // 25 m off it, north first; another side when the ground there doesn't load (a mansion's roof, the sea)
@@ -247,7 +252,8 @@ void goTo(int i) {
             WAIT(1500);  // its collision
             if (findDoor(g, &spot, &hd)) {
                 rememberDoor(g, spot, hd);
-                const Vector3 f = doorFront(spot, hd);
+                const float out = mine ? 2.0f : 16.0f;
+                const Vector3 f = game::vec(spot.x + std::sin(hd) * out, spot.y - std::cos(hd) * out, spot.z);
                 ENTITY::SET_ENTITY_COORDS_NO_OFFSET(game::me(), game::vec(f.x, f.y, f.z + 1.0f), FALSE, FALSE, FALSE, -1.0f);
                 ENTITY::SET_ENTITY_HEADING(game::me(), hd + 3.14159f);
             }

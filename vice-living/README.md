@@ -4,7 +4,7 @@ Buy homes, furniture, businesses, cars and clothes from the game's own phone, th
 
 Vice Living adds six apps to the iFruit phone's home screen: **Real Estate**, **Cars**, **Furniture**, **Businesses**, **Rearrange House** and **Boutique**. Each one lists what you can buy, with the price and the details.
 
-- **Homes:** buy one outright, or as a cheaper fixer-upper. You can look inside before you buy, go there, go inside once it's yours, and sell it for 70%.
+- **Homes:** buy one outright, or as a cheaper fixer-upper. You can look inside before you buy, go there, go inside once it's yours, and sell it for 70%. A trip from the phone starts when you put the phone away.
 - **Furniture:** bought inside a home you own. It goes into that home's storage until you place it with Rearrange House.
 - **Cars:** delivered beside you (or to the road outside when you're indoors) and kept with their paint and parts. Each one left out in the world has a car marker on the map ("Parked Vehicle"). Bring any saved car to you, or sell it: 60% of what you paid, 10% of its price for one taken off the street.
 - **Garages:** about 140 house garages across the map that no mission uses, for sale under Real Estate > Garages. A garage on a home's lot comes with that home.
