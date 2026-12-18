@@ -2,6 +2,10 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.11: purchases paid the game's way
+- **Fix:** buying a home, furniture, a car, a garage, a business, clothes or an insurance claim now takes the money the way a store does, through the game's own spending. Before, the mod wrote the new balance in by hand, and a hand-written BuckMe can make the game refuse bank payments (the ATM, store purchases charged to BuckMe) until you reload. If that happened to you, loading your save puts it right.
+- Putting cash in a home's wall safe goes the same way, and you can now put in every last dollar.
+
 ## v1.10.1: what furniture is for
 - A piece's page in **Furniture** now says what it does once placed: a bed to sleep in, a seat to sit on, or a wardrobe to change clothes at.
 

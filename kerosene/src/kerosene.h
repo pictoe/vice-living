@@ -216,6 +216,11 @@ uint32_t slotFor(const Ped& story, uint32_t item, const uint64_t wardrobe[2], in
 bool bankCreditSupported(std::string* why = nullptr);
 Result creditBank(int64_t amount, int64_t* before = nullptr, int64_t* after = nullptr);
 Result topUpBank(int64_t target, int64_t* before = nullptr, int64_t* after = nullptr);  // up to target, never down (WouldLower)
+// Money out of your story character's cash or BuckMe by the game's own removal, as a purchase spends it, so the balance the
+// game shows and the real one stay the same. All or nothing (Refused when there isn't enough). wait: until the getter drops
+// (worker fiber; Unconfirmed after 3 s); without it, Ok once the game has taken the transaction.
+bool debitSupported(std::string* why = nullptr);
+Result debit(Bucket bucket, int64_t amount, int64_t* before = nullptr, int64_t* after = nullptr, bool wait = false);
 }  // namespace wallet
 // Vehicle mod parts read through the game's own code (vehmods.cpp): research for the lab command `vmod`.
 namespace vmods {

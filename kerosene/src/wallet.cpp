@@ -140,6 +140,20 @@ using CommitFn = void(__fastcall*)(uint64_t query, uint32_t* transaction, uint64
 using FreeFn = void(__fastcall*)(void* p);
 using DeleteTransactionFn = void(__fastcall*)(uint64_t tx, uint32_t freeIt);
 
+// ---- Taking money out (Vice Living, 2026-12-18): the game's own removal, the way a purchase spends, so the balance it shows
+// and the real one stay the same (a hand-written lower number makes the game refuse bank transactions until a reload). The
+// removal search and step, the 0x40-byte removal record and the reason were found by the viper project's bank-balance-editor
+// (viper-community/viper, GPL-3.0); this code is written for Kerosene's own deposit above. Checked separately, like it.
+constexpr uint64_t kFindRemovalsRva = 0x02EC22C0;  // uint8 (query*, uint32 item, int64 amount, SlotList*, definition*, null): what to take from where
+constexpr uint64_t kRemoveRva = 0x01D82990;        // uint8 (tx*, const removal*, uint8 flags)
+constexpr uint32_t kSpendReason = 0x3B8F078Au;     // the reason the game files a removal under
+constexpr uint32_t kRemovalSize = 0x40;            // +0x10 reason, +0x18 the item's 16-byte instance id, +0x28 int64 how many, +0x30 item type
+const Sig kDebitSigs[] = {
+    {uint32_t(kFindRemovalsRva), {0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xEC}},
+    {uint32_t(kRemoveRva), {0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x68, 0x48, 0x8D, 0x44}},
+};
+using RemoveFn = uint8_t(__fastcall*)(uint64_t tx, const uint8_t* removal, uint8_t flags);
+
 // A character's own inventory, as the game files it.
 struct Purse {
     uint64_t inventory = 0, storage = 0, query = 0;
@@ -374,6 +388,57 @@ int guardedBankPay(const Purse& p, int64_t amount, int64_t* fits) {
         if (slots.data && slots.data != slots.own) reinterpret_cast<FreeFn>(g_base + kFreeRva)(slots.data);
         if (transaction != none) return 0;
         return found && slots.count && !*fits ? 4 : 2;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 3;
+    }
+}
+
+// Money out of one bucket, as one transaction. *taken: what the game agreed to take. 0 committed, 1 inventory not ready,
+// 2 refused, 3 fault, 4 not enough there.
+int guardedDebit(const Purse& p, uint32_t bucketHash, int64_t amount, int64_t* taken) {
+    *taken = 0;
+    __try {
+        if (!reinterpret_cast<ReadyFn>(g_base + kReadyRva)(p.id, p.storage)) return 1;
+        void* def = reinterpret_cast<CurrencyDefFn>(g_base + kCurrencyDefRva)(bucketHash);
+        if (!def) return 2;
+        SlotList found;
+        found.capacity = 4;
+        found.count = 0;
+        found.data = found.own;
+        const bool ok = reinterpret_cast<FindSlotsFn>(g_base + kFindRemovalsRva)(p.query, kMoneyItem, amount, &found, def, nullptr) != 0;
+        int64_t there = 0;
+        for (uint32_t k = 0; ok && found.data && k < found.count && k < 64; ++k) there += *reinterpret_cast<const int64_t*>(found.data + k * kSlotSize + 0x20);
+        int rc = 2;
+        if (!ok || !found.count || !found.data || there < amount) {
+            rc = ok && found.count ? 4 : 2;  // all or nothing: a purchase never takes part of the price
+        } else {
+            const uint32_t none = *reinterpret_cast<const uint32_t*>(g_base + kNoTransactionRva);
+            uint32_t transaction = none;
+            uint64_t tx = reinterpret_cast<NewTransactionFn>(g_base + kNewTransactionRva)(p.query, kSpendReason, 0, 0);
+            if (tx) {
+                int64_t queued = 0;
+                for (uint32_t k = 0; k < found.count && k < 64 && queued < amount; ++k) {
+                    const uint8_t* at = found.data + k * kSlotSize;
+                    const int64_t part = std::min(*reinterpret_cast<const int64_t*>(at + 0x20), amount - queued);
+                    if (!*reinterpret_cast<const uint32_t*>(at + 0x30) || !*reinterpret_cast<const uint64_t*>(at) || !*reinterpret_cast<const uint64_t*>(at + 8) ||
+                        !(*reinterpret_cast<const uint64_t*>(at + 0x10) | *reinterpret_cast<const uint64_t*>(at + 0x18)) || part <= 0)
+                        continue;
+                    alignas(16) uint8_t removal[kRemovalSize] = {};
+                    memcpy(removal + 0x10, &kSpendReason, 4);
+                    memcpy(removal + 0x18, at + 0x10, 16);
+                    memcpy(removal + 0x28, &part, 8);
+                    memcpy(removal + 0x30, &kMoneyItem, 4);
+                    if (reinterpret_cast<RemoveFn>(g_base + kRemoveRva)(tx, removal, 0)) queued += part;
+                }
+                if (queued == amount && *reinterpret_cast<const uint32_t*>(tx + kTxChangesOff))
+                    reinterpret_cast<CommitFn>(g_base + kCommitRva)(p.query, &transaction, &tx);
+                else
+                    (*reinterpret_cast<DeleteTransactionFn**>(tx))[3](tx, 1);
+                if (transaction != none) *taken = queued, rc = 0;
+            }
+        }
+        if (found.data && found.data != found.own) reinterpret_cast<FreeFn>(g_base + kFreeRva)(found.data);
+        return rc;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 3;
     }
@@ -891,6 +956,56 @@ Result topUpBank(int64_t target, int64_t* beforeOut, int64_t* afterOut) {
     return creditBank(target - before, nullptr, afterOut);
 }
 
+bool debitSupported(std::string* why) {
+    if (!bankCreditSupported(why)) return false;
+    static int s_state = 0;
+    if (!s_state) {
+        s_state = 1;
+        for (const Sig& s : kDebitSigs) {
+            uint8_t now[12] = {};
+            if (!peek(g_base + s.rva, now, 12) || memcmp(now, s.b, 12) != 0) {
+                util::log("wallet: taking money out is off: the bytes at RVA %08X don't match", s.rva);
+                s_state = -1;
+                break;
+            }
+        }
+    }
+    if (s_state < 0 && why) *why = "the game's spending code isn't the expected one";
+    return s_state > 0;
+}
+
+Result debit(Bucket bucket, int64_t amount, int64_t* beforeOut, int64_t* afterOut, bool wait) {
+    if (amount < 1 || bucket == Bucket::Stash) return Result::Invalid;
+    if (!debitSupported()) return Result::Unsupported;
+    Purse p;
+    const Result r = storyPurse(&p);
+    if (r != Result::Ok) return r;
+    const uint64_t getter = bucket == Bucket::Bank ? kBankRva : kCashRva;
+    int64_t before = 0, taken = 0;
+    if (!guardedBalance(getter, &before)) return faulted("the balance getter");
+    if (beforeOut) *beforeOut = before;
+    if (afterOut) *afterOut = before;
+    if (before < amount) return Result::Refused;
+    const int rc = guardedDebit(p, kBucketHash[int(bucket)], amount, &taken);
+    util::log("wallet: %s %lld: taking out %lld: %s", bucket == Bucket::Bank ? "BuckMe" : "cash", static_cast<long long>(before), static_cast<long long>(amount),
+              rc == 0 ? "taken" : rc == 1 ? "not ready" : rc == 2 ? "refused" : rc == 3 ? "fault" : "not enough there");
+    if (rc == 3) return faulted("taking money out");
+    if (rc == 1) return Result::NotReady;
+    if (rc != 0) return Result::Refused;
+    if (!wait) return Result::Ok;
+    for (int i = 0; i < 30; ++i) {  // booked on the game's own time, as the deposit is
+        WAIT(100);
+        int64_t v = 0;
+        if (!guardedBalance(getter, &v)) return faulted("the balance getter");
+        if (v < before) {
+            if (afterOut) *afterOut = v;
+            util::log("wallet: %s %lld -> %lld after %d ms", bucket == Bucket::Bank ? "BuckMe" : "cash", static_cast<long long>(before), static_cast<long long>(v), (i + 1) * 100);
+            return Result::Ok;
+        }
+    }
+    return Result::Unconfirmed;
+}
+
 #else  // the simulator, and builds that aren't MSVC: nothing to call
 bool supported(std::string* why) {
     if (why) *why = "needs the MSVC build on Windows";
@@ -912,6 +1027,8 @@ uint32_t slotFor(const Ped&, uint32_t, const uint64_t[2], int* places) { if (pla
 bool bankCreditSupported(std::string* why) { return supported(why); }
 Result creditBank(int64_t, int64_t*, int64_t*) { return Result::Unsupported; }
 Result topUpBank(int64_t, int64_t*, int64_t*) { return Result::Unsupported; }
+bool debitSupported(std::string* why) { return supported(why); }
+Result debit(Bucket, int64_t, int64_t*, int64_t*, bool) { return Result::Unsupported; }
 #endif
 
 }  // namespace wallet

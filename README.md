@@ -105,7 +105,7 @@ Both mods compile in parts of [Kerosene](https://github.com/ACDevkit/Kerosene) (
 
 ## Credits and licence
 
-Both mods use Kerosene's code with its developer's permission, under the MIT License, © ACDevkit and the Kerosene contributors (see `kerosene/LICENSE`). The ViceHook SDK is MIT, © Ethan Aldrich; its native list comes from the GTA VI NativeDB (CC BY 4.0). See `kerosene/README.md`. The phone apps run on VISE and phone-kit.
+Both mods use Kerosene's code with its developer's permission, under the MIT License, © ACDevkit and the Kerosene contributors (see `kerosene/LICENSE`). Taking money out the game's way uses the removal step and record that the [viper](https://github.com/viper-community/viper) project's bank-balance-editor found; the code is our own. The ViceHook SDK is MIT, © Ethan Aldrich; its native list comes from the GTA VI NativeDB (CC BY 4.0). See `kerosene/README.md`. The phone apps run on VISE and phone-kit.
 
 The photos in ViceLiving.zip are screenshots taken in the game by the mod's own photo studio.
 
