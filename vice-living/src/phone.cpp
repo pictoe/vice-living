@@ -586,15 +586,62 @@ void shootBiz(int most) {
 double g_nextCatalog = 3.0, g_nextRequests = 0;
 std::string g_lastCatalog;
 long long g_lastSeq = 0;
+
+// When phone-kit can't give the apps their files (issue #3): phone-kit 0.3.0 finds {mods} and {game} by going up from its
+// own scripts\phone_kit folder, and with the runner right on a drive (E:\VODKA) there's no folder above E:\, so it drops
+// every file an app names ("no file catalog in app.json"). The apps then read copies of catalog.json, clothes.json and
+// results.json from scripts\phone_kit\vice-living\ (phone-kit serves that folder to them as web pages), and send their
+// requests as lines in phone_kit_host.log ("[living-...] VL-REQ <seq>|<what>|<act>|<id>", their phone.log), read below.
+// The runner is the folder above mods\ (or plugins\), where VISE keeps vise.log and phone-kit its log.
+std::wstring runnerDir() {
+    std::wstring d = util::dataDir();   // <runner>\mods\ViceLiving\ (or plugins)
+    for (int up = 0; up < 2; ++up) {
+        if (!d.empty() && (d.back() == L'\\' || d.back() == L'/')) d.pop_back();
+        const size_t k = d.find_last_of(L"\\/");
+        if (k == std::wstring::npos) return std::wstring();
+        d.resize(k);
+    }
+    return d + L"\\";
+}
+std::wstring kitDir() {   // empty: no phone-kit apps of ours in this runner
+    static std::wstring s_dir;
+    static double s_checked = -100.0;
+    const double t = GetTickCount64() / 1000.0;
+    if (t - s_checked < 30.0) return s_dir;
+    s_checked = t;
+    const std::wstring r = runnerDir();
+    s_dir.clear();
+    if (r.empty() || GetFileAttributesW((r + L"scripts\\phone_kit\\apps\\living-realestate").c_str()) == INVALID_FILE_ATTRIBUTES) return s_dir;
+    s_dir = r + L"scripts\\phone_kit\\vice-living\\";
+    CreateDirectoryW(s_dir.c_str(), nullptr);
+    return s_dir;
+}
+void mirrorText(const char* name, const std::string& text) {
+    const std::wstring k = kitDir();
+    if (!k.empty()) util::writeFile(k + util::toWide(name), text);
+}
+void mirrorFile(const char* name) {   // a copy of phone\<name> when it's newer than the one there
+    const std::wstring k = kitDir();
+    if (k.empty()) return;
+    const std::wstring from = file(std::string("phone\\") + name), to = k + util::toWide(name);
+    WIN32_FILE_ATTRIBUTE_DATA a{}, b{};
+    if (!GetFileAttributesExW(from.c_str(), GetFileExInfoStandard, &a)) return;
+    if (GetFileAttributesExW(to.c_str(), GetFileExInfoStandard, &b) && CompareFileTime(&b.ftLastWriteTime, &a.ftLastWriteTime) >= 0) return;
+    const std::wstring tmp = to + L".tmp";
+    if (CopyFileW(from.c_str(), tmp.c_str(), FALSE)) MoveFileExW(tmp.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+
 void writeCatalog() {
     int64_t b[4] = {};
     const bool money = wallet::balances(b) == wallet::Result::Ok;
     const std::string s = "{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() + "," + garages::phoneJson() +
                           util::fmt(",\"cash\":%lld,\"bank\":%lld}", money ? (long long)b[0] : -1LL, money ? (long long)b[1] : -1LL);
+    mirrorFile("clothes.json");
     if (s == g_lastCatalog) return;
     g_lastCatalog = s;
     dirs();
     util::writeFile(file("phone\\catalog.json"), s);
+    mirrorText("catalog.json", s);
 }
 // Going somewhere waits until the phone is put away (issue #2, v1.11.1): a teleport with the phone in your hand takes it out
 // of the hand, phone-kit closes its app ("the phone is not in the player's hand") and the game's phone stays on screen and
@@ -625,38 +672,83 @@ void tripTick(double now) {
     util::log("phone app: %s %s %s (phone away): %s", t.what.c_str(), t.act.c_str(), t.id.c_str(), dispatch(t.what, t.act, t.id).c_str());
 }
 
+// One request line "<seq>|<what>|<act>|<id>": carried out once (by its seq), answered in results.json. True if it was new.
+bool handleRequest(const std::string& raw, double now) {
+    const std::string line = util::trim(raw);
+    if (line.empty()) return false;
+    std::vector<std::string> f;
+    size_t a = 0;
+    for (size_t b2; (b2 = line.find('|', a)) != std::string::npos; a = b2 + 1) f.push_back(line.substr(a, b2 - a));
+    f.push_back(line.substr(a));
+    if (f.size() < 4) return false;
+    const long long seq = _atoi64(f[0].c_str());
+    if (seq <= g_lastSeq) return false;
+    g_lastSeq = seq;
+    const std::string what = f[1], act = f[2], id = f[3];
+    std::string r;
+    if (travels(what, act) && phoneOut()) {
+        g_trip = Trip{what, act, id, now, 0};
+        r = "Put the phone away (B, or R) to go";
+    } else {
+        r = dispatch(what, act, id);
+    }
+    util::log("phone app: %s %s %s: %s", what.c_str(), act.c_str(), id.c_str(), r.c_str());
+    const std::string res = util::fmt("{\"seq\":%lld,\"text\":%s}", seq, js(r).c_str());
+    util::writeFile(file("phone\\results.json"), res);
+    mirrorText("results.json", res);
+    return true;
+}
+
 void readRequests(double now) {
     const std::wstring path = file("phone\\requests.txt");
     if (!util::fileExists(path)) return;
     const std::vector<std::string> lines = util::readLines(path);
     bool any = false;
-    for (const std::string& raw : lines) {
-        const std::string line = util::trim(raw);
-        if (line.empty()) continue;
-        std::vector<std::string> f;
-        size_t a = 0;
-        for (size_t b2; (b2 = line.find('|', a)) != std::string::npos; a = b2 + 1) f.push_back(line.substr(a, b2 - a));
-        f.push_back(line.substr(a));
-        if (f.size() < 4) continue;
-        const long long seq = _atoi64(f[0].c_str());
-        if (seq <= g_lastSeq) continue;
-        g_lastSeq = seq;
-        any = true;
-        const std::string what = f[1], act = f[2], id = f[3];
-        std::string r;
-        if (travels(what, act) && phoneOut()) {
-            g_trip = Trip{what, act, id, now, 0};
-            r = "Put the phone away (B, or R) to go";
-        } else {
-            r = dispatch(what, act, id);
-        }
-        util::log("phone app: %s %s %s: %s", what.c_str(), act.c_str(), id.c_str(), r.c_str());
-        util::writeFile(file("phone\\results.json"), util::fmt("{\"seq\":%lld,\"text\":%s}", seq, js(r).c_str()));
-    }
+    for (const std::string& raw : lines) any = handleRequest(raw, now) || any;
     if (any) {
         util::writeFile(path, "");
         g_nextCatalog = now + 2.5;  // a purchase is done by then: the apps see it owned
     }
+}
+
+// The apps' requests when phone-kit gave them no files (see kitDir): new lines of phone_kit_host.log. phone-kit starts the
+// log afresh with each phone-kit-host (it shrinks: read from the start again); lines already there when Vice Living first
+// looks are old (a reload of Vice Living mustn't buy things twice).
+long long g_logAt = -1;
+std::string g_logPart;
+std::wstring g_logTest;   // dev command "phone kitlog FILE": a file of the test's in place of phone-kit's log (which phone-kit holds)
+void readHostLog(double now) {
+    if (kitDir().empty()) return;
+    const std::wstring path = g_logTest.empty() ? runnerDir() + L"phone_kit_host.log" : g_logTest;
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) { if (g_logAt < 0) g_logAt = 0; return; }
+    LARGE_INTEGER size{};
+    GetFileSizeEx(h, &size);
+    if (g_logAt < 0) g_logAt = size.QuadPart;
+    if (size.QuadPart < g_logAt) g_logAt = 0, g_logPart.clear();
+    std::string text;
+    if (size.QuadPart > g_logAt) {
+        LARGE_INTEGER at{};
+        at.QuadPart = g_logAt;
+        SetFilePointerEx(h, at, nullptr, FILE_BEGIN);
+        text.resize(size_t(std::min<long long>(size.QuadPart - g_logAt, 1 << 20)));
+        DWORD got = 0;
+        if (!ReadFile(h, text.data(), DWORD(text.size()), &got, nullptr)) got = 0;
+        text.resize(got);
+        g_logAt += got;
+    }
+    CloseHandle(h);
+    if (text.empty()) return;
+    g_logPart += text;
+    bool any = false;
+    for (size_t nl; (nl = g_logPart.find('\n')) != std::string::npos; g_logPart.erase(0, nl + 1)) {
+        const std::string line = g_logPart.substr(0, nl);
+        const size_t tag = line.find("] VL-REQ ");
+        if (line.rfind("[living-", 0) != 0 || tag == std::string::npos) continue;
+        any = handleRequest(line.substr(tag + 9), now) || any;
+    }
+    if (g_logPart.size() > 4096) g_logPart.clear();
+    if (any) g_nextCatalog = now + 2.5;
 }
 
 }  // namespace
@@ -694,7 +786,7 @@ void tick(double now) {
         VEHICLE::SET_RANDOM_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(0.f);
         VEHICLE::SET_PARKED_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(0.f);
     }
-    if (now >= g_nextRequests) g_nextRequests = now + 0.4, readRequests(now);
+    if (now >= g_nextRequests) g_nextRequests = now + 0.4, readRequests(now), readHostLog(now);
     tripTick(now);
     if (now >= g_nextCatalog) {
         g_nextCatalog = now + 15.0;
@@ -730,6 +822,11 @@ std::string lab(const std::string& sub, const std::string& arg) {
             camOff();
         });
         return "looking";
+    }
+    if (sub == "kitlog") {   // kitlog FILE | off: read the apps' requests from FILE (tests the way they come when phone-kit gives no files)
+        g_logTest = arg == "off" ? std::wstring() : util::toWide(arg);
+        g_logAt = -1, g_logPart.clear();
+        return "kitlog: reading " + (arg == "off" ? std::string("phone_kit_host.log") : arg) + (kitDir().empty() ? " (no phone apps in scripts\\phone_kit: nothing is read)" : "");
     }
     if (sub == "stop") { g_stop = true; return "stopping"; }
     if (sub == "status")
