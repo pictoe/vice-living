@@ -2,6 +2,11 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.11.3: newer VISE and ViceHook
+- **Tested** on the newest loaders: VISE 0.8.0 with ViceHook 0.14.2 in `mods\` passes the whole test run (198 checks), phone apps included.
+- **Fix:** VISE 0.8.0's installer asks you to move `mods\ViceHook.dll` out. Without it nothing loaded Vice Living from `mods\`. `Install.cmd` now sees this and puts the mod in `plugins\`, where VISE's own ViceHook bridge runs it, with the phone apps pointed there. A copy left in the other folder is turned off, and your homes, cars and outfits come along.
+- **Known issue on VISE's own bridge:** keys pressed in Rearrange House also reach the game (Esc opens the pause menu, V the map). Keep ViceHook in `mods\` (or put 0.14.2 back with its `install.bat`) for the full mod.
+
 ## v1.11.2: better landing spots
 - **Fix:** **Go There** to a business could leave you on its roof or in a walled pen (V-Rock Café). You now land on the most open flat ground out front, up to 50 m away, and stay there: the teleport's safety check used to put you back on the roof.
 - **Fix:** **Go Outside** at a home you've never walked into from outside (no door remembered) could put you in a gap down the side of the house (Mansion 3: between a hedge and a palm). You now land on open ground around the house, facing it.

@@ -26,8 +26,9 @@ Get the zips from the [latest release](../../releases/latest):
 
 ## What you need
 
-- The game running on PC through VODKA (or another runner) with **ViceHook** 0.3.2 or newer, which loads `.asi` mods from the runner's `mods\` folder.
-- For Vice Living's phone apps: [VISE](https://github.com/letilav0/VISE) 0.5.2 or newer and [phone-kit](https://github.com/dazacode/phone-kit) 0.3.0.
+- The game running on PC through VODKA (or another runner) with **ViceHook** 0.3.2 or newer (tested up to 0.14.2), which loads `.asi` mods from the runner's `mods\` folder.
+- VISE's installer (0.8.0) asks you to move `mods\ViceHook.dll` out. Keep it, or put ViceHook 0.14.2 back with its `install.bat`: the whole mod was tested that way. Without it, VISE's own bridge runs Vice Living from `plugins\` (`Install.cmd` sees this and picks the folder), but the keys you press in Rearrange House reach the game too.
+- For Vice Living's phone apps: VISE 0.5.2 or newer (tested up to 0.8.0) and [phone-kit](https://github.com/dazacode/phone-kit) 0.3.0.
 
 Kerosene doesn't need to be installed: the parts of it the mods use are built into them.
 
@@ -42,7 +43,7 @@ It copies the mod, checks every file, and puts the six apps on the phone (behind
 
 <details><summary>Installing by hand</summary>
 
-1. Copy what's in the zip's `mods` folder (`ViceLiving.asi` and the `ViceLiving` folder) into the runner's `mods\` folder.
+1. Copy what's in the zip's `mods` folder (`ViceLiving.asi` and the `ViceLiving` folder) into the runner's `mods\` folder, or into `plugins\` when only VISE's bridge is there (no `ViceHook.dll` in `mods\`).
 2. Install the apps with Python 3: `python phone-apps\install.py <runner folder>`. It writes them to `scripts\phone_kit\apps\living-*`, with their photos.
 3. Python skips the phone-kit fixes `Install.cmd` makes (see [Problems](#problems)).
 </details>
@@ -87,7 +88,8 @@ More: [character-creator/README.md](character-creator/README.md).
 | The phone stays blank or grey after switching apps | Fixed in v1.9 ([#1](../../issues/1)). Run the new `Install.cmd`. |
 | The apps don't show on the phone | VISE and phone-kit must be installed first; then run `Install.cmd` again. They're behind the home screen's **Next Page** tile. |
 | An app opens but its lists stay empty | Run `Install.cmd` again from the runner folder you play from: the apps point at that folder by name. |
-| Nothing happens in game | Check `mods\ViceHook.log` for a "Vice Living ready" line. ViceHook 0.3.2 or newer is needed. |
+| Nothing happens in game | Check `mods\ViceHook.log` (or `vise.log` on VISE's bridge) for a "Vice Living ready" line. ViceHook 0.3.2 or newer is needed. If VISE's installer moved `mods\ViceHook.dll` away, run `Install.cmd` again: it puts the mod in `plugins\`. |
+| Esc in Rearrange House opens the pause menu, or V the map | You're on VISE's own ViceHook bridge, which doesn't keep keys from the game. Put ViceHook 0.14.2 in `mods\` (its `install.bat`) and run `Install.cmd` again. |
 
 **phone-kit fixes:** `Install.cmd` changes two lines in your own `scripts\phone_kit_runtime.luau` (phone-kit 0.3.0), keeping the old file as `phone_kit_runtime.luau.before-vice-living`. An app's frames are let go when you switch apps, and the handset gets 8 seconds instead of 1.5 to show a slow first frame. To leave phone-kit as it is, run `powershell -ExecutionPolicy Bypass -File install.ps1 -NoPhoneKitFix` instead.
 
