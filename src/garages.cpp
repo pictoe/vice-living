@@ -552,7 +552,23 @@ std::string lab(const std::string& sub, const std::string& arg) {
         return "finding";
     }
     if (sub == "here") {
-        if (g_here.g < 0) return "not at a garage door";
+        if (g_here.g < 0) {  // why not: the nearest garage of yours, how far from its door front, and the car's speed
+            const Vector3 me = game::coords(game::me());
+            const Vehicle v = game::vehicle();
+            std::string why = "not at a garage door";
+            float best = 1e9f;
+            for (const Garage& g : g_all) {
+                Vector3 spot; float hd;
+                if (!owned(g) || game::dist(me, g.origin) > 60.f || !doorOf(g, &spot, &hd)) continue;
+                const Vector3 f = doorFront(spot, hd);
+                const float d = std::hypot(me.x - f.x, me.y - f.y);
+                if (d >= best) continue;
+                best = d;
+                why = util::fmt("not at a garage door (%s: %.1f m from its front, %.1f m up or down, %s%s)", g.label.c_str(), d, me.z - f.z,
+                                v.valid() ? "in a car" : "on foot", v.valid() ? util::fmt(" at %.1f m/s", ENTITY::GET_ENTITY_SPEED(v)).c_str() : "");
+            }
+            return why;
+        }
         static const char* kWhat[] = {"none", "park", "take out", "empty", "full"};
         return util::fmt("%s: %s, %d car(s) in it", g_all[size_t(g_here.g)].label.c_str(), kWhat[int(g_here.what)], int(g_here.cars.size()));
     }

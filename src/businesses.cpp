@@ -5,6 +5,10 @@
 // hold waits under Uncollected. Kept in Kerosene\businesses.ini: own.<id>=1, paid.<id>, uncollected, lastday.
 #include <set>
 #include "kerosene.h"
+#include <functional>
+namespace homes {  // homes.cpp: the most open flat ground near a place
+bool openSpotNear(const Vector3& c, const std::vector<float>& rings, float zBand, const std::function<bool(const Vector3&)>& skip, Vector3* out, int* clearOut);
+}
 
 #include <algorithm>
 #include <cmath>
@@ -214,37 +218,27 @@ void stepOutFront(const Vector3 place) {
     Vector3 at;
     if (!frontSpotOf(place, &at)) return;
     const float dx = place.x - at.x, dy = place.y - at.y, d = std::hypot(dx, dy);
-    at.z += 1.0f;
-    ENTITY::SET_ENTITY_COORDS_NO_OFFSET(game::mover(), at, FALSE, FALSE, FALSE, -1.0f);
-    ENTITY::SET_ENTITY_HEADING(game::mover(), std::atan2(-dx, dy));
-    util::log("businesses: out front at (%.1f, %.1f, %.1f), %.1f m from the place", at.x, at.y, at.z, d);
+    // A teleport of its own, not just the position: the first one's watch took a step down off a roof for sinking
+    // through it and put you back on top (V-Rock Café, v1.11.1).
+    teleport::Request r;
+    r.to = game::vec(at.x, at.y, at.z + 1.0f), r.mode = teleport::Mode::Exact, r.quiet = true, r.remember = false, r.label = "out front";
+    r.heading = true, r.headingRad = std::atan2(-dx, dy);
+    const teleport::Result res = teleport::land(r);
+    util::log("businesses: out front at (%.1f, %.1f, %.1f), %.1f m from the place%s", at.x, at.y, at.z, d, res.ok ? "" : ": couldn't step there");
 }
-// The street or lot out front (worker fiber, the place streamed in): the lowest ground on a ring around it.
+// The street or lot out front (worker fiber, the place streamed in): the most open flat ground on rings around it,
+// near the lowest dry ground (homes::openSpotNear), out to 50 m: a big building's roof filled 26 m (V-Rock Café, v1.11.1).
 bool frontSpotOf(const Vector3 place, Vector3* spot) {
     // GET_CLOSEST_VEHICLE_NODE_WITH_HEADING isn't in this build (calling it stalled the worker, 2026-12-15): look down
-    // from above on a ring around the place instead; the lowest ground near it is the street or the lot out front.
-    const float top = game::coords(game::me()).z + 30.f;
-    struct Hit { Vector3 p; float r; };
-    std::vector<Hit> hits;
-    for (float r : {7.f, 11.f, 15.f, 20.f, 26.f})
-        for (int k = 0; k < 16; ++k) {
-        const float a2 = float(k) * 0.3927f;
-        const float x = place.x + std::sin(a2) * r, y = place.y + std::cos(a2) * r;
-        const int h = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(game::vec(x, y, top), game::vec(x, y, top - 120.f), 1, game::me(), 7);
-        alignas(16) uint64_t hit[2] = {}, normal[2] = {}, ent[2] = {};
-        alignas(16) float end[4] = {};
-        if (vh::invoke<uint32_t>(0xAEF704E212175383ull, h, hit, end, normal, ent, FALSE) == 2 && (hit[0] & 0xFF) && std::isfinite(end[2]))
-            hits.push_back({game::vec(end[0], end[1], end[2]), r});
-        }
-    if (hits.empty()) { util::log("businesses: out front: no ground found, staying"); return false; }
+    // from above on rings around the place instead.
+    int clear = 0;
+    if (!homes::openSpotNear(place, {7.f, 11.f, 15.f, 20.f, 26.f, 33.f, 40.f, 50.f}, 3.0f, nullptr, spot, &clear)) {
+        util::log("businesses: out front: no ground found, staying");
+        return false;
+    }
     for (const Place& pl : g_all)
         if (pl.at.x == place.x && pl.at.y == place.y && knownZ(pl) == 0.f) learnZ(pl, groundUnder(pl));
-    float low = 1e9f;
-    for (const Hit& h : hits) low = std::min(low, h.p.z);
-    const Hit* best = nullptr;
-    for (const Hit& h : hits)
-        if (h.p.z < low + 0.8f && (!best || h.r < best->r)) best = &h;
-    *spot = best->p;
+    util::log("businesses: out front: %d of 12 clear", clear);
     return true;
 }
 std::string photoOf(const Place& p) { return "phone\\biz\\" + p.id + ".jpg"; }
