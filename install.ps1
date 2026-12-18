@@ -2,7 +2,7 @@
 #   powershell -ExecutionPolicy Bypass -File install.ps1 -Runner "C:\Games\vodka-win64"
 # or drag the runner folder (the one holding mods\) onto Install.cmd. Nothing of yours is touched: your homes, cars,
 # furniture, garages and outfits live in files the release doesn't have (homes.ini, garage.txt, garages.ini, wardrobe.ini...), so they stay.
-param([string]$Runner, [switch]$NoApps, [switch]$NoPhoneKitFix)
+param([string]$Runner, [switch]$NoApps, [switch]$NoPhoneKitFix, [ValidateSet('', 'mods', 'plugins')][string]$Into = '')
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 
@@ -11,11 +11,23 @@ function Stop-With($t) { Say $t 'Red'; if ($Host.Name -eq 'ConsoleHost') { Read-
 
 if (-not $Runner) { $Runner = Read-Host 'Runner folder (the one with mods\ in it, e.g. C:\Games\vodka-win64)' }
 $Runner = $Runner.Trim('"', ' ')
-if ((Split-Path $Runner -Leaf) -ieq 'mods') { $Runner = Split-Path $Runner -Parent }   # the mods folder itself was dropped
-if (-not (Test-Path (Join-Path $Runner 'mods'))) { Stop-With "No mods folder in $Runner. Pick the folder that holds mods\ (and ViceHook)." }
-$mods = Join-Path $Runner 'mods'
-if (-not (Get-ChildItem $mods -Filter 'ViceHook*.dll' -EA SilentlyContinue) -and -not (Test-Path (Join-Path $Runner 'ViceHook.dll'))) {
-    Say "Warning: no ViceHook.dll found in $mods. Vice Living needs ViceHook 0.3.2 or newer to load." 'Yellow'
+if ((Split-Path $Runner -Leaf) -in @('mods', 'plugins')) { $Runner = Split-Path $Runner -Parent }   # the mods or plugins folder itself was dropped
+# Where the mod goes (2026-12-18): ViceHook in mods\ loads the .asi files beside it (VODKA's native mods). With no ViceHook
+# there, only VISE's own ViceHook bridge (ViceHook.dll beside vise_core.dll) can run it, and that one loads plugins\.
+$hookInMods = [bool](Get-ChildItem (Join-Path $Runner 'mods') -Filter 'ViceHook*.dll' -EA SilentlyContinue)
+$viseBridge = (Test-Path (Join-Path $Runner 'vise_core.dll')) -and (Test-Path (Join-Path $Runner 'ViceHook.dll'))
+if (-not $Into) { $Into = if ($hookInMods -or -not $viseBridge) { 'mods' } else { 'plugins' } }
+$mods = Join-Path $Runner $Into
+if ($Into -eq 'mods' -and -not (Test-Path $mods)) { Stop-With "No mods folder in $Runner. Pick the folder that holds mods\ (and ViceHook)." }
+if ($Into -eq 'plugins' -and $viseBridge) {
+    Say "No ViceHook.dll in mods\, so Vice Living goes in plugins\ for VISE's own ViceHook bridge." 'Yellow'
+    Say "  On that bridge the keys you press in Rearrange House reach the game too (Esc opens the pause menu, V the map)." 'Yellow'
+    Say "  For the full mod, put ViceHook 0.14.2 in mods\ (its install.bat) and run this again." 'Yellow'
+}
+if ($Into -eq 'plugins' -and -not $viseBridge) { Stop-With "No VISE in $Runner (vise_core.dll and its ViceHook.dll), so nothing would load plugins\ for Vice Living." }
+if ($Into -eq 'mods' -and -not $hookInMods) {
+    if ($viseBridge) { Say "Warning: no ViceHook.dll in $mods, and VISE's bridge only loads plugins\. Run this again with -Into plugins, or add ViceHook to mods\." 'Yellow' }
+    else { Say "Warning: no ViceHook.dll found in $mods. Vice Living needs ViceHook 0.3.2 or newer to load." 'Yellow' }
 }
 if (Get-Process vodka, larp -EA SilentlyContinue) { Stop-With 'Close the game first, then run this again.' }
 
@@ -33,6 +45,19 @@ foreach ($f in Get-ChildItem $data -Recurse -File) {
     Copy-Checked $f.FullName (Join-Path (Join-Path $mods 'ViceLiving') $f.FullName.Substring($data.Length + 1))
 }
 Say "  $copied files copied and checked"
+# A copy in the other folder would load twice (VISE's bridge loads plugins\ beside a ViceHook in mods\): it's turned off,
+# and your homes, cars and outfits there come along when this folder doesn't have them yet.
+$other = Join-Path $Runner $(if ($Into -eq 'mods') { 'plugins' } else { 'mods' })
+if (Test-Path (Join-Path $other 'ViceLiving.asi')) {
+    Move-Item -Force (Join-Path $other 'ViceLiving.asi') (Join-Path $other 'ViceLiving.asi.off')
+    $kept = 0
+    $oldData = Join-Path $other 'ViceLiving'
+    foreach ($f in Get-ChildItem $oldData -File -EA SilentlyContinue) {
+        $to = Join-Path (Join-Path $mods 'ViceLiving') $f.Name
+        if (-not (Test-Path (Join-Path $data $f.Name)) -and -not (Test-Path $to)) { Copy-Item $f.FullName $to; $kept++ }
+    }
+    Say "  the old copy in $other is turned off (ViceLiving.asi.off); $kept file(s) of yours brought over" 'Yellow'
+}
 
 # ---- the phone apps (VISE + phone-kit) ----
 $kit = Join-Path $Runner 'scripts\phone_kit'
@@ -45,7 +70,7 @@ elseif (-not (Test-Path $kit)) {
     $phone = Join-Path $mods 'ViceLiving\phone'
     $files = [ordered]@{}
     foreach ($k in @(@('catalog', 'catalog.json', 'read'), @('requests', 'requests.txt', 'append'), @('results', 'results.json', 'read'), @('clothes', 'clothes.json', 'read'))) {
-        $files[$k[0]] = [ordered]@{ paths = @("{mods}/$runnerName/mods/ViceLiving/phone/$($k[1])"); access = $k[2] }
+        $files[$k[0]] = [ordered]@{ paths = @("{mods}/$runnerName/$Into/ViceLiving/phone/$($k[1])"); access = $k[2] }
     }
     $apps = @(@('realestate', 'Real Estate', 'green', 'homes', 'realestate.png'), @('cars', 'Cars', 'red', 'cars', 'cars.png'),
               @('furniture', 'Furniture', 'orange', 'furniture', 'furniture.png'), @('biz', 'Businesses', 'violet', 'biz', 'businesses.png'),

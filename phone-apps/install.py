@@ -1,10 +1,17 @@
 """Vice Living phone apps -> VISE's scripts\\phone_kit\\apps (the game's own phone, via phone-kit).
 Copies the template into five apps and the photos the studio took (ViceLiving\\phone\\<kind>) beside them.
-python install.py [VODKA folder]"""
+python install.py [runner folder] [mods|plugins]   (plugins: VISE's own ViceHook bridge runs Vice Living from there)"""
 import json, os, shutil, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAME = sys.argv[1] if len(sys.argv) > 1 else r'C:\GTA6\vodka-win64'
-KDATA = os.path.join(GAME, 'mods', 'ViceLiving', 'phone')
+def _into():  # where ViceLiving.asi and its folder are: as install.ps1 picks it
+    if len(sys.argv) > 2: return sys.argv[2]
+    mods = os.path.join(GAME, 'mods')
+    hook = os.path.isdir(mods) and any(f.lower().startswith('vicehook') and f.lower().endswith('.dll') for f in os.listdir(mods))
+    bridge = os.path.exists(os.path.join(GAME, 'vise_core.dll')) and os.path.exists(os.path.join(GAME, 'ViceHook.dll'))
+    return 'plugins' if bridge and not hook else 'mods'
+INTO = _into()
+KDATA = os.path.join(GAME, INTO, 'ViceLiving', 'phone')
 APPS = [  # id, label, theme, photos folder, icon
     ('realestate', 'Real Estate', 'green', 'homes', 'realestate.png'),
     ('cars', 'Cars', 'red', 'cars', 'cars.png'),
@@ -16,7 +23,7 @@ APPS = [  # id, label, theme, photos folder, icon
 # phone-kit's {mods} is the folder above VISE's, so the runner's own folder name goes in the path (it was fixed as
 # vodka-win64 before v1.8.1, which broke the apps for anyone whose runner folder is called something else)
 RUNNER = os.path.basename(os.path.normpath(GAME))
-files = {k: {'paths': ['{mods}/' + RUNNER + '/mods/ViceLiving/phone/' + f], 'access': a}
+files = {k: {'paths': ['{mods}/' + RUNNER + '/' + INTO + '/ViceLiving/phone/' + f], 'access': a}
          for k, f, a in [('catalog', 'catalog.json', 'read'), ('requests', 'requests.txt', 'append'),
                          ('results', 'results.json', 'read'), ('clothes', 'clothes.json', 'read')]}
 tpl = os.path.join(HERE, 'template')
