@@ -2,6 +2,12 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.11.2: better landing spots
+- **Fix:** **Go There** to a business could leave you on its roof or in a walled pen (V-Rock Café). You now land on the most open flat ground out front, up to 50 m away, and stay there: the teleport's safety check used to put you back on the roof.
+- **Fix:** **Go Outside** at a home you've never walked into from outside (no door remembered) could put you in a gap down the side of the house (Mansion 3: between a hedge and a palm). You now land on open ground around the house, facing it.
+- **Fix:** people a game script left in a home (two in Trailer 2, Lummox County) are hidden while you look around, and come back when you leave. People the world put there are sent away.
+- **Fix:** **Look Inside** or **Go Inside** while sitting in a car took the car along, so you sat in it outside the home instead of standing in its rooms. You get out of the car first now.
+
 ## v1.11.1: phone fixes from a full test
 - **Fix (issue #2):** after **Look Inside**, **Go There**, **Go Home** or **Go Outside**, the phone stayed stuck on screen and couldn't be put away. A teleport with the phone in your hand took it out of the hand and left the game's phone screen behind. Now the app goes back to the phone's home screen, and the trip starts as soon as you put the phone away (B, or R on the keyboard). A note at the top of the screen says so.
 - **Fix:** **Go There** for a garage that isn't yours put you right at its door, in the owner's yard, and some owners attack (Garage 1, Port Gellhorn). You now arrive out in front of it. Your own garages still take you to the door, to park.
