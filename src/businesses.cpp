@@ -3,6 +3,7 @@
 // (GAME-INTERNALS.md 7), so this is our own: the places come from Kerosene\locations.txt (named, with their district),
 // prices and income are ours, steady per place. Income is paid at midnight (game clock) into BuckMe; what BuckMe can't
 // hold waits under Uncollected. Kept in Kerosene\businesses.ini: own.<id>=1, paid.<id>, uncollected, lastday.
+#include <set>
 #include "kerosene.h"
 
 #include <algorithm>
@@ -43,7 +44,8 @@ const Band* bandOf(const std::string& c) {
 // Not businesses: parks, landmarks, signs and the like that the community list files under these categories.
 bool notABusiness(const std::string& name) {
     static const char* kSkip[] = {"park", "memorial", "statue", "sign", "beach", "trail", "church", "school", "stadium", "monument",
-                                  "fountain", "garden", "lake", "river", "pier", "marina", "zoo", "museum", "library", "cemetery", "hospital"};
+                                  "fountain", "garden", "lake", "river", "pier", "marina", "zoo", "museum", "library", "cemetery", "hospital",
+                                  "underwater", "ruins"};
     const std::string n = util::lower(name);
     for (const char* k : kSkip)
         if (n.find(k) != std::string::npos) return true;
@@ -62,6 +64,7 @@ void load() {
     g_loaded = true;
     g_all.clear(), g_cats.clear();
     g_ini.load(iniPath());
+    std::set<std::string> seen;  // the community list has a few places twice (Pizza This, La Cascara Motel): listed twice, one bought paid twice (v1.11.1)
     for (const std::string& raw : util::readLines(util::dataDir() + L"locations.txt")) {
         const std::string l = util::trim(raw);
         if (l.empty() || l[0] == '#') continue;
@@ -72,6 +75,7 @@ void load() {
         Place p;
         p.id = util::trim(f[0]), p.region = util::trim(f[4]), p.district = util::trim(f[5]), p.category = b->cat, p.name = unquote(f[8]);
         if (p.name.empty() || notABusiness(p.name)) continue;
+        if (!seen.insert(p.id).second) continue;
         if (p.id == "L306") continue;  // Taco Bomb, Kelly County: arriving there crashed the game 7 times (2026-12-15), owned or not
         p.at = game::vec(strtof(f[1].c_str(), nullptr), strtof(f[2].c_str(), nullptr), strtof(f[3].c_str(), nullptr));
         const uint32_t h = util::joaat(p.name.c_str());

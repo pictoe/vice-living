@@ -591,6 +591,35 @@ void writeCatalog() {
     dirs();
     util::writeFile(file("phone\\catalog.json"), s);
 }
+// Going somewhere waits until the phone is put away (issue #2, v1.11.1): a teleport with the phone in your hand takes it out
+// of the hand, phone-kit closes its app ("the phone is not in the player's hand") and the game's phone stays on screen and
+// won't put away. So Look Inside / Go There are held and run once the phone has been away for a moment.
+struct Trip { std::string what, act, id; double at = 0, awaySince = 0; };
+Trip g_trip;
+bool travels(const std::string& what, const std::string& act) {
+    return (what == "homes" && (act == "look" || act == "enter" || act == "go")) || ((what == "biz" || what == "garages") && act == "go");
+}
+std::string dispatch(const std::string& what, const std::string& act, const std::string& id) {
+    return what == "homes" ? homes::phoneAct(act, id) : what == "garage" ? garage::phoneAct(act, id)
+         : what == "biz" ? biz::phoneAct(act, id) : what == "clothes" ? clothes::phoneAct(act, id)
+         : what == "garages" ? garages::phoneAct(act, id) : std::string("Unknown request");
+}
+bool phoneOut() { return PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(game::me(), FALSE) != FALSE; }
+void tripTick(double now) {
+    if (g_trip.what.empty()) return;
+    if (now - g_trip.at > 120.0) {
+        util::log("phone app: %s %s %s: dropped, the phone stayed out", g_trip.what.c_str(), g_trip.act.c_str(), g_trip.id.c_str());
+        g_trip = Trip{};
+        return;
+    }
+    if (phoneOut()) { g_trip.awaySince = 0; return; }
+    if (!g_trip.awaySince) { g_trip.awaySince = now; return; }
+    if (now - g_trip.awaySince < 0.6) return;  // the put-away animation finishes first
+    const Trip t = g_trip;
+    g_trip = Trip{};
+    util::log("phone app: %s %s %s (phone away): %s", t.what.c_str(), t.act.c_str(), t.id.c_str(), dispatch(t.what, t.act, t.id).c_str());
+}
+
 void readRequests(double now) {
     const std::wstring path = file("phone\\requests.txt");
     if (!util::fileExists(path)) return;
@@ -609,9 +638,13 @@ void readRequests(double now) {
         g_lastSeq = seq;
         any = true;
         const std::string what = f[1], act = f[2], id = f[3];
-        const std::string r = what == "homes" ? homes::phoneAct(act, id) : what == "garage" ? garage::phoneAct(act, id)
-                            : what == "biz" ? biz::phoneAct(act, id) : what == "clothes" ? clothes::phoneAct(act, id)
-                            : what == "garages" ? garages::phoneAct(act, id) : std::string("Unknown request");
+        std::string r;
+        if (travels(what, act) && phoneOut()) {
+            g_trip = Trip{what, act, id, now, 0};
+            r = "Put the phone away (B, or R) to go";
+        } else {
+            r = dispatch(what, act, id);
+        }
         util::log("phone app: %s %s %s: %s", what.c_str(), act.c_str(), id.c_str(), r.c_str());
         util::writeFile(file("phone\\results.json"), util::fmt("{\"seq\":%lld,\"text\":%s}", seq, js(r).c_str()));
     }
@@ -622,6 +655,8 @@ void readRequests(double now) {
 }
 
 }  // namespace
+
+bool tripWaiting() { return !g_trip.what.empty(); }
 
 std::string js(const std::string& s) {
     std::string o = "\"";
@@ -655,6 +690,7 @@ void tick(double now) {
         VEHICLE::SET_PARKED_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(0.f);
     }
     if (now >= g_nextRequests) g_nextRequests = now + 0.4, readRequests(now);
+    tripTick(now);
     if (now >= g_nextCatalog) {
         g_nextCatalog = now + 15.0;
         writeCatalog();

@@ -18,6 +18,8 @@
 
 namespace garages { bool frame(double now); void use(bool tap, bool hold); void homeSold(const std::string& homeId); }  // garages.cpp: at your garage's door
 
+namespace phone { bool tripWaiting(); }  // phone.cpp: Look Inside / Go There waiting for the phone to be put away
+
 namespace homes {
 namespace {
 struct Room { float x, y, w, d; };
@@ -3264,6 +3266,10 @@ void frame(double now) {
         const float a = float(std::min({1.0, t / 1.5, left / 1.5}));
         drawRect(0.f, 0.f, 1.f, 1.f, uint32_t(a * 255.f) & 0xFF);
         return;
+    }
+    if (phone::tripWaiting() && PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(game::me(), FALSE)) {
+        drawRect(0.30f, 0.08f, 0.40f, 0.04f, 0x000000A0);
+        drawText("Put the phone away (B, or R) to go", 0.5f, 0.088f, 0.018f, 0xFFFFFFFF, 1);
     }
     if (PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(game::me(), FALSE) || otherMenuOpen() || g_working || ENTITY::IS_ENTITY_DEAD(game::me())) {  // their buttons then; at work
         g_useWas = false, g_tapQueued = false, g_holdFired = true;
