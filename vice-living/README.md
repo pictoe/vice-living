@@ -11,7 +11,7 @@ Vice Living adds six apps to the iFruit phone's home screen: **Real Estate**, **
 - **Businesses:** shops, restaurants, gas stations, motels and clubs. Each pays its income into BuckMe every in-game day.
 - **Clothes (Boutique):** every piece of the game's wardrobe, about 4,800 of them, the ones no store sells too. That covers T-shirts, shirts, hoodies, jackets, pants, dresses, swimwear, shoes, hats, glasses, masks, watches, jewellery and more. Jason's and Lucia's are listed apart. A piece you buy goes straight into the wardrobe of the lead you're playing, and you put it on at a wardrobe at home (it's offered first there) or in any clothes store's changing room. Another lead's pieces can be browsed but are bought as that lead.
 
-Big purchases are paid from BuckMe (the bank). Pocket cash covers the rest.
+Big purchases are paid from BuckMe (the bank). Pocket cash covers the rest. Either way the money is taken through the game's own spending, as in a store.
 
 ## What you need
 

@@ -542,14 +542,23 @@ void saveFurniture() {
 }
 
 // ---- money: pocket cash first, BuckMe for what it can't cover (the wallet holds at most $20,000) ----
+// Since v1.11 the game's own removal takes the money (wallet::debit), as a purchase in a store does. Before, the new balance
+// was written by hand, and a hand-written BuckMe can make the game refuse bank transactions (ATM, store purchases charged to
+// BuckMe) until a reload. The old write is kept only for when the game's spending code isn't the expected one.
 bool pay(int64_t price, std::string* how) {
+    if (price <= 0) { *how = "free"; return true; }
     int64_t cash = 0, bal[4] = {};
     if (wallet::read(&cash) != wallet::Result::Ok) cash = 0;
-    if (cash - price >= 1 && wallet::set(cash - price) == wallet::Result::Ok) { *how = "paid in cash"; return true; }
+    const bool game = wallet::debitSupported();
+    if (game ? cash >= price : cash - price >= 1) {
+        const wallet::Result r = game ? wallet::debit(wallet::Bucket::Wallet, price) : wallet::set(cash - price);
+        if (r == wallet::Result::Ok) { *how = "paid in cash"; return true; }
+        util::log("homes: cash %lld for %lld: %s; trying BuckMe", (long long)cash, (long long)price, wallet::text(r));
+    }
     if (wallet::balances(bal) != wallet::Result::Ok) { *how = "your money can't be read now"; return false; }
     const int64_t bank = bal[1];
-    if (bank - price < 1) { *how = util::fmt("not enough money: %s cash, %s in BuckMe", money(cash).c_str(), money(bank).c_str()); return false; }
-    const wallet::Result r = wallet::set(bank - price, nullptr, nullptr, wallet::Bucket::Bank);
+    if (game ? bank < price : bank - price < 1) { *how = util::fmt("not enough money: %s cash, %s in BuckMe", money(cash).c_str(), money(bank).c_str()); return false; }
+    const wallet::Result r = game ? wallet::debit(wallet::Bucket::Bank, price) : wallet::set(bank - price, nullptr, nullptr, wallet::Bucket::Bank);
     if (r != wallet::Result::Ok) { *how = std::string("BuckMe couldn't be charged: ") + wallet::text(r); return false; }
     *how = "charged to BuckMe";
     return true;
@@ -1151,18 +1160,22 @@ void safeMove(int hi, bool deposit) {
         int64_t inSafe = _atoi64(g_ini.get(key, "0").c_str()), cash = 0;
         if (wallet::read(&cash) != wallet::Result::Ok) return util::notify("Your cash can't be read now");
         int64_t amt = kSafeValues[g_safeAmount];
+        // Both ways through the game's own transactions where it can (v1.11): a hand-written number is kept only as the fallback.
+        const bool game = wallet::debitSupported();
         if (deposit) {
-            if (amt < 0) amt = cash - 1;
-            amt = std::min(amt, cash - 1);
+            const int64_t most = game ? cash : cash - 1;  // the hand-written way can't empty the wallet (no cash item left to write)
+            if (amt < 0) amt = most;
+            amt = std::min(amt, most);
             if (amt <= 0) return util::notify("No cash to put in");
-            if (wallet::set(cash - amt) != wallet::Result::Ok) return util::notify("Your cash couldn't be changed");
+            const wallet::Result r = game ? wallet::debit(wallet::Bucket::Wallet, amt, nullptr, nullptr, true) : wallet::set(cash - amt);
+            if (r != wallet::Result::Ok) return util::notify("Your cash couldn't be changed");
             inSafe += amt;
         } else {
             if (amt < 0) amt = inSafe;
             amt = std::min({amt, inSafe, wallet::kWalletCap - cash});
             if (amt <= 0) return util::notify(inSafe ? "Your wallet is full ($20,000)" : "The safe is empty");
-            // An empty wallet has no cash item to write to: the game pays it then (Kerosene's Add Cash way)
-            const wallet::Result r = cash > 0 ? wallet::set(cash + amt) : wallet::credit(game::me(), amt);
+            // The game's own pay-in (it works from $0 too); the hand-written way only when that can't run
+            const wallet::Result r = game || cash <= 0 ? wallet::credit(game::me(), amt) : wallet::set(cash + amt);
             if (r != wallet::Result::Ok) return util::notify("Your cash couldn't be changed");
             inSafe -= amt;
         }
@@ -3751,6 +3764,23 @@ std::string lab(const std::string& sub, const std::string& arg) {
         const int64_t n = _atoi64(arg.c_str());
         jobs::post("pay", [n] { int64_t b = 0, a = 0; const wallet::Result r = wallet::credit(game::me(), n, &b, &a); util::log("homes: pay %lld: %s, %lld -> %lld", (long long)n, wallet::text(r), (long long)b, (long long)a); });
         return "paying";
+    }
+    if (sub == "spend") {  // spend cash|bank N: the game's own removal, as purchases use it; spend charge N: the purchase path
+        const auto sp = arg.find(' ');
+        const std::string where = arg.substr(0, sp);
+        const int64_t n = sp == std::string::npos ? 0 : _atoi64(arg.c_str() + sp + 1);
+        jobs::post("spend", [where, n] {
+            int64_t b[4] = {}, a[4] = {};
+            wallet::balances(b);
+            std::string how = "-";
+            const wallet::Result r = where == "charge" ? (pay(n, &how) ? wallet::Result::Ok : wallet::Result::Refused)
+                                     : wallet::debit(where == "bank" ? wallet::Bucket::Bank : wallet::Bucket::Wallet, n, nullptr, nullptr, true);
+            WAIT(1500);
+            wallet::balances(a);
+            util::log("homes: spend %s %lld: %s (%s); cash %lld -> %lld, BuckMe %lld -> %lld", where.c_str(), (long long)n, wallet::text(r), how.c_str(), (long long)b[0],
+                      (long long)a[0], (long long)b[1], (long long)a[1]);
+        });
+        return "spending";
     }
     if (sub == "drop") { jobs::post("drop", [] { util::log("homes: carrying %d", PED::IS_PED_CARRYING_SOMETHING(game::me(), 0)); dropTools(game::me()); }); return "dropping"; }
     if (sub == "repair") { const int i = homeYouAreIn(); if (i < 0) return "not in a home"; startRepair(i, nextTask(g_homes[size_t(i)], -1)); return "repairing"; }
