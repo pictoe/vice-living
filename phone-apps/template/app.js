@@ -230,6 +230,17 @@ const VIEWS = {
 
   // ---- Furniture ----
   furniture(h) {
+    // What a piece is for once it's placed (the mod's own rules: homes.cpp isBedModel, seatWord, wardrobeWord)
+    const furnUse = (x) => {
+      const m = (x.id + ' ' + x.name).toLowerCase();
+      if (x.id.includes('_bed_') && !x.id.includes('dog_bed') && !x.id.includes('crib')) return 'A bed: sleep in it till morning, or take a nap by day (E / D-pad right).';
+      if (!/wardrobe|drawers_unit|cabinet_drawers|dresser|closet|armoire|drawer_/.test(x.id) || /tool_drawer|rob_drawers|rub_drawers|plastic/.test(x.id)) {
+        if (x.cat === 'Chairs' || x.cat === 'Sofas' || (/sofa|chair|stool|bench|couch|seat|settee|lounger/.test(m) && !/wheelchair|chairlift|highchair|massage/.test(m)))
+          return 'A seat: sit on it (E / D-pad right).';
+        return '';
+      }
+      return 'A wardrobe: change into your saved outfits at it, or hold to save what you wear (E / D-pad right).';
+    };
     const all = C.furniture || [];
     const where = C.inHome ? `Goes into storage in ${C.inHome}` : 'Go inside one of your homes to buy';
     if (h[0] === 'item') {
@@ -238,6 +249,8 @@ const VIEWS = {
       page(x.name, hero('photos/' + x.id + '.jpg', x.name) + `<div class="line">${esc(x.cat)}</div><div class="price">${money(x.price)}</div>` +
         (C.inHome ? btn('Buy · ' + money(x.price), `confirm2(this, () => ask('homes','furn','${x.id}','Buying'), 'Press again to buy')`) : '<div class="note">Go inside one of your homes first: it goes into that home\'s storage.</div>'), where);
       if (C.inHome) $('#app').insertAdjacentHTML('beforeend', '<div class="note">It goes into storage. Open <b>Rearrange House</b> to put it where you want it.</div>');
+      const use = furnUse(x);
+      if (use) $('#app').insertAdjacentHTML('beforeend', '<div class="note">' + use + '</div>');
       return;
     }
     if (h[0] === 'cat') {
