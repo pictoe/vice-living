@@ -13,6 +13,7 @@
 #include <cmath>
 #include <algorithm>
 #include <map>
+#include <functional>
 #include <set>
 #include <atomic>
 
@@ -162,6 +163,71 @@ bool anyHit(Vector3 a, Vector3 b, Vector3* at) {
     if (at) *at = game::vec(end[0], end[1], end[2]);
     return true;
 }
+// How open a ground spot is (v1.11.1): of 12 level rays 5 m long at waist height, how many hit no building or object.
+// A walled yard or a gap between a hedge and a palm scores low; a street or a lot scores 10 to 12.
+int openness(const Vector3& g) {
+    int n = 0;
+    const Vector3 a0 = game::vec(g.x, g.y, g.z + 1.0f);
+    for (int k = 0; k < 12; ++k) {
+        const float a = float(k) * 0.5236f;
+        n += !anyHit(a0, game::vec(g.x + std::sin(a) * 5.f, g.y + std::cos(a) * 5.f, g.z + 1.0f), nullptr);
+    }
+    return n;
+}
+// Water over this ground (the river or sea bed under it), the way Kerosene's teleport asks (teleport.cpp waterAt).
+bool underWater(const Vector3& g) {
+    static const bool have = game::nativeOk(0x5D9D3FC0230C96F5ull);
+    if (!have) return false;
+    for (float ref : {g.z + 3.f, std::max(g.z, 0.f) + 40.f}) {
+        alignas(16) float w[4] = {};
+        if (WATER::GET_WATER_HEIGHT_NO_WAVES(game::vec(g.x, g.y, ref), reinterpret_cast<Any>(w)) && std::isfinite(w[0]) && w[0] > g.z + 0.3f &&
+            w[0] < g.z + 80.f)
+            return true;
+    }
+    return false;
+}
+}  // namespace
+// The most open flat ground on rings around `c` (worker fiber, the place streamed in): looked down on from above, only
+// dry ground within zBand of the lowest found (not roofs or wall tops), flat for 1.5 m around, nothing overhead for 3 m.
+// The most open wins; between two about as open (one ray apart), the nearer. skip(p) leaves a spot out (a house's rooms).
+bool openSpotNear(const Vector3& c, const std::vector<float>& rings, float zBand, const std::function<bool(const Vector3&)>& skip,
+                  Vector3* out, int* clearOut) {
+    const float top = std::max(c.z, game::coords(game::me()).z) + 30.f;
+    std::vector<std::pair<Vector3, float>> hits;
+    for (float r : rings)
+        for (int k = 0; k < (r < 0.5f ? 1 : 16); ++k) {
+            const float a = float(k) * 0.3927f, x = c.x + std::sin(a) * r, y = c.y + std::cos(a) * r;
+            Vector3 g;
+            if (rayHit(game::vec(x, y, top), game::vec(x, y, top - 120.f), &g) && !underWater(g)) hits.push_back({g, r});
+        }
+    if (hits.empty()) return false;
+    float low = 1e9f;
+    for (const auto& h : hits) low = std::min(low, h.first.z);
+    struct Cand { Vector3 g; float r; int clear; };
+    std::vector<Cand> cands;
+    for (const auto& h : hits) {
+        const Vector3 g = h.first;
+        if (g.z > low + zBand || (skip && skip(g))) continue;
+        if (anyHit(game::vec(g.x, g.y, g.z + 0.3f), game::vec(g.x, g.y, g.z + 3.3f), nullptr)) continue;  // under a roof or a tree
+        bool flat = true;
+        for (int k = 0; k < 4 && flat; ++k) {
+            const float a = float(k) * 1.5708f, x = g.x + std::sin(a) * 1.5f, y = g.y + std::cos(a) * 1.5f;
+            Vector3 f;
+            flat = rayHit(game::vec(x, y, g.z + 2.f), game::vec(x, y, g.z - 2.f), &f) && std::fabs(f.z - g.z) < 0.6f;
+        }
+        if (flat) cands.push_back({g, h.second, openness(g)});
+    }
+    if (cands.empty()) return false;
+    int most = 0;
+    for (const Cand& k : cands) most = std::max(most, k.clear);
+    const Cand* best = nullptr;
+    for (const Cand& k : cands)
+        if (k.clear >= most - 1 && (!best || k.r < best->r)) best = &k;
+    *out = best->g;
+    if (clearOut) *clearOut = best->clear;
+    return true;
+}
+namespace {
 // The floor under (x, y), looked for from `from` down 3 m.
 bool floorAt(float x, float y, float from, float* z) {
     Vector3 hit;
@@ -596,6 +662,75 @@ void updateBlips() {
 void dropBlip(Home& h) { if (h.blip) engine::blips::remove(h.blip); }
 
 // ---- going in and out ----
+Ped partnerPed(bool spawn);
+// People in a home's rooms: the game's nearby list, and the closest person to points across one room (`room`: it leaves
+// out some people a script put there, Trailer 2, Lummox County's two, and the closest lookup gives one person a point:
+// two in one room need two points). Not you, your character or your partner.
+std::vector<Ped> peopleInHome(const Home& h, const Ped& partner, int room) {
+    std::vector<Ped> out;
+    auto add = [&](const Ped& p) {
+        if (!game::exists(p) || p == game::me() || p == game::basePed() || p == partner || PED::IS_PED_A_PLAYER(p) || !insideHome(h, game::coords(p))) return;
+        for (const Ped& o : out)
+            if (o == p) return;
+        out.push_back(p);
+    };
+    for (const Ped& p : game::nearbyPeds(40.f, 60)) add(p);
+    if (h.roomList.empty()) return out;
+    const int s = turnSign(h) ? turnSign(h) : 1;
+    const Room& r = h.roomList[size_t(room) % h.roomList.size()];
+    const int nx = std::min(5, std::max(1, int(r.w / 1.5f))), ny = std::min(5, std::max(1, int(r.d / 1.5f)));
+    for (int ix = 0; ix < nx; ++ix)
+        for (int iy = 0; iy < ny; ++iy) {
+            const float x = r.x - r.w / 2 + r.w * (float(ix) + 0.5f) / float(nx), y = r.y - r.d / 2 + r.d * (float(iy) + 0.5f) / float(ny);
+            Ped found;
+            if (PED::GET_CLOSEST_PED(world(h, x, y, h.lz + 0.8f, s), 1.6f, TRUE, TRUE, reinterpret_cast<Any>(&found), FALSE, FALSE, FALSE, FALSE)) add(found);
+        }
+    return out;
+}
+// Hidden while you're in that home, back as they were once you're out (a script's people: deleting them could break it).
+std::vector<Ped> g_hiddenPeople;
+int g_hiddenHome = -1;
+double g_hiddenCheck = 0;
+void showHidden() {
+    for (Ped& p : g_hiddenPeople)
+        if (game::exists(p)) ENTITY::SET_ENTITY_VISIBLE(p, TRUE), ENTITY::SET_ENTITY_COLLISION(p, TRUE, TRUE, FALSE);
+    if (!g_hiddenPeople.empty()) util::log("homes: %zu people shown again", g_hiddenPeople.size());
+    g_hiddenPeople.clear(), g_hiddenHome = -1;
+}
+void hiddenTick(double now) {
+    if (g_hiddenPeople.empty() || now - g_hiddenCheck < 0.5) return;
+    g_hiddenCheck = now;
+    if (g_hiddenHome < 0 || g_hiddenHome >= int(g_homes.size()) || !insideHome(g_homes[size_t(g_hiddenHome)], game::coords(game::me()))) showHidden();
+}
+// Someone can be in the rooms when you go in (Trailer 2, Lummox County: two people a script put there, on Look Inside).
+// Once you're in, people the world put there are sent away, and people a script made are hidden until you leave
+// (v1.11.1). Looked for four times a second for 14 s, a room at a time, on the frame tick (the worker stays free): the game puts people in a
+// while after the rooms stream in (Trailer 2's second one came after 4 s).
+int g_clearHome = -1;
+double g_clearUntil = 0, g_clearNext = 0;
+int g_clearRoom = 0;
+void clearStrangers(int i) { g_clearHome = i, g_clearUntil = util::now() + 16.0, g_clearNext = 0, g_clearRoom = 0; }
+void strangerTick(double now) {
+    if (g_clearHome < 0) return;
+    if (now > g_clearUntil || g_clearHome >= int(g_homes.size())) { g_clearHome = -1; return; }
+    if (now < g_clearNext || teleport::busy()) return;
+    g_clearNext = now + 0.25;  // one room a time
+    const int i = g_clearHome;
+    const Home& h = g_homes[size_t(i)];
+    if (!insideHome(h, game::coords(game::me()))) return;
+    if (g_hiddenHome != i) showHidden();
+    int gone = 0, hidden = 0;
+    for (Ped p : peopleInHome(h, partnerPed(false), g_clearRoom++)) {
+        const uint32_t pop = ENTITY::GET_ENTITY_POPULATION_TYPE(p), sc = uint32_t(ENTITY::GET_ENTITY_SCRIPT(p));
+        if (pop == 8 && sc != 0 && !game::spawnedByKerosene(p)) {
+            if (std::find(g_hiddenPeople.begin(), g_hiddenPeople.end(), p) != g_hiddenPeople.end()) continue;
+            ENTITY::SET_ENTITY_VISIBLE(p, FALSE), ENTITY::SET_ENTITY_COLLISION(p, FALSE, FALSE, FALSE);
+            g_hiddenPeople.push_back(p), g_hiddenHome = i, ++hidden;
+            util::log("homes: %s: hid a person script %08X made", h.id.c_str(), sc);
+        } else gone += game::deleteEntity(p) ? 1 : 0;
+    }
+    if (gone || hidden) util::log("homes: %s: %d people sent out of the rooms, %d hidden till you leave", h.id.c_str(), gone, hidden);
+}
 void enter(int i, bool rememberOutside) {
     if (i < 0) return;
     if (PLAYER::GET_PLAYER_WANTED_LEVEL(game::me()) > 0) return util::notify("Lose the police first");
@@ -606,12 +741,29 @@ void enter(int i, bool rememberOutside) {
             g_ini.set("door." + h.id, util::fmt("%.2f,%.2f,%.2f,%.3f", me.x, me.y, me.z, game::heading(game::me()) + 3.14159f)), saveIni();
     }
     const int s = turnSign(h) ? turnSign(h) : 1;
+    // In a car, the teleport takes the car (it moves what you're in): you'd sit in it outside the rooms, or in them.
+    // Out of it first, as parking in a garage does: the task cleared at once and a step beside it (clearing alone left
+    // you in the seat, and the car was put in Trailer 2's rooms, v1.11.2).
     teleport::Request r;
     r.to = inside(h, s);
     r.mode = teleport::Mode::Exact;
     r.label = h.label;
     r.heading = true, r.headingRad = layoutHeading(h, 0.f, s);
-    teleport::go(r);
+    if (!game::vehicle().valid()) teleport::go(r);
+    else {
+        if (teleport::busy()) return util::notify("Still teleporting");
+        jobs::post("out of the car", [r] {
+            const Ped me = game::me();
+            const Vector3 beside = game::offset(game::vehicle(), -2.5f, 0.f, 0.f);
+            TASK::CLEAR_PED_TASKS_IMMEDIATELY(me, FALSE, FALSE);
+            WAIT(0);
+            ENTITY::SET_ENTITY_COORDS_NO_OFFSET(me, beside, FALSE, FALSE, FALSE, -1.0f);
+            for (int k = 0; k < 20 && PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE); ++k) WAIT(50);
+            if (PED::IS_PED_IN_ANY_VEHICLE(me, FALSE, FALSE, FALSE)) return util::notify("Get out of the car first");
+            teleport::land(r);
+        });
+    }
+    clearStrangers(i);
     if (!turnSign(h)) {  // which way the layout turns: once inside, count the rooms with a floor each way
         const int hi = i;
         jobs::post("home layout", [hi] {
@@ -640,6 +792,34 @@ void leave(int i) {
     r.heading = true, r.headingRad = hd;
     r.remember = false;
     teleport::go(r);
+    if (set) return;  // the spot you walked in from: kept as it is
+    // No door remembered: the guess beside the house can be a gap between a hedge and a palm (Mansion 3). Once there,
+    // step to the most open flat ground around the house, outside the rooms, facing it (v1.11.1).
+    const int hi = i;
+    const Vector3 guess = at;
+    jobs::post("out front of a home", [hi, guess] {
+        for (int k = 0; k < 80 && teleport::busy(); ++k) WAIT(100);
+        WAIT(800);
+        const Home& h = g_homes[size_t(hi)];
+        const Vector3 me = game::coords(game::me());
+        if (game::dist(me, guess) > 30.f) return;
+        const int here = openness(game::vec(me.x, me.y, me.z - 1.0f));
+        Vector3 spot;
+        int clear = 0;
+        // Around the whole house, not just the guess: the guess is often down the side. Ground near the house's floor
+        // only (the lowest ground around a house by the water is the seabed).
+        const float floorZ = h.origin.z + h.lz;
+        auto skip = [&h, floorZ](const Vector3& p) { return p.z < floorZ - 4.f || p.z > floorZ + 1.5f || insideHome(h, p); };
+        if (!openSpotNear(centre(h), {8.f, 12.f, 16.f, 20.f, 25.f, 30.f, 35.f}, 100.f, skip, &spot, &clear))
+            return util::log("homes: %s outside: no open ground found, staying (%d of 12 clear)", h.id.c_str(), here);
+        if (clear <= here) return util::log("homes: %s outside: staying, %d of 12 clear", h.id.c_str(), here);
+        const Vector3 c = centre(h);
+        teleport::Request r;  // a teleport of its own: the first one's watch takes a step down for sinking (businesses.cpp)
+        r.to = game::vec(spot.x, spot.y, spot.z + 1.0f), r.mode = teleport::Mode::Exact, r.quiet = true, r.remember = false, r.label = "outside";
+        r.heading = true, r.headingRad = std::atan2(-(c.x - spot.x), c.y - spot.y);
+        if (!teleport::land(r).ok) return util::log("homes: %s outside: couldn't step to open ground", h.id.c_str());
+        util::log("homes: %s outside: stepped %.1f m to open ground (%d of 12 clear, was %d)", h.id.c_str(), game::dist(spot, me), clear, here);
+    });
 }
 
 // ---- partner: the other lead, home with you ----
@@ -670,6 +850,7 @@ Ped partnerPed(bool spawn) {
         if (!g_partnerHome) { util::log("homes: partner is kept out of the world by the game"); return Ped{}; }
         PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, TRUE);
         TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY(p, me, game::vec(-1.0f, -0.6f, 0.f), 1.0f, -1, 0.75f, TRUE, FALSE, FALSE, FALSE, FALSE);
+        util::log("homes: partner is home with you");
     }
     return p;
 }
@@ -3260,6 +3441,8 @@ void frame(double now) {
         }
     }
     if (now - g_spotsAt > 0.5) g_spotsAt = now, rebuildSpots(now), checkSight();
+    strangerTick(now);
+    hiddenTick(now);
     // sleeping: the screen goes dark and comes back
     if (now < g_fadeUntil) {
         const double t = now - g_fadeStart, left = g_fadeUntil - now;
@@ -3770,6 +3953,17 @@ std::string lab(const std::string& sub, const std::string& arg) {
         const int64_t n = _atoi64(arg.c_str());
         jobs::post("pay", [n] { int64_t b = 0, a = 0; const wallet::Result r = wallet::credit(game::me(), n, &b, &a); util::log("homes: pay %lld: %s, %lld -> %lld", (long long)n, wallet::text(r), (long long)b, (long long)a); });
         return "paying";
+    }
+    if (sub == "lead") {  // lead jason|lucia: the game's character swap (Kerosene's Swap Character), for the tests as Lucia
+        const bool toJason = arg == "jason";
+        if (arg != "jason" && arg != "lucia") return "lead jason|lucia";
+        if (game::lead() == (toJason ? 1 : 0)) return util::fmt("already %s", arg.c_str());
+        jobs::post("swap lead", [toJason] {
+            std::string why;
+            const bool ok = game::switchLead(toJason, &why);
+            util::log("homes: lead: %s %s%s", toJason ? "Jason" : "Lucia", ok ? "now" : "not swapped: ", ok ? "" : why.c_str());
+        });
+        return "swapping";
     }
     if (sub == "spend") {  // spend cash|bank N: the game's own removal, as purchases use it; spend charge N: the purchase path
         const auto sp = arg.find(' ');

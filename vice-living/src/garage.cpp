@@ -495,6 +495,19 @@ std::string lab(const std::string& sub, const std::string& arg) {
         PED::SET_PED_INTO_VEHICLE(game::me(), g_cars[size_t(i)].v, -1);
         return "in";
     }
+    if (sub == "away") {  // away R: your cars parked within R m of you go off the street (Bring It Here brings them): the tests' driveway
+        const float r = arg.empty() ? 30.f : float(atof(arg.c_str()));
+        const Vector3 me = game::coords(game::me());
+        int n = 0;
+        for (size_t i = 0; i < g_cars.size(); ++i) {
+            Car& c = g_cars[i];
+            if (!c.placed || !c.in.empty() || game::dist(c.at, me) > r || (game::exists(c.v) && game::vehicle() == c.v)) continue;
+            unmake(int(i));
+            c.placed = false, ++n;
+        }
+        if (n) save();
+        return util::fmt("%d put away", n);
+    }
     if (sub == "getout") { TASK::TASK_LEAVE_VEHICLE(game::me(), game::vehicle(), 0, Entity{}, 0, 0); return "out"; }
     if (sub == "bring") { bringHere(atoi(arg.c_str())); return "bringing"; }
     if (sub == "claim") { claim(atoi(arg.c_str())); return "claiming"; }
@@ -577,7 +590,11 @@ std::string park(const std::string& gid, Vector3 standAt, float standHeading) {
     ENTITY::SET_ENTITY_COORDS_NO_OFFSET(game::me(), standAt, FALSE, FALSE, FALSE, -1.0f);
     ENTITY::SET_ENTITY_HEADING(game::me(), standHeading);
     for (int k = 0; k < 10 && PED::IS_PED_IN_ANY_VEHICLE(game::me(), FALSE, FALSE, FALSE); ++k) WAIT(50);
-    game::deleteEntity(v);
+    // The car itself goes: left outside, it was a second copy of the one in the garage (and blocked the driveway when
+    // it came out, v1.11.2). Tried again for 2 s if the game holds on to it.
+    bool gone = game::deleteEntity(v);
+    for (int k = 0; k < 20 && !gone; ++k) WAIT(100), gone = game::deleteEntity(v);
+    util::log("garage: park: the car outside %s", gone ? "is gone" : "couldn't be removed");
     save();
     ui::refresh();
     return c.name + " is in " + garages::labelOf(gid);
@@ -593,7 +610,11 @@ bool takeOut(int i, Vector3 at, float heading) {
         for (const Vehicle& o : around)
             if (game::exists(o)) {
                 const Vector3 q = game::coords(o);
-                if (std::hypot(q.x - p.x, q.y - p.y) < 4.2f && std::fabs(q.z - p.z) < 3.f) return false;
+                if (std::hypot(q.x - p.x, q.y - p.y) < 4.2f && std::fabs(q.z - p.z) < 3.f) {
+                    util::log("garage: take out: %s %.1f m from (%.1f, %.1f) is in the way (type %u)", modelName(game::modelOf(o)).c_str(),
+                              std::hypot(q.x - p.x, q.y - p.y), p.x, p.y, uint32_t(ENTITY::GET_ENTITY_POPULATION_TYPE(o)));
+                    return false;
+                }
             }
         return true;
     };
