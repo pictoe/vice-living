@@ -1,7 +1,7 @@
 # Vice Living installer: copies the mod into a runner folder (VODKA, Larp, LarpCity...) and puts the six apps on the phone.
 #   powershell -ExecutionPolicy Bypass -File install.ps1 -Runner "C:\Games\vodka-win64"
 # or drag the runner folder (the one holding mods\) onto Install.cmd. Nothing of yours is touched: your homes, cars,
-# furniture and garages live in files the release doesn't have (homes.ini, garage.txt, garages.ini...), so they stay.
+# furniture, garages and outfits live in files the release doesn't have (homes.ini, garage.txt, garages.ini, wardrobe.ini...), so they stay.
 param([string]$Runner, [switch]$NoApps, [switch]$NoPhoneKitFix)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
