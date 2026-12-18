@@ -2,6 +2,14 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.11.5: phone apps on any drive, keys kept from the game
+- **Fix (issue #3):** with the game folder right on a drive (like `E:\VODKA`), the phone apps opened empty. phone-kit 0.3.0 can't find any app's files in that layout (its log says `no file catalog in app.json`). Vice Living now keeps a copy of what the apps read in `scripts\phone_kit\vice-living\`, and the apps send purchases through phone-kit's own log when the usual way isn't there. Other folder layouts work as before.
+- **Fix:** on VISE's own ViceHook bridge (no `ViceHook.dll` in `mods\`), keys pressed in Rearrange House also reached the game: Esc opened the pause menu, V the map. Vice Living now keeps the keyboard from the game itself while you rearrange, on either loader.
+- **Fix:** in the phone apps, B back to a list puts the highlight on the item you came from, not the top of the list.
+- **Fix:** the apps' BuckMe balance now updates whenever it changes. It used to wait for a change in its number of digits. An update while you're on a page keeps the highlight where it was.
+- **Fix:** a Buy or Sell button you pressed once and then left goes back to its label after 4 seconds without moving the highlight to the page's first button.
+- **Fix:** "1 rooms" now reads "1 room" (Trailer 1, Salton).
+
 ## v1.11.4: no more invisible mirrors
 - **Fix:** 82 of the 83 mirrors in the furniture shop are pieces the game draws nothing of (only a reflection it never sets up), so you paid for something you couldn't see. They're no longer sold, and the shop's Mirrors aisle is gone. The bedroom standing mirror, which does show, is still in Bedroom. Mirrors you already bought stay where you put them and can still be sold.
 - **New photos:** a vintage compass, a bag of gems and a crystal ornament had no shop photo; they have one now.
