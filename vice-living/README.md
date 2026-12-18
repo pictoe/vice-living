@@ -46,7 +46,7 @@ Everything else happens in the world, with no menu. Look at something and its na
 - **Furniture:** everything else: tap to pick it up, walk, then tap to put it down. It goes see-through while it cuts into a wall or other furniture. Putting it down slides it up to a metre clear; if there's no room, it says so and you keep carrying it.
   - Anything of yours standing on it (a lamp on a table) is carried with it and put down with it.
   - It can't block where you come in, the safe or a fixer-upper's tools: "Not here" says which.
-  - A painting, frame or mirror put down facing a wall hangs on the wall at eye height, slid along it to where it fits. It needs a flat solid wall: not glass, a doorway, a pillar or another frame. Hold the button at a hung piece to turn it round.
+  - A painting or frame put down facing a wall hangs on the wall at eye height, slid along it to where it fits. It needs a flat solid wall: not glass, a doorway, a pillar or another frame. Hold the button at a hung piece to turn it round.
 - **Fixer-uppers:** every job puts its tool out in the room: a broom to sweep, a mop bucket, a toolbox, a drill, a spray bottle or a cleaning trolley. Use the tool to do the job. Each finished job leaves the home in better shape.
 
 The button does nothing while LB or RB is held, while the phone is out, or while the Kerosene or Character Creator menu is open. So their button combinations never trigger it.
@@ -91,7 +91,7 @@ A free camera over the home you're in, as in The Sims. Open the app and choose *
 - **Colour:** D-pad left (V) steps what you hold or point at through the game's own colours for that piece: often white, greys, black, creams and browns. It's saved with the piece. On one of the house's own things, a copy in its place becomes yours, in the next colour.
 - **The house's own furniture works too**, as long as the game made it a separate object; walls and built-in pieces can't be moved. A moved house item is hidden where it stood and a copy goes where you put it. Hidden items are found and hidden again whenever the game reloads the house.
 - **Only where it fits:** what you hold goes where it has room, indoors in this home. It slides up to 60 cm clear of walls, glass and other furniture. Where it can't fit, it stays where it last fit and the line at the bottom says "No room there". Rugs can go anywhere. It also keeps clear of where you come in, the safe and a fixer-upper's tools.
-- **Hanging things:** point a painting, frame or mirror at a wall and it hangs flat on it, slid up to 30 cm along it to where it fits. Glass, doorways, pillars, cupboards and other frames are refused, and the line at the bottom says why. Z X / LB RB turn it round.
+- **Hanging things:** point a painting or frame at a wall and it hangs flat on it, slid up to 30 cm along it to where it fits. Glass, doorways, pillars, cupboards and other frames are refused, and the line at the bottom says why. Z X / LB RB turn it round.
 - **Neat against walls:** a piece held within 25 cm of a wall, and nearly square to it, turns square and sits flush against it. Hold Ctrl to place it freely.
 - **Undo:** Backspace or D-pad down steps back through what you placed or put in storage, up to 20 steps, until you close Rearrange.
 - **The house's things back:** Home or D-pad up, pressed twice, puts everything of the house's own that you moved or stored back where the house had it. Your own furniture stays; anything of yours that stood on a moved house table is set down on the floor.

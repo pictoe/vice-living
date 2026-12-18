@@ -319,7 +319,10 @@ void frame(const Entity& e, const Dims& d, Vector3 toCam) {
     camAt(game::vec(at.x + toCam.x * dist, at.y + toCam.y * dist, at.z + dist * 0.27f), at, 40.f);
 }
 
-void shootThings(bool cars, int most) {
+// check (2026-12-18): furniture whose model holds that text is shot twice, with it and after it's gone, into
+// phone\check\<model>_a.jpg and _b.jpg, without touching the photos: the same picture twice means the game draws
+// nothing of it (its mirrors), which a script compares (tools\invisible-furniture.py).
+void shootThings(bool cars, int most, const std::string& check = "") {
     Vector3 stand;
     float hd;
     if (!studio(&stand, &hd)) { util::notify("Stand where things should be photographed and run: phone studio"); return; }
@@ -340,7 +343,8 @@ void shootThings(bool cars, int most) {
         for (int i = 0; i < homes::furnCount(); ++i) {
             const std::string m = homes::furnModel(i);
             if (std::any_of(jobs.begin(), jobs.end(), [&](const Job& j) { return j.model == m; })) continue;
-            jobs.push_back({util::modelKey(m), m, "phone\\furniture\\" + m + ".jpg"});
+            if (!check.empty() && util::lower(m).find(check) == std::string::npos) continue;
+            jobs.push_back({util::modelKey(m), m, check.empty() ? "phone\\furniture\\" + m + ".jpg" : "phone\\check\\" + m + "_a.jpg"});
         }
     }
     begin(cars ? "cars" : "furniture", int(jobs.size()));
@@ -361,9 +365,9 @@ void shootThings(bool cars, int most) {
     for (const Job& j : jobs) {
         if (stopNow() || (most > 0 && made >= most)) break;
         --g_left;
-        if (util::fileExists(file(j.path))) { ++g_had; continue; }
+        if (check.empty() && util::fileExists(file(j.path))) { ++g_had; continue; }
         const std::string key = (cars ? "car." : "furn.") + j.model;
-        if (failedBefore(key)) continue;
+        if (check.empty() && failedBefore(key)) continue;
         ++made;
         now(key);
         MISC::CLEAR_AREA(spot, 15.f, 0);  // 8 m left beachgoers in the picture (and under a car)
@@ -396,8 +400,9 @@ void shootThings(bool cars, int most) {
             ENTITY::FREEZE_ENTITY_POSITION(o, TRUE);
             frame(o, d, toCam);
             wait(1.0);
-            if (grab(file(j.path), &why)) ++g_done; else fail(key, why);
+            if (grab(file(j.path), &why)) ++g_done; else if (check.empty()) fail(key, why);
             game::deleteEntity(o);
+            if (!check.empty()) { wait(0.6); grab(file("phone\\check\\" + j.model + "_b.jpg"), &why); }
         }
         DeleteFileW(file("phone\\studio-now.txt").c_str());
     }
@@ -739,6 +744,12 @@ std::string lab(const std::string& sub, const std::string& arg) {
         g_ini.load(iniPath());
         if (what == "cars") jobs::post("Phone studio", [most] { shootThings(true, most); });
         else if (what == "furniture") jobs::post("Phone studio", [most] { shootThings(false, most); });
+        else if (what == "check") {  // shoot check TEXT: furniture with TEXT in its model, with it and without (see shootThings)
+            const std::string t = util::lower(arg.find(' ') == std::string::npos ? "" : util::trim(arg.substr(arg.find(' ') + 1)));
+            if (t.empty()) return "phone shoot check TEXT";
+            CreateDirectoryW(file("phone\\check").c_str(), nullptr);
+            jobs::post("Phone studio", [t] { shootThings(false, 0, t); });
+        }
         else if (what == "homes") jobs::post("Phone studio", [most] { shootHomes(most); });
         else if (what == "biz") jobs::post("Phone studio", [most] { shootBiz(most); });
         else if (what == "garages") jobs::post("Phone studio", [most] { shootGarages(most); });
