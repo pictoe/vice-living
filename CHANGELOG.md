@@ -2,6 +2,9 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.10.1: what furniture is for
+- A piece's page in **Furniture** now says what it does once placed: a bed to sleep in, a seat to sit on, or a wardrobe to change clothes at.
+
 ## v1.10: wardrobes at home
 - Every **wardrobe and chest of drawers** in your home, the ones you buy and the house's own, is a wardrobe. Tap E / D-pad right to change into your next saved outfit; hold to save what you're wearing. Jason and Lucia keep 8 outfits each.
 - A piece bought in the **Boutique** waits at the wardrobe: it's the first thing offered there, so you can put it on as soon as you're home.
