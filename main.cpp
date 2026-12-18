@@ -1,6 +1,7 @@
 // Vice Living: homes, furniture, businesses and cars you buy, run from the phone's own apps (phone-kit).
 // A mod of its own. It is built with Kerosene's shared helpers (MIT, see LICENSE-Kerosene), not inside Kerosene.
 #include "kerosene.h"
+#include "src/keys.h"
 
 HMODULE g_module = nullptr;
 namespace homes { void frame(double now); void onKey(DWORD key, BOOL wasDown, BOOL isUp); }
@@ -53,6 +54,7 @@ void mainScript() {
         models::validateSome(40);
         teleport::tick(now);
         homes::tick(now);
+        keys::tick();
         homes::frame(now);
         garage::tick(now);
         garages::tick(now);

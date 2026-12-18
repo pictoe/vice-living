@@ -5,12 +5,43 @@ const $ = (s) => document.querySelector(s);
 const money = (n) => '$' + Math.round(Number(n)).toLocaleString('en-US');
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let C = null;           // the catalogue
+let catText = '';       // its text as last read: a change of any kind redraws (2026-12-18: only a change of length did,
+                        // so a new BuckMe balance with as many digits never showed until the app was opened again)
 let busy = false;
 let lastErr = '';
 
+// Files. phone-kit gives an app the files its app.json names, but with the game folder right on a drive (E:\VODKA) it
+// finds none of them (issue #3: "no file catalog in app.json"). Then the app reads the copies Vice Living keeps in
+// scripts\phone_kit\vice-living\ (served to the page like the app itself) and sends its requests as a line in phone-kit's
+// own log, which Vice Living reads.
+let viaKit = false;
+const noFiles = (e) => /no file|folder does not exist/.test(String(e && (e.message || e)));
+async function readData(name) {
+  if (!viaKit) {
+    try { return await phone.call('file.read', name); } catch (e) {
+      if (!noFiles(e)) throw e;
+      viaKit = true;
+      phone.log('phone-kit gave no files (' + String(e && (e.message || e)) + '): reading scripts/phone_kit/vice-living/ instead');
+    }
+  }
+  const r = await fetch('/vice-living/' + name + '.json?' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) throw new Error(name + '.json not there yet: is ViceLiving.asi running? (' + r.status + ')');
+  return r.text();
+}
+async function sendRequest(line) {
+  if (!viaKit) {
+    try { await phone.call('file.append', 'requests', line + '\n'); return; } catch (e) {
+      if (!noFiles(e)) throw e;
+      viaKit = true;
+    }
+  }
+  phone.log('VL-REQ ' + line);
+}
+
 async function load() {
   try {
-    C = JSON.parse(await phone.call('file.read', 'catalog'));
+    catText = await readData('catalog');
+    C = JSON.parse(catText);
     lastErr = '';
   } catch (e) {
     C = null;
@@ -30,12 +61,12 @@ async function ask(what, act, id, label) {
   let away = false;
   toast(label + '…');
   try {
-    await phone.call('file.append', 'requests', `${seq}|${what}|${act}|${id}\n`);
+    await sendRequest(`${seq}|${what}|${act}|${id}`);
     if (trip) { busy = false; phone.close(); return; }
     for (let k = 0; k < 30; k++) {
       await new Promise((r) => setTimeout(r, 200));
       try {
-        const r = JSON.parse(await phone.call('file.read', 'results'));
+        const r = JSON.parse(await readData('results'));
         if (r.seq === seq) { toast(r.text); away = /^Put the phone away/.test(r.text); break; }
       } catch (e) {}
     }
@@ -88,11 +119,19 @@ function row(href, title, right) {
 function btn(label, onclick, cls = '') {
   return `<button class="sv-button sv-block ${cls}" onclick="${onclick}">${esc(label)}</button>`;
 }
+// B back to a list puts the highlight on the item you opened from it, not on the list's first item (2026-12-18): the item
+// highlighted last on each page is kept, and marked autofocus when the page is drawn again (the SDK focuses that).
+const lastFocus = {};
+phone.on('focus', (el) => { const h = el && el.getAttribute && el.getAttribute('href'); if (h) lastFocus[location.hash] = h; });
 function page(title, body, sub) {
   $('#app').innerHTML = `<header class="hd"><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</header>${body}`;
-  const first = $('#app a, #app button');
+  const want = lastFocus[location.hash];
+  const back = want ? [...document.querySelectorAll('#app [href]')].find((e) => e.getAttribute('href') === want) : null;
+  if (back) back.setAttribute('autofocus', '');
+  const first = back || $('#app a, #app button');
   if (first) first.focus();
   window.scrollTo(0, 0);
+  if (back) back.scrollIntoView({ block: 'center' });
 }
 function bank() { return C && C.bank >= 0 ? 'BuckMe ' + money(C.bank) : ''; }
 function groups(list, key) {
@@ -113,7 +152,7 @@ function render() {
 // ---- Real Estate ----
 function homeCard(x) {
   return card({ href: '#home/' + x.id, photo: 'photos/' + x.id + '.jpg', title: x.name,
-    price: x.owned ? 'Yours' : money(x.price), line: `${x.kind}, ${x.rooms} rooms, ${x.m2} m² · ${x.area}` });
+    price: x.owned ? 'Yours' : money(x.price), line: `${x.kind}, ${x.rooms} room${x.rooms === 1 ? '' : 's'}, ${x.m2} m² · ${x.area}` });
 }
 function garageCard(x) {
   return card({ href: '#gar/' + x.id, photo: 'photos/' + x.id + '.jpg', title: x.name,
@@ -169,7 +208,7 @@ const VIEWS = {
       if (!x) return page('Gone', '<div class="empty">This home is not in the list any more.</div>');
       const id = JSON.stringify(x.id).replace(/"/g, '&quot;'), n = esc(x.name).replace(/'/g, '');
       let b = hero('photos/' + x.id + '.jpg', x.name) +
-        `<div class="facts"><div><b>${x.rooms}</b> rooms</div><div><b>${x.m2}</b> m²</div><div><b>${esc(x.kind)}</b></div></div>
+        `<div class="facts"><div><b>${x.rooms}</b> room${x.rooms === 1 ? '' : 's'}</div><div><b>${x.m2}</b> m²</div><div><b>${esc(x.kind)}</b></div></div>
          <div class="line">${esc(x.area)}, ${esc(x.region)}</div>`;
       const gar = (C.garages || []).filter((g) => g.home === x.id);
       if (gar.length) b += gar.map((g) => `<a class="line" href="#gar/${encodeURIComponent(g.id)}">With a ${g.spaces}-car garage${g.owned && g.cars.length ? ` · ${g.cars.length} parked` : ''} ›</a>`).join('');
@@ -314,7 +353,7 @@ const VIEWS = {
 // ---- Boutique: the game's whole wardrobe catalogue, the pieces no store sells too, into the wardrobe of the lead you play ----
 let CL = null;  // clothes.json, read once: [{i item, n name, c category, w 'M' or 'F', p price}]
 async function loadClothes() {
-  try { CL = JSON.parse(await phone.call('file.read', 'clothes')); } catch (e) { CL = []; phone.log('clothes: ' + e); }
+  try { CL = JSON.parse(await readData('clothes')); } catch (e) { CL = []; phone.log('clothes: ' + e); }
   render();
 }
 const LEAD = { M: 'Jason', F: 'Lucia' };
@@ -334,7 +373,7 @@ VIEWS.boutique = function (h) {
   }
   if (h[0] === 'cat') {
     const list = CL.filter((x) => x.w === h[1] && x.c === h[2]).sort((a, b) => a.n.localeCompare(b.n));
-    return page(h[2], list.map((x) => row('#piece/' + x.i, x.n, money(x.p))).join(''), `${LEAD[h[1]]} · ${list.length} pieces · ${bank()}`);
+    return page(h[2], list.map((x) => row('#piece/' + x.i, x.n, money(x.p))).join(''), `${LEAD[h[1]]} · ${list.length} piece${list.length === 1 ? '' : 's'} · ${bank()}`);
   }
   if (h[0] === 'who') {
     const cats = groups(CL.filter((x) => x.w === h[1]), 'c');
@@ -348,12 +387,31 @@ VIEWS.boutique = function (h) {
 // Selling: press twice.
 // Buying and selling take two presses: a detail page opens with its first button chosen, so one press too many
 // would otherwise spend real BuckMe money.
+// After 4 s unpressed the button goes back to what it said, where it is: the whole page used to be drawn again, which
+// moved the highlight off it to the page's first button (2026-12-18).
 function confirm2(el, fn, text) {
   if (el.dataset.armed) { fn(); return; }
+  const was = el.textContent;
   el.dataset.armed = '1';
-  el.textContent = text ? text + ' · ' + el.textContent.replace(/^Buy( as a fixer-upper)? · /, '') : 'Press again to sell';
-  setTimeout(() => { delete el.dataset.armed; render(); }, 4000);
+  el.textContent = text ? text + ' · ' + was.replace(/^Buy( as a fixer-upper)? · /, '') : 'Press again to sell';
+  setTimeout(() => { delete el.dataset.armed; el.textContent = was; }, 4000);
 }
 
 load();
-setInterval(() => { if (!busy) phone.call('file.read', 'catalog').then((t) => { if (!C || t.length !== JSON.stringify(C).length) { C = JSON.parse(t); const f = document.activeElement && document.activeElement.getAttribute('href'); render(); if (f) { const e = document.querySelector(`[href="${f}"]`); if (e) e.focus(); } } }).catch(() => {}); }, 6000);
+// A change in the game (money, a car moved) draws the page again: the highlight stays where it was, on a link by where it
+// goes, on a button by its place on the page (buttons have no href: it used to jump to the first one).
+setInterval(() => {
+  if (busy) return;
+  readData('catalog').then((t) => {
+    if (C && t === catText) return;
+    C = JSON.parse(t); catText = t;
+    const a = document.activeElement, f = a && a.getAttribute && a.getAttribute('href');
+    const all = () => [...document.querySelectorAll('#app a, #app button')];
+    const at = a ? all().indexOf(a) : -1, y = window.scrollY;
+    render();
+    const e = f ? document.querySelector(`#app [href="${f}"]`) : at >= 0 ? all()[at] : null;
+    // phone-kit moves its highlight to [autofocus] once it sees its old element gone (its MutationObserver): e.focus() alone
+    // doesn't reach it.
+    if (e) { document.querySelectorAll('#app [autofocus]').forEach((x) => x.removeAttribute('autofocus')); e.setAttribute('autofocus', ''); if (!f) window.scrollTo(0, y); }
+  }).catch(() => {});
+}, 6000);

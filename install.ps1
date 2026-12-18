@@ -21,8 +21,7 @@ $mods = Join-Path $Runner $Into
 if ($Into -eq 'mods' -and -not (Test-Path $mods)) { Stop-With "No mods folder in $Runner. Pick the folder that holds mods\ (and ViceHook)." }
 if ($Into -eq 'plugins' -and $viseBridge) {
     Say "No ViceHook.dll in mods\, so Vice Living goes in plugins\ for VISE's own ViceHook bridge." 'Yellow'
-    Say "  On that bridge the keys you press in Rearrange House reach the game too (Esc opens the pause menu, V the map)." 'Yellow'
-    Say "  For the full mod, put ViceHook 0.14.2 in mods\ (its install.bat) and run this again." 'Yellow'
+    Say "  Everything works there (tested with VISE 0.8.0). ViceHook 0.14.2 in mods\ (its install.bat) works too." 'Yellow'
 }
 if ($Into -eq 'plugins' -and -not $viseBridge) { Stop-With "No VISE in $Runner (vise_core.dll and its ViceHook.dll), so nothing would load plugins\ for Vice Living." }
 if ($Into -eq 'mods' -and -not $hookInMods) {

@@ -10,6 +10,7 @@
 // own work animations (hammering, drilling, mopping, sweeping, cleaning windows); furniture from the game's own furniture models, moved
 // by picking it up and carrying it. Your partner (the other lead) can come home and help.
 #include "kerosene.h"
+#include "keys.h"
 #include <cmath>
 #include <algorithm>
 #include <map>
@@ -1419,7 +1420,7 @@ void sell(int i) {
 }
 
 std::string photoOf(const Home& h) { return "phone\\homes\\" + h.id + ".jpg"; }
-std::string kindLine(const Home& h) { return util::fmt("%s, %d rooms, %.0f m2, %s", h.kind.c_str(), h.rooms, h.area, h.district.c_str()); }
+std::string kindLine(const Home& h) { return util::fmt("%s, %d room%s, %.0f m2, %s", h.kind.c_str(), h.rooms, h.rooms == 1 ? "" : "s", h.area, h.district.c_str()); }
 
 // ---- pages ----
 void homePage(ui::Menu& m) {
@@ -1427,7 +1428,7 @@ void homePage(ui::Menu& m) {
     Home& h = g_homes[size_t(g_cur)];
     m.title = h.label;
     const int hi = g_cur;
-    m.info("What It Is", kindLine(h), [hi] { return util::fmt("%d rooms, %.0f m2", g_homes[size_t(hi)].rooms, g_homes[size_t(hi)].area); }).photo(photoOf(h));
+    m.info("What It Is", kindLine(h), [hi] { return util::fmt("%d room%s, %.0f m2", g_homes[size_t(hi)].rooms, g_homes[size_t(hi)].rooms == 1 ? "" : "s", g_homes[size_t(hi)].area); }).photo(photoOf(h));
     m.info("Where", h.region, [hi] {
         const float d = game::dist(game::coords(game::me()), centre(g_homes[size_t(hi)]));
         return util::fmt("%s, %.1f km", g_homes[size_t(hi)].district.c_str(), d / 1000.f);
@@ -3236,7 +3237,7 @@ bool frame(double now) {
     if (!g_on && now < g_afterUntil) {
         util::Pad pd{};
         const bool padHeld = util::padState(&pd) && (pd.buttons & 0x3000);  // A, B
-        if (held(VK_ESCAPE) || held(VK_RETURN) || padHeld || now < g_afterUntil - 2.6) blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV);
+        if (held(VK_ESCAPE) || held(VK_RETURN) || padHeld || now < g_afterUntil - 2.6) blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV), keys::blockAll();
         else g_afterUntil = 0;
     }
     if (g_want && !g_on) {
@@ -3254,6 +3255,7 @@ bool frame(double now) {
     const float dt = float(std::clamp(now - g_last, 0.0, 0.1));
     g_last = now;
     blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV);
+    keys::blockAll();  // our own filter too: VISE's bridge lets keys through blockGameInput (keys.cpp)
     PLAYER::DISABLE_PLAYER_FIRING(static_cast<Any>(game::player()), TRUE);
     ENTITY::FREEZE_ENTITY_POSITION(me, TRUE);
     const bool menus = otherMenuOpen();
