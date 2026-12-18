@@ -2,6 +2,10 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.11.4: no more invisible mirrors
+- **Fix:** 82 of the 83 mirrors in the furniture shop are pieces the game draws nothing of (only a reflection it never sets up), so you paid for something you couldn't see. They're no longer sold, and the shop's Mirrors aisle is gone. The bedroom standing mirror, which does show, is still in Bedroom. Mirrors you already bought stay where you put them and can still be sold.
+- **New photos:** a vintage compass, a bag of gems and a crystal ornament had no shop photo; they have one now.
+
 ## v1.11.3: newer VISE and ViceHook
 - **Tested** on the newest loaders: VISE 0.8.0 with ViceHook 0.14.2 in `mods\` passes the whole test run (198 checks), phone apps included.
 - **Fix:** VISE 0.8.0's installer asks you to move `mods\ViceHook.dll` out. Without it nothing loaded Vice Living from `mods\`. `Install.cmd` now sees this and puts the mod in `plugins\`, where VISE's own ViceHook bridge runs it, with the phone apps pointed there. A copy left in the other folder is turned off, and your homes, cars and outfits come along.
