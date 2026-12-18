@@ -2,6 +2,11 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.11.1: phone fixes from a full test
+- **Fix (issue #2):** after **Look Inside**, **Go There**, **Go Home** or **Go Outside**, the phone stayed stuck on screen and couldn't be put away. A teleport with the phone in your hand took it out of the hand and left the game's phone screen behind. Now the app goes back to the phone's home screen, and the trip starts as soon as you put the phone away (B, or R on the keyboard). A note at the top of the screen says so.
+- **Fix:** **Go There** for a garage that isn't yours put you right at its door, in the owner's yard, and some owners attack (Garage 1, Port Gellhorn). You now arrive out in front of it. Your own garages still take you to the door, to park.
+- **Fix:** three businesses were listed twice. Buying Pizza This (Ocean Beach) or La Cascara Motel (Port Gellhorn) paid its income twice a day. The underwater ruins and research station are no longer for sale as clubs.
+
 ## v1.11: purchases paid the game's way
 - **Fix:** buying a home, furniture, a car, a garage, a business, clothes or an insurance claim now takes the money the way a store does, through the game's own spending. Before, the mod wrote the new balance in by hand, and a hand-written BuckMe can make the game refuse bank payments (the ATM, store purchases charged to BuckMe) until you reload. If that happened to you, loading your save puts it right.
 - Putting cash in a home's wall safe goes the same way, and you can now put in every last dollar.
