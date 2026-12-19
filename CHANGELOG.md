@@ -2,6 +2,11 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.11.7: garage cars, fixer-upper jobs and carried chairs
+- **Fix:** taking a car out of a garage with a busy driveway could put it into the hedge or fence beside it. Jason was stuck in the car, and it soon counted as wrecked. The car now comes out only where the whole car fits, else on the road nearby.
+- **Fix:** fixer-upper jobs took their height from where you stood when you arrived. Standing on a stair or a step put the tools and the jobs on top of sideboards, with Jason standing on the furniture to work. Jobs now go on the house's floor. The safe had the same problem and now always goes on the floor by the way in.
+- **Fix:** holding E on the chair you sit on, to carry it, could leave Jason on top of whatever was above the chair, like the stairs. He now stands up where he was before sitting, then picks it up.
+
 ## v1.11.6: the house's own beds, and a reload no longer stops Vice Living
 - **New:** the house's own beds can be slept in. Look at one and press E / D-pad right, as with its chairs and sofas. Before, only beds you bought worked.
 - **Fix:** after sleeping, you get up beside the bed where you lay down. On an upstairs bed, Jason sank through the floor and woke outside, a floor down.
