@@ -11,6 +11,7 @@ Each version's zips are on the [Releases](../../releases) page. Updating keeps y
 - **Fix:** Go There to the Xero Gas Station in Ambrosia landed about 30 m away, outside a farm-supply store, and its photo showed that store. It now lands under the station's canopy, with a new photo.
 - **Looked into:** the phone not opening right after standing up from a seat. Sitting down and standing up with E, then opening the phone at once and again 3 s later, worked every time, so nothing was changed. If it happens again, please say which seat and what you pressed.
 - **Tested with real presses:** buying a car with BuckMe and the bank together, an upgrade, a restock run, renting a home out, and the Boutique's new categories; plus the full test run on ViceHook in `mods\` and on VISE's own bridge.
+- **Updated after release:** ViceLiving.zip was replaced with one whose installer leaves Leonida Account alone when its own script already has a version of the link that differs from Vice Living's (for example after its author takes the change in). Nothing else in the zip changed.
 
 ## v1.12: a big round of bug fixes
 Found by playing every phone app and Rearrange House with real key presses, as you would, not only through test commands.
