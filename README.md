@@ -56,11 +56,11 @@ Six apps on the iFruit phone. The phone is the shop: you buy, sell and travel th
 
 | App | What you do with it |
 |---|---|
-| **Real Estate** | Buy a home outright or as a cheaper fixer-upper, look inside first, go there, sell for 70%. **Garages:** about 140 house garages no mission uses, with photos. A garage on a home's lot comes with the home. |
+| **Real Estate** | Buy a home outright or as a cheaper fixer-upper, look inside first, go there, rent it out for daily rent, sell for 70%. **Garages:** about 140 house garages no mission uses, with photos. A garage on a home's lot comes with the home. |
 | **Cars** | Buy any car; it's delivered beside you and kept with its paint and parts. Bring any of your cars to you, or go to the garage it's parked in. Each has a marker on the map. Sell it for 60% of what you paid. A wrecked car comes back through an insurance claim. |
 | **Furniture** | Over 1,800 pieces, by room. They go into your home's storage. |
 | **Rearrange House** | A free camera over your home, as in The Sims. Move, turn, colour and put away anything, the house's own furniture too. Buy mode puts the real piece at the crosshair. |
-| **Businesses** | Each pays its income into BuckMe every in-game day. |
+| **Businesses** | Each pays its income into BuckMe every in-game day. Upgrade one three times (+20% each), or do a restock run to a supplier and back for +50% over three days. |
 | **Boutique** | Every piece of the wardrobe (about 4,800, the ones no store sells too), Jason's and Lucia's. Put it on at a wardrobe at home. |
 
 **At home:** the front door, a wall safe for your cash, beds to sleep in (the house's own too), a repair tool for each fixer-upper job, every chair and sofa to sit on, and wardrobes: tap to change into your next saved outfit, hold to save what you wear (8 outfits each for Jason and Lucia; hair and face stay as they are).
@@ -68,6 +68,8 @@ Six apps on the iFruit phone. The phone is the shop: you buy, sell and travel th
 **Garages:** drive up to the door and press E / D-pad right to park. On foot at the door, E takes a car out (hold for the next one).
 
 **Rearrange House keys:** Backspace / D-pad down undoes; Home / D-pad up twice puts the house's own things back; F / D-pad right opens Buy mode; V / D-pad left changes colour; G / R3 copies the piece you point at.
+
+**Leonida Account:** with the [Leonida Account](https://github.com/wnonymoux-rgb/leonida-account) bank mod installed (VISE 0.8.0+), its account pays what cash and BuckMe can't, and takes the income BuckMe can't hold.
 
 How each part works: [vice-living/README.md](vice-living/README.md).
 

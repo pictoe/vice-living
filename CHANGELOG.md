@@ -2,6 +2,16 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.13: more to do with what you own, and the Leonida Account link
+- **New: restock runs.** On one of your businesses in the Businesses app, press **Restock run**. A pink van on the map marks a supplier 0.4 to 2 km away. Pick the supplies up there, then bring them back within 20 minutes. The business then makes 50% more for the next three paydays.
+- **New: business upgrades.** Up to three levels, each adding 20% to the business's income. A level costs a quarter of the price, times the level. Selling gives back 70% of what you paid, upgrades included.
+- **New: renting out a home.** In Real Estate, **Rent it out** finds tenants for one of your homes. They pay about 1/150 of its price every in-game day at midnight, with your businesses' income. While they live there you can't go in; **Stop renting it out** sends them away. Homes a story mission uses can't be rented, and a fixer-upper needs its repairs finished first.
+- **New: [Leonida Account](https://github.com/wnonymoux-rgb/leonida-account) works with Vice Living (#4).** That mod adds a bank account at the game's tellers. When neither pocket cash nor BuckMe can pay for something on its own, the one holding more pays what it can and your account pays the rest. BuckMe keeps $1, as Leonida Account keeps it. Income that BuckMe can't take (the game's account limit) goes into your account instead of waiting. Set `income=bank` in `mods\ViceLiving\bank.ini` to send all of it there. The apps show your account's balance beside BuckMe. The two mods talk over VISE's event bus through a small VISE plugin, `plugins\ViceLivingLink.asi`. Install.cmd also adds a short block to Leonida Account's script that answers it, keeping the old file beside it. Without Leonida Account nothing changes.
+- **Fix:** Jason's pieces in the game's women's aisles were listed in the Boutique as "Bikini Bottoms & Leggings" and "Bras & Bikini Tops". They are men's leggings, briefs and sports tops, and are now listed as **Leggings & Briefs** and **Sports Tops**.
+- **Fix:** Go There to the Xero Gas Station in Ambrosia landed about 30 m away, outside a farm-supply store, and its photo showed that store. It now lands under the station's canopy, with a new photo.
+- **Looked into:** the phone not opening right after standing up from a seat. Sitting down and standing up with E, then opening the phone at once and again 3 s later, worked every time, so nothing was changed. If it happens again, please say which seat and what you pressed.
+- **Tested with real presses:** buying a car with BuckMe and the bank together, an upgrade, a restock run, renting a home out, and the Boutique's new categories; plus the full test run on ViceHook in `mods\` and on VISE's own bridge.
+
 ## v1.12: a big round of bug fixes
 Found by playing every phone app and Rearrange House with real key presses, as you would, not only through test commands.
 
