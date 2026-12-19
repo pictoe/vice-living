@@ -137,9 +137,23 @@ if (-not $NoBankLink -and (Test-Path (Join-Path $Runner 'vise_core.dll'))) {
         $tickAt = [regex]::Matches($la, [regex]::Escape('vise.on_tick(function(_dt: number)'))
         $menuAt = [regex]::Matches($la, '(?m)^    menuTick\(\)\r?$')
         $histAt = [regex]::Matches($la, '(?m)^                else a\r?$')
+        # A block already there is replaced only when it is one Vice Living shipped, word for word: one Leonida Account's author
+        # took into their own script and changed since stays as they made it. Likewise a script that answers the requests
+        # without our block (their own version of it) is left alone. $shipped: SHA-256 of every earlier block, line ends
+        # and trailing spaces ignored; add the old one's here when link\leonida_account_link.luau changes.
+        $shipped = @()
+        function Get-BlockHash($t) {
+            $n = (($t -replace "`r", '') -split "`n" | ForEach-Object { $_.TrimEnd() }) -join "`n"
+            $sha = [Security.Cryptography.SHA256]::Create()
+            -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($n.Trim())) | ForEach-Object { $_.ToString('x2') })
+        }
         if ($old.Success) {
-            if ($old.Value -ne $block) { $la = $la.Remove($old.Index, $old.Length).Insert($old.Index, $block); [IO.File]::WriteAllText($laFile, $la); Say '  bank link: Leonida Account updated' 'Green' }
-            else { Say '  bank link: already in Leonida Account' }
+            $oldHash = Get-BlockHash $old.Value
+            if ($oldHash -eq (Get-BlockHash $block)) { Say '  bank link: already in Leonida Account' }
+            elseif ($shipped -contains $oldHash) { $la = $la.Remove($old.Index, $old.Length).Insert($old.Index, $block); [IO.File]::WriteAllText($laFile, $la); Say '  bank link: Leonida Account updated' 'Green' }
+            else { Say "  bank link: Leonida Account has its own version of the link block, left as it is" }
+        } elseif ($la.Contains('leonida_account.request')) {
+            Say '  bank link: Leonida Account answers Vice Living by itself, left as it is'
         } elseif ($tickAt.Count -eq 1 -and $menuAt.Count -eq 1 -and $histAt.Count -eq 1) {
             $bak = "$laFile.before-vice-living"
             if (-not (Test-Path $bak)) { Copy-Item $laFile $bak }
