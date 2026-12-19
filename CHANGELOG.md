@@ -2,6 +2,12 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.11.6: the house's own beds, and a reload no longer stops Vice Living
+- **New:** the house's own beds can be slept in. Look at one and press E / D-pad right, as with its chairs and sofas. Before, only beds you bought worked.
+- **Fix:** after sleeping, you get up beside the bed where you lay down. On an upstairs bed, Jason sank through the floor and woke outside, a floor down.
+- **Fix:** reloading the mods with Insert stopped Vice Living a second later: no prompts at home, the phone apps' purchases went unanswered. It kept a link to Kerosene's menu from before the reload, and that Kerosene was unloaded. Nothing else had this problem.
+- **Fix:** when you stand still a while, the game shows its idle camera (bars at the top and bottom). Vice Living used that camera to decide what you're looking at, so it could offer a seat behind you, and the E that ended the idle camera then did nothing. Prompts now wait for your own camera. Getting up from a seat still works from the idle camera.
+
 ## v1.11.5: phone apps on any drive, keys kept from the game
 - **Fix (issue #3):** with the game folder right on a drive (like `E:\VODKA`), the phone apps opened empty. phone-kit 0.3.0 can't find any app's files in that layout (its log says `no file catalog in app.json`). Vice Living now keeps a copy of what the apps read in `scripts\phone_kit\vice-living\`, and the apps send purchases through phone-kit's own log when the usual way isn't there. Other folder layouts work as before.
 - **Fix:** on VISE's own ViceHook bridge (no `ViceHook.dll` in `mods\`), keys pressed in Rearrange House also reached the game: Esc opened the pause menu, V the map. Vice Living now keeps the keyboard from the game itself while you rearrange, on either loader.
