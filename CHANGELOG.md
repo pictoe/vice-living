@@ -2,6 +2,18 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.12: a big round of bug fixes
+Found by playing every phone app and Rearrange House with real key presses, as you would, not only through test commands.
+
+- **Fix:** pressing Buy in a phone app without enough money showed "Buying…" and then nothing happened. The game's own "not enough money" message doesn't show while the phone is out. The app now tells you straight away, for example "Not enough money: $4,909 cash, $34,064 in BuckMe". This works in every shop: homes, fixer-uppers, garages, furniture, cars, businesses and the Boutique.
+- **Fix:** on a keyboard, nothing went back a page in the apps. Backspace, which the README named, never did, and Esc opens the game's pause menu. Now **R**, the key the phone itself shows for Back, goes back a page, and on an app's first page back to the home screen. Install.cmd changes one more line in phone-kit for this, keeping the old file beside it.
+- **Fix:** selling a car left the app on an empty "Gone" page. With more than one car, it could show the next car instead, with its Sell button under the cursor. A sale now takes you back to the list, for cars, homes, garages and businesses.
+- **Fix:** the car buttons (Bring It Here, Sell, Claim Insurance) named a car only by its place in your garage list. If the list changed between opening the page and pressing (a car bought or sold meanwhile), the button could act on a different car. They now name the car by its model too, and refuse if it's gone.
+- **Fix:** Start Rearranging waits for you to put the phone away. If you opened another app instead, Rearrange House started the next time you put the phone away, even minutes later in the middle of something else. Now any other phone action cancels it, and it gives up after 2 minutes, as Go There does. Start Rearranging also cancels a Go There or Look Inside still waiting, so the two can't both happen.
+- **Fix:** in Rearrange House, flying down (Q / LT) went through the floor into the dark under the house. The camera now stops just above whatever is under it. Stairs and lower floors can still be reached.
+- **Fix:** the fixer-upper job "Clean the windows" turned Jason to the nearest wall, often a painting or a plain wall: the check that looks for walls sees through glass. It now finds the nearest window within 3.5 m and cleans that.
+- **Tested with real presses:** the "not enough money" answer for a home, a garage and a business; buying and selling cars from BuckMe, Bring It Here from indoors, buying furniture and placing it in Rearrange House, sitting on it, buying clothes in the Boutique, and the full test run (on ViceHook in `mods\` and on VISE's own bridge).
+
 ## v1.11.7: garage cars, fixer-upper jobs and carried chairs
 - **Fix:** taking a car out of a garage with a busy driveway could put it into the hedge or fence beside it. Jason was stuck in the car, and it soon counted as wrecked. The car now comes out only where the whole car fits, else on the road nearby.
 - **Fix:** fixer-upper jobs took their height from where you stood when you arrived. Standing on a stair or a step put the tools and the jobs on top of sideboards, with Jason standing on the furniture to work. Jobs now go on the house's floor. The safe had the same problem and now always goes on the floor by the way in.

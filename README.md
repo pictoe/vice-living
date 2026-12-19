@@ -90,8 +90,9 @@ More: [character-creator/README.md](character-creator/README.md).
 | An app opens but its lists stay empty | Update to v1.11.5 or newer if your game folder is right on a drive (like `E:\VODKA`): phone-kit can't hand the apps their files there ([#3](../../issues/3)). Otherwise run `Install.cmd` again from the runner folder you play from: the apps point at that folder by name. |
 | Nothing happens in game | Check `mods\ViceHook.log` (or `vise.log` on VISE's bridge) for a "Vice Living ready" line. ViceHook 0.3.2 or newer is needed. If VISE's installer moved `mods\ViceHook.dll` away, run `Install.cmd` again: it puts the mod in `plugins\`. |
 | Esc in Rearrange House opens the pause menu, or V the map | Update to v1.11.5 or newer: older versions on VISE's own ViceHook bridge let those keys through to the game. |
+| Nothing goes back a page in a phone app on a keyboard | Update to v1.12 and run `Install.cmd` again: R is the apps' Back (Backspace never was, and Esc opens the pause menu). B does it on a pad. |
 
-**phone-kit fixes:** `Install.cmd` changes two lines in your own `scripts\phone_kit_runtime.luau` (phone-kit 0.3.0), keeping the old file as `phone_kit_runtime.luau.before-vice-living`. An app's frames are let go when you switch apps, and the handset gets 8 seconds instead of 1.5 to show a slow first frame. To leave phone-kit as it is, run `powershell -ExecutionPolicy Bypass -File install.ps1 -NoPhoneKitFix` instead.
+**phone-kit fixes:** `Install.cmd` changes three lines in your own `scripts\phone_kit_runtime.luau` (phone-kit 0.3.0), keeping the old file as `phone_kit_runtime.luau.before-vice-living`. An app's frames are let go when you switch apps, and the handset gets 8 seconds instead of 1.5 to show a slow first frame, and R on a keyboard works as the apps' Back (v1.12), as B does on a pad. To leave phone-kit as it is, run `powershell -ExecutionPolicy Bypass -File install.ps1 -NoPhoneKitFix` instead.
 
 Found a bug? [Open an issue](../../issues/new) with what you did and the end of `mods\ViceHook.log`.
 
