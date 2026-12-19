@@ -29,6 +29,7 @@ namespace clothes { std::string phoneJson(); std::string phoneAct(const std::str
 namespace garages { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id);  // garages.cpp
 int count(); std::string idOf(int i); Vector3 nearOf(int i, int k); bool photoView(int i, bool find, Vector3* stand, Vector3* cam, Vector3* look); }
 
+namespace homes { void dropRearrangeWait(); }
 namespace phone {
 namespace {
 
@@ -686,6 +687,9 @@ bool handleRequest(const std::string& raw, double now) {
     g_lastSeq = seq;
     const std::string what = f[1], act = f[2], id = f[3];
     std::string r;
+    // One thing waits for the phone to go away (2026-12-19): a trip and a Rearrange House start both did, and both ran
+    if (what == "homes" && act == "rearrange") g_trip = Trip{};
+    else homes::dropRearrangeWait();
     if (travels(what, act) && phoneOut()) {
         g_trip = Trip{what, act, id, now, 0};
         r = "Put the phone away (B, or R) to go";

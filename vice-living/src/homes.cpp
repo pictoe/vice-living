@@ -155,6 +155,23 @@ bool rayHit(Vector3 a, Vector3 b, Vector3* at) {
     if (at) *at = game::vec(end[0], end[1], end[2]);
     return true;
 }
+// Glass along a-b (2026-12-19): the first thing hit when glass counts (options 4), nearer than anything hit when it doesn't
+// (options 7, which rayHit and anyHit use: their probes go through windows). The distance from a, or a negative one.
+float glassAlong(Vector3 a, Vector3 b) {
+    auto probe = [&](int opts, Vector3* at) {
+        const int h = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(a, b, 17, game::me(), opts);
+        alignas(16) uint64_t hit[2] = {}, normal[2] = {}, ent[2] = {};
+        alignas(16) float end[4] = {};
+        if (vh::invoke<uint32_t>(0xAEF704E212175383ull, h, hit, end, normal, ent, FALSE) != 2 || !(hit[0] & 0xFF) || !std::isfinite(end[2])) return false;
+        *at = game::vec(end[0], end[1], end[2]);
+        return true;
+    };
+    Vector3 g, w;
+    if (!probe(4, &g)) return -1.f;
+    const float dg = std::hypot(g.x - a.x, g.y - a.y);
+    if (probe(7, &w) && std::hypot(w.x - a.x, w.y - a.y) < dg + 0.1f) return -1.f;  // the same thing either way: not glass
+    return dg;
+}
 // Like rayHit, but objects count too (flags 17: the building and objects, not peds).
 bool anyHit(Vector3 a, Vector3 b, Vector3* at) {
     const int h = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(a, b, 17, game::me(), 7);
@@ -1029,6 +1046,26 @@ bool toolSpot(const Home& h, const Task& t, int ti, Vector3* at, float* heading)
         if (j.first != ti) continue;
         *at = j.second;
         *heading = float(ti) * 1.3f;
+        // Clean the windows faces a window (2026-12-19): the nearest wall was often a painting or a plain wall, the probes
+        // below don't see glass. The nearest pane within 3.5 m with floor in front of it; else the nearest wall, as before.
+        if (std::string(kChores[t.chore].name) == "Clean the windows") {
+            float best = 3.5f, bdx = 0, bdy = 0, ba = 0;
+            for (int k = 0; k < 24; ++k) {
+                const float a = float(k) * 0.2618f, dx = -std::sin(a), dy = std::cos(a);
+                const float d = glassAlong(game::vec(at->x, at->y, at->z + 0.3f), game::vec(at->x + dx * 3.5f, at->y + dy * 3.5f, at->z + 0.3f));
+                if (d < 0.f || d >= best) continue;
+                float fz = 0.f;
+                const float back = std::max(0.f, d - 0.55f);
+                if (!floorAt(at->x + dx * back, at->y + dy * back, at->z + 0.4f, &fz) || std::fabs(fz - (at->z - 1.f)) > 0.4f) continue;
+                best = d, bdx = dx, bdy = dy, ba = a;
+            }
+            if (best < 3.5f) {
+                at->x += bdx * std::max(0.f, best - 0.55f), at->y += bdy * std::max(0.f, best - 0.55f), *heading = ba;
+                util::log("homes: window %.1f m away, heading %.2f", best, ba);
+                return true;
+            }
+            util::log("homes: no window near the trolley; the nearest wall");
+        }
         if (kChores[t.chore].wall) {
             float best = 1.6f, bdx = 0, bdy = 0;
             for (int k = 0; k < 16; ++k) {
@@ -2606,6 +2643,7 @@ std::string houseName(uint64_t key) {
 
 // ---- the mode ----
 bool g_want = false, g_on = false;
+double g_wantAt = 0;  // when the phone asked for it: a wait for the phone to go away ends after 120 s, as a trip's does
 int g_home = -1;
 int g_cam = -1;
 Vector3 g_pos{}, g_vel{};
@@ -3302,6 +3340,12 @@ bool frame(double now) {
         if (held(VK_ESCAPE) || held(VK_RETURN) || padHeld || now < g_afterUntil - 2.6) blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV), keys::blockAll();
         else g_afterUntil = 0;
     }
+    if (g_want && !g_on && g_wantAt > 0 && now - g_wantAt > 120.0) {
+        // 2026-12-19: the wait had no end. Start Rearranging, then another app, and Rearrange House began whenever the
+        // phone went away, minutes later, in the middle of something else
+        g_want = false, g_wantAt = 0;
+        util::log("rearrange: dropped, the phone stayed out");
+    }
     if (g_want && !g_on) {
         if (PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(game::me(), FALSE)) {  // starts once the phone is put away
             drawRect(0.30f, 0.08f, 0.40f, 0.04f, 0x000000A0);
@@ -3355,7 +3399,14 @@ bool frame(double now) {
     const float e = std::min(1.f, dt * 8.f);
     g_vel = game::vec(g_vel.x + (want.x - g_vel.x) * e, g_vel.y + (want.y - g_vel.y) * e, g_vel.z + (want.z - g_vel.z) * e);
     const Home& h = g_homes[size_t(g_home)];
-    const Vector3 next = game::vec(g_pos.x + g_vel.x * dt, g_pos.y + g_vel.y * dt, g_pos.z + g_vel.z * dt);
+    Vector3 next = game::vec(g_pos.x + g_vel.x * dt, g_pos.y + g_vel.y * dt, g_pos.z + g_vel.z * dt);
+    // Down stops 35 cm over whatever is under the camera (2026-12-19): the only limit was 1 m under the main floor, so Q / LT
+    // went through the floor into the dark under the house. A floor below an opening (stairs, a lower room) is still reached.
+    float under = 0.f;
+    if (next.z < g_pos.z && floorAt(next.x, next.y, g_pos.z + 0.1f, &under) && next.z < under + 0.35f) {
+        next.z = std::min(g_pos.z, under + 0.35f);
+        g_vel.z = 0.f;
+    }
     const float floorZ = h.origin.z + h.lz;
     if (onFootprint(h, game::vec(next.x, next.y, floorZ + 1.f), 4.f) && next.z > floorZ - 1.f && next.z < floorZ + 14.f) g_pos = next;  // kept over the house
     else g_vel = game::vec(0, 0, 0);
@@ -4076,7 +4127,11 @@ std::string lab(const std::string& sub, const std::string& arg) {
         return "spending";
     }
     if (sub == "drop") { jobs::post("drop", [] { util::log("homes: carrying %d", PED::IS_PED_CARRYING_SOMETHING(game::me(), 0)); dropTools(game::me()); }); return "dropping"; }
-    if (sub == "repair") { const int i = homeYouAreIn(); if (i < 0) return "not in a home"; startRepair(i, nextTask(g_homes[size_t(i)], -1)); return "repairing"; }
+    if (sub == "repair") {  // "homes repair [job number]": the next job, or that one (tests)
+        const int i = homeYouAreIn(); if (i < 0) return "not in a home";
+        const int want = arg.empty() ? -1 : atoi(arg.c_str()) - 1;
+        startRepair(i, want >= 0 ? want : nextTask(g_homes[size_t(i)], -1)); return "repairing";
+    }
     if (sub == "partner") { jobs::post("partner", [] { partnerPed(true); }); return "partner"; }
     if (sub == "sleep") { sleepHere(); return "sleeping"; }
     if (sub == "vis") {  // research: why the lead you aren't playing stays hidden
@@ -4138,6 +4193,19 @@ std::string lab(const std::string& sub, const std::string& arg) {
 }
 
 bool charge(int64_t price, std::string* how) { return pay(price, how); }
+// The phone apps' Buy, answered at once (2026-12-19): the purchase itself runs a moment later, and its "not enough money"
+// went only to the game's feed, which doesn't show with the phone out: the app said "Buying..." and nothing happened. The
+// same test as pay(); "" when it can be paid, or when the money can't be read (pay() decides then).
+std::string cantAfford(int64_t price) {
+    if (price <= 0) return "";
+    int64_t cash = 0, bal[4] = {};
+    if (wallet::read(&cash) != wallet::Result::Ok) cash = 0;
+    const bool game = wallet::debitSupported();
+    if (game ? cash >= price : cash - price >= 1) return "";
+    if (wallet::balances(bal) != wallet::Result::Ok) return "";
+    if (game ? bal[1] >= price : bal[1] - price >= 1) return "";
+    return util::fmt("Not enough money: %s cash, %s in BuckMe", money(cash).c_str(), money(bal[1]).c_str());
+}
 Ped partnerAround(float within) {
     const Ped p = partnerPed(false);
     if (!game::exists(p) || p == game::me() || !ENTITY::IS_ENTITY_VISIBLE(p) || ENTITY::IS_ENTITY_DEAD(p)) return Ped{};
@@ -4250,17 +4318,22 @@ std::string phoneJson() {
     s += "]";
     return s;
 }
+// Any other phone request takes back a Start Rearranging still waiting for the phone to go away (phone.cpp).
+void dropRearrangeWait() {
+    if (build::g_want && !build::g_on) util::log("rearrange: dropped, the phone was used for something else");
+    if (!build::g_on) build::g_want = false, build::g_wantAt = 0;
+}
 std::string phoneAct(const std::string& act, const std::string& id) {
     if (!g_loaded) load();
     if (act == "rearrange") {
         const int in = homeYouAreIn();
         if (in < 0 || !owned(g_homes[size_t(in)])) return "Go inside one of your homes first";
-        build::g_want = true;
+        build::g_want = true, build::g_wantAt = util::now();
         return "Put the phone away to start rearranging";
     }
     if (act == "furn") {
         for (const Furn& f : g_furn)
-            if (f.model == id) { buyPiece(f); return "Buying " + f.label; }
+            if (f.model == id) { const std::string no = cantAfford(f.price); if (!no.empty()) return no; buyPiece(f); return "Buying " + f.label; }
         return "No such piece";
     }
     int i = -1;
@@ -4268,6 +4341,10 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         if (g_homes[k].id == id) i = int(k);
     if (i < 0) return "No such home";
     const Home& h = g_homes[size_t(i)];
+    if (act == "buy" || act == "fixer") {
+        const std::string no = owned(h) || h.mission ? std::string() : cantAfford(act == "fixer" ? h.price * 60 / 100 : h.price);
+        if (!no.empty()) return no;
+    }
     if (act == "buy") { buy(i, false); return "Buying " + h.label; }
     if (act == "fixer") { buy(i, true); return "Buying " + h.label + " as a fixer-upper"; }
     if (act == "look" || act == "enter") { enter(i, false); return "Going inside " + h.label; }

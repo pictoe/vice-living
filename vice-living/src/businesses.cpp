@@ -7,6 +7,7 @@
 #include "kerosene.h"
 #include <functional>
 namespace homes {  // homes.cpp: the most open flat ground near a place
+std::string cantAfford(int64_t price);  // homes.cpp: why a price can't be paid now, "" if it can
 bool openSpotNear(const Vector3& c, const std::vector<float>& rings, float zBand, const std::function<bool(const Vector3&)>& skip, Vector3* out, int* clearOut);
 }
 
@@ -397,7 +398,12 @@ std::string phoneAct(const std::string& act, const std::string& id) {
     for (size_t k = 0; k < g_all.size(); ++k)
         if (g_all[k].id == id) i = int(k);
     if (i < 0) return "No such place";
-    if (act == "buy") { buy(i); return "Buying " + g_all[size_t(i)].name; }
+    if (act == "buy") {
+        const std::string no = owned(g_all[size_t(i)]) ? std::string() : homes::cantAfford(g_all[size_t(i)].price);
+        if (!no.empty()) return no;
+        buy(i);
+        return "Buying " + g_all[size_t(i)].name;
+    }
     if (act == "sell") { sell(i); return "Selling " + g_all[size_t(i)].name; }
     if (act == "go") { goTo(i); return "Going to " + g_all[size_t(i)].name; }
     return "Unknown request";

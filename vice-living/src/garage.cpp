@@ -22,6 +22,10 @@ namespace vehicles { bool lastOnRoad(); }  // vehspot.cpp: the last spot was a r
 #include <algorithm>
 #include <cmath>
 
+namespace homes {
+std::string cantAfford(int64_t price);  // homes.cpp: why a price can't be paid now, "" if it can
+}
+
 namespace garage {
 namespace {
 
@@ -692,30 +696,48 @@ std::string phoneJson() {
                        (long long)sellsFor(g_cars[i]), g_cars[i].paid > 0 ? 1 : 0);
     return s + "]";
 }
+// The app's "<place in the list>:<model key>" (2026-12-19; a bare place from older apps): the car at that place if it's still
+// that model, else the first of that model, else -1. The list can change between the app drawing a page and a press (a car
+// sold or bought meanwhile), and a place alone then picked another car.
+int carFor(const std::string& id) {
+    const size_t c = id.find(':');
+    const int i = atoi(id.c_str());
+    if (c == std::string::npos) return i >= 0 && i < int(g_cars.size()) ? i : -1;
+    const uint64_t key = strtoull(id.c_str() + c + 1, nullptr, 16);
+    if (i >= 0 && i < int(g_cars.size()) && g_cars[size_t(i)].key == key) return i;
+    for (size_t k = 0; k < g_cars.size(); ++k)
+        if (g_cars[k].key == key) return int(k);
+    return -1;
+}
 std::string phoneAct(const std::string& act, const std::string& id) {
     if (!g_loaded) load();
     if (act == "buy") {
         const uint64_t key = strtoull(id.c_str(), nullptr, 16);
         for (const models::Model& md : models::list(models::VEHICLES))
-            if (md.key == key) { buy(md); return "Buying " + models::prettyName(md.name); }
+            if (md.key == key) {
+                const std::string no = homes::cantAfford(priceOf(md));
+                if (!no.empty()) return no;
+                buy(md);
+                return "Buying " + models::prettyName(md.name);
+            }
         return "No such car";
     }
     if (act == "bring") {
-        const int i = atoi(id.c_str());
-        if (i < 0 || i >= int(g_cars.size())) return "No such car";
+        const int i = carFor(id);
+        if (i < 0) return "That car isn't in your garage any more";
         if (g_cars[size_t(i)].wrecked) return g_cars[size_t(i)].name + " is wrecked: claim it on insurance";
         bringHere(i);
         return "Bringing " + g_cars[size_t(i)].name;
     }
     if (act == "sell") {
-        const int i = atoi(id.c_str());
-        if (i < 0 || i >= int(g_cars.size())) return "No such car";
+        const int i = carFor(id);
+        if (i < 0) return "That car isn't in your garage any more";
         sell(i);
         return "Selling " + g_cars[size_t(i)].name;
     }
     if (act == "claim") {
-        const int i = atoi(id.c_str());
-        if (i < 0 || i >= int(g_cars.size())) return "No such car";
+        const int i = carFor(id);
+        if (i < 0) return "That car isn't in your garage any more";
         claim(i);
         return "Claiming " + g_cars[size_t(i)].name;
     }
