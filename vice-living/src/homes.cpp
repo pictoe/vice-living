@@ -11,6 +11,7 @@
 // by picking it up and carrying it. Your partner (the other lead) can come home and help.
 #include "kerosene.h"
 #include "keys.h"
+#include "leonida_link.h"
 #include <cmath>
 #include <algorithm>
 #include <map>
@@ -643,7 +644,14 @@ bool pay(int64_t price, std::string* how) {
     }
     if (wallet::balances(bal) != wallet::Result::Ok) { *how = "your money can't be read now"; return false; }
     const int64_t bank = bal[1];
-    if (game ? bank < price : bank - price < 1) { *how = util::fmt("not enough money: %s cash, %s in BuckMe", money(cash).c_str(), money(bank).c_str()); return false; }
+    if (game ? bank < price : bank - price < 1) {
+        // Neither covers it: with Leonida Account installed, its account pays (the playing character's).
+        int64_t leo = 0;
+        if (leonida::pay(price, "Vice Living", &leo)) { *how = "paid from your Leonida Account"; return true; }
+        *how = util::fmt("not enough money: %s cash, %s in BuckMe", money(cash).c_str(), money(bank).c_str());
+        if (leonida::present()) *how += util::fmt(", %s in Leonida Account", money(leo).c_str());
+        return false;
+    }
     const wallet::Result r = game ? wallet::debit(wallet::Bucket::Bank, price) : wallet::set(bank - price, nullptr, nullptr, wallet::Bucket::Bank);
     if (r != wallet::Result::Ok) { *how = std::string("BuckMe couldn't be charged: ") + wallet::text(r); return false; }
     *how = "charged to BuckMe";
@@ -4204,7 +4212,13 @@ std::string cantAfford(int64_t price) {
     if (game ? cash >= price : cash - price >= 1) return "";
     if (wallet::balances(bal) != wallet::Result::Ok) return "";
     if (game ? bal[1] >= price : bal[1] - price >= 1) return "";
-    return util::fmt("Not enough money: %s cash, %s in BuckMe", money(cash).c_str(), money(bal[1]).c_str());
+    // Leonida Account (optional): its balance when it answers; when it's there but can't answer from
+    // here (not the script thread), pay() decides.
+    int64_t leo = 0;
+    if (leonida::present() && (!leonida::balance(&leo) || leo >= price)) return "";
+    std::string no = util::fmt("Not enough money: %s cash, %s in BuckMe", money(cash).c_str(), money(bal[1]).c_str());
+    if (leonida::present()) no += util::fmt(", %s in Leonida Account", money(leo).c_str());
+    return no;
 }
 Ped partnerAround(float within) {
     const Ped p = partnerPed(false);
