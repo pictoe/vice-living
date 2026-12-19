@@ -32,6 +32,9 @@ void load() {
         if (f.size() < 5) continue;
         Item it;
         it.cat = f[0], it.id = uint32_t(strtoul(f[1].c_str(), nullptr, 16)), it.label = f[2], it.who = f[3].empty() ? 0 : f[3][0], it.price = atoi(f[4].c_str());
+        // Jason's pieces of the game's women's aisles are men's leggings, briefs and sports tops: named for what they are (2026-12-19)
+        if (it.who == 'M' && it.cat == "Bikini Bottoms & Leggings") it.cat = "Leggings & Briefs";
+        else if (it.who == 'M' && it.cat == "Bras & Bikini Tops") it.cat = "Sports Tops";
         if (it.id && (it.who == 'M' || it.who == 'F') && it.price > 0) g_items.push_back(it);
     }
     // The list for the phone, written once (it never changes while the game runs): i item, n name, c category, w who, p price

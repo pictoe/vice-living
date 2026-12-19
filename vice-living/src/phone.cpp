@@ -30,6 +30,7 @@ namespace garages { std::string phoneJson(); std::string phoneAct(const std::str
 int count(); std::string idOf(int i); Vector3 nearOf(int i, int k); bool photoView(int i, bool find, Vector3* stand, Vector3* cam, Vector3* look); }
 
 namespace homes { void dropRearrangeWait(); }
+namespace bank { int64_t balance(); }  // bank.cpp: Leonida Account's balance, -1 without it
 namespace phone {
 namespace {
 
@@ -636,7 +637,8 @@ void writeCatalog() {
     int64_t b[4] = {};
     const bool money = wallet::balances(b) == wallet::Result::Ok;
     const std::string s = "{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() + "," + garages::phoneJson() +
-                          util::fmt(",\"cash\":%lld,\"bank\":%lld}", money ? (long long)b[0] : -1LL, money ? (long long)b[1] : -1LL);
+                          util::fmt(",\"cash\":%lld,\"bank\":%lld,\"leonida\":%lld}", money ? (long long)b[0] : -1LL, money ? (long long)b[1] : -1LL,
+                                    (long long)bank::balance());  // Leonida Account's balance, -1 without it (bank.cpp)
     mirrorFile("clothes.json");
     if (s == g_lastCatalog) return;
     g_lastCatalog = s;

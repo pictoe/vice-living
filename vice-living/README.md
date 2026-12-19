@@ -8,10 +8,16 @@ Vice Living adds six apps to the iFruit phone's home screen: **Real Estate**, **
 - **Furniture:** bought inside a home you own. It goes into that home's storage until you place it with Rearrange House.
 - **Cars:** delivered beside you (or to the road outside when you're indoors) and kept with their paint and parts. Each one left out in the world has a car marker on the map ("Parked Vehicle"). Bring any saved car to you, or sell it: 60% of what you paid, 10% of its price for one taken off the street.
 - **Garages:** about 140 house garages across the map that no mission uses, for sale under Real Estate > Garages. A garage on a home's lot comes with that home.
-- **Businesses:** shops, restaurants, gas stations, motels and clubs. Each pays its income into BuckMe every in-game day.
+- **Businesses:** shops, restaurants, gas stations, motels and clubs. Each pays its income into BuckMe every in-game day. Upgrade one three times, for 20% more income each time, or do a restock run for 50% more over the next three days (see below).
 - **Clothes (Boutique):** every piece of the game's wardrobe, about 4,800 of them, the ones no store sells too. That covers T-shirts, shirts, hoodies, jackets, pants, dresses, swimwear, shoes, hats, glasses, masks, watches, jewellery and more. Jason's and Lucia's are listed apart. A piece you buy goes straight into the wardrobe of the lead you're playing, and you put it on at a wardrobe at home (it's offered first there) or in any clothes store's changing room. Another lead's pieces can be browsed but are bought as that lead.
 
-Big purchases are paid from BuckMe (the bank). Pocket cash covers the rest. Either way the money is taken through the game's own spending, as in a store.
+Big purchases are paid from BuckMe (the bank). Pocket cash covers the rest. Either way the money is taken through the game's own spending, as in a store. With [Leonida Account](#leonida-account) installed, its bank account covers what those two can't.
+
+## More to do with what you own
+
+- **Restock runs:** on one of your businesses in the Businesses app, press **Restock run**. A pink van on the map marks a supplier 0.4 to 2 km away. Go there, then bring the supplies back to the business within 20 minutes. It then makes 50% more for the next three paydays. **Cancel the run** stops it.
+- **Upgrades:** up to three levels per business, each one adding 20% to its income. Each level costs a quarter of the price, times the level. A sale gives back 70% of what you paid for it, upgrades included.
+- **Renting out a home:** in Real Estate, **Rent it out** finds tenants for one of your homes. They pay about 1/150 of its price every in-game day at midnight, with your businesses' income. While they live there, you can't go in. **Stop renting it out** sends them away. Homes a story mission uses can't be rented, and a fixer-upper needs its repairs done first.
 
 ## What you need
 
@@ -20,7 +26,7 @@ Big purchases are paid from BuckMe (the bank). Pocket cash covers the rest. Eith
 
 ## Install
 
-Close the game, then drag the runner folder (the one holding `mods\`) onto **Install.cmd**, or double-click it and type the folder. It copies `ViceLiving.asi` and the `ViceLiving` data folder into `mods\`, checks every file, and writes the six apps into `scripts\phone_kit\apps\living-*`. It also changes three lines in phone-kit 0.3.0: two fix the phone freezing after switching apps, and one makes R on a keyboard work as the apps' Back, as B does on a pad. The old file is kept beside it (`-NoPhoneKitFix` skips this).
+Close the game, then drag the runner folder (the one holding `mods\`) onto **Install.cmd**, or double-click it and type the folder. It copies `ViceLiving.asi` and the `ViceLiving` data folder into `mods\`, checks every file, and writes the six apps into `scripts\phone_kit\apps\living-*`. With VISE, it also puts `ViceLivingLink.asi` into `plugins\` for the [Leonida Account](#leonida-account) link. It also changes three lines in phone-kit 0.3.0: two fix the phone freezing after switching apps, and one makes R on a keyboard work as the apps' Back, as B does on a pad. The old file is kept beside it (`-NoPhoneKitFix` skips this).
 
 By hand: copy `ViceLiving.asi` and the `ViceLiving` folder into `mods\`, then run `python phone-apps\install.py <runner folder>`.
 
@@ -100,10 +106,20 @@ A free camera over the home you're in, as in The Sims. Open the app and choose *
 - **Storage** holds what you bought and haven't placed yet, plus what you put away. It's shared by all your homes: your own pieces stored in another home are listed too ("In ..."), and placing one moves it here. Pressing X / Delete twice on an item in storage sells your own pieces for half price, or throws away the house's.
 - Selling the home brings all of the house's own furniture back. Your own furniture sells with it, for half of what it cost: the phone's Sell button shows the total.
 
+## Leonida Account
+
+[Leonida Account](https://github.com/wnonymoux-rgb/leonida-account) by wnonymoux-rgb is a bank mod for VISE 0.8.0 and newer. It adds an account at the game's bank tellers, kept in your story save. Vice Living works with it when it's installed:
+
+- When neither pocket cash nor BuckMe can pay for something on its own, whichever holds more pays what it can, and your account pays the rest. BuckMe always keeps $1 then, as Leonida Account keeps it.
+- Income that BuckMe can't take (the game's account limit grows with the story) goes into your account instead of waiting. With `income=bank` in `mods\ViceLiving\bank.ini`, all of it goes there.
+- The apps show your account balance beside BuckMe.
+
+The two mods talk over VISE's event bus. `plugins\ViceLivingLink.asi` is a small VISE plugin that carries the messages. The installer also adds a short block to Leonida Account's script that answers them (`link\leonida_account_link.luau`), and keeps the old file beside it. `-NoBankLink` skips both. Without Leonida Account, nothing changes.
+
 ## Photos
 
 The photos are taken in the game by Vice Living's photo studio. Put a line in `mods\ViceLiving\command.txt`, for example `phone shoot homes`, `phone shoot biz`, or `phone studio` followed by `phone shoot cars`. The studio stops as soon as you press a key or touch the controller.
 
 ## Credits
 
-Vice Living is built with the shared helper code of [Kerosene](https://github.com/ACDevkit/Kerosene) (MIT License, © ACDevkit and the Kerosene contributors). That code covers logging, money, teleporting, spawning, car parts and the game calls; see `LICENSE-Kerosene`. The homes, furniture, businesses, garage, photo studio and phone apps are Vice Living's own.
+Vice Living is built with the shared helper code of [Kerosene](https://github.com/ACDevkit/Kerosene) (MIT License, © ACDevkit and the Kerosene contributors). That code covers logging, money, teleporting, spawning, car parts and the game calls; see `LICENSE-Kerosene`. The homes, furniture, businesses, garage, photo studio and phone apps are Vice Living's own. The Leonida Account link uses VISE's SDK header (`link\vise.h`, MIT License, see `link\LICENSE-VISE`).

@@ -2,7 +2,7 @@
 #   powershell -ExecutionPolicy Bypass -File install.ps1 -Runner "C:\Games\vodka-win64"
 # or drag the runner folder (the one holding mods\) onto Install.cmd. Nothing of yours is touched: your homes, cars,
 # furniture, garages and outfits live in files the release doesn't have (homes.ini, garage.txt, garages.ini, wardrobe.ini...), so they stay.
-param([string]$Runner, [switch]$NoApps, [switch]$NoPhoneKitFix, [ValidateSet('', 'mods', 'plugins')][string]$Into = '')
+param([string]$Runner, [switch]$NoApps, [switch]$NoPhoneKitFix, [switch]$NoBankLink, [ValidateSet('', 'mods', 'plugins')][string]$Into = '')
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 
@@ -119,6 +119,38 @@ if (-not $NoApps -and -not $NoPhoneKitFix -and (Test-Path $rtFile)) {
         Say "  phone-kit: $done fix(es) applied (app switching, slow first frame, R as Back); the old file is kept beside it" 'Green'
     } elseif ($had -eq $fixes.Count) { Say '  phone-kit: fixes already in' }
     else { Say '  phone-kit: a version these fixes are not for, left as it is' 'Yellow' }
+}
+
+# ---- the Leonida Account link (v1.13): pay from that bank mod's account, and income BuckMe can't hold goes into it ----
+# ViceLivingLink.asi is a small VISE plugin (VISE 0.5.0+) carrying Vice Living's messages over VISE's event bus. The bank's
+# side is a block added to Leonida Account's script (MIT, wnonymoux-rgb/leonida-account), its old file kept as
+# leonida_account.luau.before-vice-living. -NoBankLink leaves both out.
+if (-not $NoBankLink -and (Test-Path (Join-Path $Runner 'vise_core.dll'))) {
+    Copy-Checked (Join-Path $here 'plugins\ViceLivingLink.asi') (Join-Path $Runner 'plugins\ViceLivingLink.asi')
+    $laFile = Join-Path $Runner 'scripts\leonida_account.luau'
+    if (-not (Test-Path $laFile)) { Say '  bank link: installed; Leonida Account not found (it works with it once that mod is in)' }
+    else {
+        $la = [IO.File]::ReadAllText($laFile)
+        $eol = if ($la.Contains("`r`n")) { "`r`n" } else { "`n" }
+        $block = ([IO.File]::ReadAllText((Join-Path $here 'link\leonida_account_link.luau')) -replace "`r?`n", $eol).TrimEnd() + $eol
+        $old = [regex]::Match($la, '(?s)-- \[vice-living-link[^\r\n]*.*?-- \[/vice-living-link\][^\r\n]*\r?\n')
+        $tickAt = [regex]::Matches($la, [regex]::Escape('vise.on_tick(function(_dt: number)'))
+        $menuAt = [regex]::Matches($la, '(?m)^    menuTick\(\)\r?$')
+        $histAt = [regex]::Matches($la, '(?m)^                else a\r?$')
+        if ($old.Success) {
+            if ($old.Value -ne $block) { $la = $la.Remove($old.Index, $old.Length).Insert($old.Index, $block); [IO.File]::WriteAllText($laFile, $la); Say '  bank link: Leonida Account updated' 'Green' }
+            else { Say '  bank link: already in Leonida Account' }
+        } elseif ($tickAt.Count -eq 1 -and $menuAt.Count -eq 1 -and $histAt.Count -eq 1) {
+            $bak = "$laFile.before-vice-living"
+            if (-not (Test-Path $bak)) { Copy-Item $laFile $bak }
+            # from the end back (menuTick, the tick, the history), so the earlier places don't move
+            $la = $la.Insert($menuAt[0].Index + $menuAt[0].Value.TrimEnd("`r").Length, $eol + '    linkTick()')
+            $la = $la.Insert($tickAt[0].Index, $block)
+            $la = $la.Insert($histAt[0].Index, '                elseif kind == "P" then "Vice Living -" .. a' + $eol + '                elseif kind == "I" then "Vice Living +" .. a' + $eol)
+            [IO.File]::WriteAllText($laFile, $la)
+            Say '  bank link: added to Leonida Account; the old file is kept beside it' 'Green'
+        } else { Say '  bank link: a Leonida Account version this is not for, left as it is (Vice Living works without it)' 'Yellow' }
+    }
 }
 
 if ($bad.Count) { Stop-With ("These files didn't copy right (disk full, or the game still open?):`n  " + ($bad -join "`n  ")) }

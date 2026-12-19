@@ -10,6 +10,8 @@
 // own work animations (hammering, drilling, mopping, sweeping, cleaning windows); furniture from the game's own furniture models, moved
 // by picking it up and carrying it. Your partner (the other lead) can come home and help.
 #include "kerosene.h"
+// bank.cpp: the link to Leonida Account
+namespace bank { bool linked(); int64_t balance(); int64_t take(int64_t, const std::string&, std::string*); bool add(int64_t, const std::string&); }
 #include "keys.h"
 #include <cmath>
 #include <algorithm>
@@ -73,6 +75,10 @@ std::string money(int64_t v) {
     return (v < 0 ? "-$" : "$") + o;
 }
 bool owned(const Home& h) { return g_ini.geti("own." + h.id, 0) == 1; }
+// Renting out (2026-12-19, #9): tenants pay a day's rent at midnight with the businesses' income (businesses.cpp payday),
+// about 1/150 of the price. While they live there you can't go in. Never a home a story mission uses.
+bool rented(const Home& h) { return owned(h) && g_ini.geti("rent." + h.id, 0) == 1; }
+int64_t rentOf(const Home& h) { return (h.price / 150 + 50) / 100 * 100; }
 bool fixer(const Home& h) { return g_ini.geti("fixer." + h.id, 0) == 1; }
 int condition(const Home& h) { return fixer(h) ? g_ini.geti("cond." + h.id, 35) : 100; }
 void saveIni() { g_ini.save(iniPath(), "Vice Living: your homes (Homes page). own.<id>=1, door.<id>=x,y,z,heading, fixer/cond/done: repairs, safe.<id>: cash in its safe"); }
@@ -628,6 +634,7 @@ void saveFurniture() {
 }
 
 // ---- money: pocket cash first, BuckMe for what it can't cover (the wallet holds at most $20,000) ----
+// With Leonida Account (bank.cpp, 2026-12-19): what neither covers comes partly from the bank account.
 // Since v1.11 the game's own removal takes the money (wallet::debit), as a purchase in a store does. Before, the new balance
 // was written by hand, and a hand-written BuckMe can make the game refuse bank transactions (ATM, store purchases charged to
 // BuckMe) until a reload. The old write is kept only for when the game's spending code isn't the expected one.
@@ -643,6 +650,30 @@ bool pay(int64_t price, std::string* how) {
     }
     if (wallet::balances(bal) != wallet::Result::Ok) { *how = "your money can't be read now"; return false; }
     const int64_t bank = bal[1];
+    if ((game ? bank < price : bank - price < 1) && bank::linked()) {
+        // the larger of cash and BuckMe pays what it can, the bank account the rest (taken first: it's all or nothing).
+        // BuckMe keeps $1, as Leonida Account does: at $0 the game drops the account, and that mod's deposits fail until an
+        // ATM deposit (the game's own deposit, which Vice Living uses, still works then: tried 2026-12-19)
+        const bool fromCash = cash >= bank;
+        const int64_t have = std::max<int64_t>(0, (fromCash ? cash : bank) - (fromCash && game ? 0 : 1)), part = std::min(have, price), rest = price - part;
+        if (bank::balance() >= 0 && bank::balance() < rest) {
+            *how = util::fmt("not enough money: %s cash, %s in BuckMe, %s in the bank", money(cash).c_str(), money(bank).c_str(), money(bank::balance()).c_str());
+            return false;
+        }
+        std::string why;
+        if (bank::take(rest, "Vice Living purchase", &why) != rest) { *how = "the bank didn't pay: " + why; return false; }
+        if (part > 0) {
+            const wallet::Bucket b = fromCash ? wallet::Bucket::Wallet : wallet::Bucket::Bank;
+            const wallet::Result r = game ? wallet::debit(b, part) : wallet::set((fromCash ? cash : bank) - part, nullptr, nullptr, b);
+            if (r != wallet::Result::Ok) {
+                bank::add(rest, "Vice Living: purchase undone");
+                *how = std::string(fromCash ? "cash" : "BuckMe") + " couldn't be charged: " + wallet::text(r);
+                return false;
+            }
+        }
+        *how = part > 0 ? util::fmt("%s from %s, %s from the bank", money(part).c_str(), fromCash ? "cash" : "BuckMe", money(rest).c_str()) : "paid from the bank";
+        return true;
+    }
     if (game ? bank < price : bank - price < 1) { *how = util::fmt("not enough money: %s cash, %s in BuckMe", money(cash).c_str(), money(bank).c_str()); return false; }
     const wallet::Result r = game ? wallet::debit(wallet::Bucket::Bank, price) : wallet::set(bank - price, nullptr, nullptr, wallet::Bucket::Bank);
     if (r != wallet::Result::Ok) { *how = std::string("BuckMe couldn't be charged: ") + wallet::text(r); return false; }
@@ -653,6 +684,24 @@ bool pay(int64_t price, std::string* how) {
 // can make the game refuse bank transactions until a reload. The old write only where the deposit can't run.
 void refund(int64_t amount) {
     if (amount <= 0) return;
+    // With Leonida Account (bank.cpp, 2026-12-19): what BuckMe doesn't take (the game's account limit grows with the story)
+    // goes into the bank account. Judged by the balance a moment after the game's deposit, never by a guess at the limit.
+    if (bank::linked() && wallet::bankCreditSupported()) {
+        int64_t before = 0, after = 0;
+        const wallet::Result r = wallet::creditBank(amount, &before, &after);
+        if (r == wallet::Result::Ok) {
+            WAIT(300);
+            int64_t b[4] = {};
+            if (wallet::balances(b) == wallet::Result::Ok) after = std::max(after, b[1]);
+            const int64_t got = std::max<int64_t>(0, after - before);
+            if (got < amount) bank::add(amount - got, "Vice Living");
+        } else if (r == wallet::Result::AccountFull || r == wallet::Result::AtLimit || r == wallet::Result::Refused) {
+            bank::add(amount, "Vice Living");
+        } else {
+            util::log("homes: BuckMe deposit of %lld: %s", (long long)amount, wallet::text(r));
+        }
+        return;
+    }
     if (wallet::bankCreditSupported()) {
         const wallet::Result r = wallet::creditBank(amount);
         if (r != wallet::Result::Ok) util::log("homes: BuckMe deposit of %lld: %s", (long long)amount, wallet::text(r));
@@ -753,6 +802,7 @@ void enter(int i, bool rememberOutside) {
     if (i < 0) return;
     if (PLAYER::GET_PLAYER_WANTED_LEVEL(game::me()) > 0) return util::notify("Lose the police first");
     Home& h = g_homes[size_t(i)];
+    if (rented(h)) return util::notify("Tenants live in %s: stop renting it out first (Real Estate)", h.label.c_str());
     if (rememberOutside && g_ini.get("door." + h.id).empty()) {
         const Vector3 me = game::coords(game::me());
         if (game::dist(me, h.origin) < 60.f && !insideHome(h, me))
@@ -1450,7 +1500,7 @@ void sell(int i) {
         saveFurniture();
         const int64_t safe = _atoi64(g_ini.get("safe." + h.id, "0").c_str());
         refund(back + safe);
-        for (const char* k : {"own.", "paid.", "fixer.", "cond.", "done.", "safe.", "door.", "safeat."}) g_ini.set(std::string(k) + h.id, "");
+        for (const char* k : {"own.", "paid.", "fixer.", "cond.", "done.", "safe.", "door.", "safeat.", "rent."}) g_ini.set(std::string(k) + h.id, "");
         saveIni();
         clearHomeThings(h.id);
         dropBlip(h);
@@ -2461,7 +2511,7 @@ void rebuildSpots(double now) {
                         else
                             g_spots.push_back({Use::Piece, g_pieces[size_t(k)].at, 1.6f, i, k, g_pieces[size_t(k)].label, "Pick up and move",
                                                hangable(g_pieces[size_t(k)]) ? "Turn it round" : ""});  // a frame may hang back to front
-        } else if (in < 0) {
+        } else if (in < 0 && !rented(h)) {
             putAwayItems(h.id + "#");
             Vector3 d; float hd;
             if (doorOf(h, &d, &hd)) {
@@ -4109,7 +4159,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
         });
         return "swapping";
     }
-    if (sub == "spend") {  // spend cash|bank N: the game's own removal, as purchases use it; spend charge N: the purchase path
+    if (sub == "spend") {  // spend cash|bank N: the game's own removal, as purchases use it; spend charge N: the purchase path; spend refund N: the way money is paid in
         const auto sp = arg.find(' ');
         const std::string where = arg.substr(0, sp);
         const int64_t n = sp == std::string::npos ? 0 : _atoi64(arg.c_str() + sp + 1);
@@ -4117,6 +4167,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
             int64_t b[4] = {}, a[4] = {};
             wallet::balances(b);
             std::string how = "-";
+            if (where == "refund") { refund(n); WAIT(1500); wallet::balances(a); util::log("homes: spend refund %lld: BuckMe %lld -> %lld", (long long)n, (long long)b[1], (long long)a[1]); return; }
             const wallet::Result r = where == "charge" ? (pay(n, &how) ? wallet::Result::Ok : wallet::Result::Refused)
                                      : wallet::debit(where == "bank" ? wallet::Bucket::Bank : wallet::Bucket::Wallet, n, nullptr, nullptr, true);
             WAIT(1500);
@@ -4204,6 +4255,11 @@ std::string cantAfford(int64_t price) {
     if (game ? cash >= price : cash - price >= 1) return "";
     if (wallet::balances(bal) != wallet::Result::Ok) return "";
     if (game ? bal[1] >= price : bal[1] - price >= 1) return "";
+    if (bank::linked()) {  // pay() takes the rest from the bank account
+        const int64_t have = std::max(game ? cash : cash - 1, bal[1] - 1);
+        if (bank::balance() < 0 || have + bank::balance() >= price) return "";
+        return util::fmt("Not enough money: %s cash, %s in BuckMe, %s in the bank", money(cash).c_str(), money(bal[1]).c_str(), money(bank::balance()).c_str());
+    }
     return util::fmt("Not enough money: %s cash, %s in BuckMe", money(cash).c_str(), money(bal[1]).c_str());
 }
 Ped partnerAround(float within) {
@@ -4289,6 +4345,17 @@ bool photoView(int i, Vector3* stand, Vector3* cam, Vector3* look) {
     return true;
 }
 int furnCount() { if (!g_loaded) load(); return int(g_furn.size()); }
+int64_t rentTotal() {
+    if (!g_loaded) load();
+    int64_t t = 0;
+    for (const Home& h : g_homes) t += rented(h) ? rentOf(h) : 0;
+    return t;
+}
+int rentedCount() {
+    int n = 0;
+    for (const Home& h : g_homes) n += rented(h) ? 1 : 0;
+    return n;
+}
 std::string furnModel(int i) { return i >= 0 && i < int(g_furn.size()) ? g_furn[size_t(i)].model : std::string(); }
 
 // Phone apps on the game's phone (phone-kit, 2026-12-15): the catalogue and what a page asks for.
@@ -4298,10 +4365,12 @@ std::string phoneJson() {
     for (size_t i = 0, n = 0; i < g_homes.size(); ++i) {
         const Home& h = g_homes[i];
         if (h.mission && !owned(h)) continue;
-        s += util::fmt("%s{\"id\":%s,\"name\":%s,\"kind\":%s,\"area\":%s,\"region\":%s,\"rooms\":%d,\"m2\":%.0f,\"price\":%lld,\"fixer\":%lld,\"owned\":%s,\"repair\":%d,\"sells\":%lld}",
+        s += util::fmt("%s{\"id\":%s,\"name\":%s,\"kind\":%s,\"area\":%s,\"region\":%s,\"rooms\":%d,\"m2\":%.0f,\"price\":%lld,\"fixer\":%lld,\"owned\":%s,\"repair\":%d,\"sells\":%lld,"
+                       "\"rent\":%lld,\"rented\":%s,\"story\":%s}",
                        n++ ? "," : "", phone::js(h.id).c_str(), phone::js(h.label).c_str(), phone::js(h.kind).c_str(), phone::js(h.district).c_str(),
                        phone::js(h.region).c_str(), h.rooms, h.area, (long long)h.price, (long long)(h.price * 60 / 100), owned(h) ? "true" : "false",
-                       owned(h) ? condition(h) : 100, (long long)(owned(h) ? sellsFor(h) : 0));
+                       owned(h) ? condition(h) : 100, (long long)(owned(h) ? sellsFor(h) : 0), (long long)rentOf(h), rented(h) ? "true" : "false",
+                       h.mission ? "true" : "false");
     }
     s += "],\"furniture\":[";
     for (size_t i = 0; i < g_furn.size(); ++i)
@@ -4350,6 +4419,21 @@ std::string phoneAct(const std::string& act, const std::string& id) {
     if (act == "look" || act == "enter") { enter(i, false); return "Going inside " + h.label; }
     if (act == "go") { leave(i); return "Going to " + h.label; }
     if (act == "sell") { sell(i); return "Selling " + h.label; }
+    if (act == "rent" || act == "unrent") {
+        if (!owned(h)) return "It isn't yours";
+        if (act == "unrent") {
+            if (!rented(h)) return "Nobody rents it";
+            g_ini.set("rent." + h.id, ""), saveIni(), updateBlips();
+            util::log("homes: %s isn't rented out any more", h.label.c_str());
+            return "Your tenants move out of " + h.label;
+        }
+        if (h.mission) return "Not this one: a story mission takes place there";
+        if (homeYouAreIn() == i) return "Step outside first";
+        if (condition(h) < 100) return "Finish the repairs first";
+        g_ini.seti("rent." + h.id, 1), saveIni(), updateBlips();
+        util::log("homes: %s rented out for %lld a day", h.label.c_str(), (long long)rentOf(h));
+        return "Rented out: " + money(rentOf(h)) + " a day, paid at midnight";
+    }
     return "Unknown request";
 }
 
