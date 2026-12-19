@@ -22,6 +22,7 @@ bool takeOut(int i, Vector3 at, float heading);                                 
 int releaseFrom(const std::string& gid);
 }
 namespace homes {  // homes.cpp: a garage on a home's lot comes with the home
+std::string cantAfford(int64_t price);  // homes.cpp: why a price can't be paid now, "" if it can
 bool ownsHome(const std::string& id);
 std::string homeLabel(const std::string& id);
 }
@@ -471,7 +472,12 @@ std::string phoneAct(const std::string& act, const std::string& id) {
     const int i = find(id);
     if (i < 0) return "No such garage";
     const std::string label = g_all[size_t(i)].label;
-    if (act == "buy") { buy(i); return "Buying " + label; }
+    if (act == "buy") {
+        const std::string no = homes::cantAfford(g_all[size_t(i)].price);
+        if (!no.empty()) return no;
+        buy(i);
+        return "Buying " + label;
+    }
     if (act == "go") { goTo(i); return "Going to " + label; }
     if (act == "sell") { sell(i); return "Selling " + label; }
     return "Unknown request";

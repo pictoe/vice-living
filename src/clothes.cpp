@@ -9,6 +9,7 @@
 
 namespace homes {  // homes.cpp: Vice Living's money (pocket cash first, then BuckMe)
 bool payFor(int64_t price, std::string* how);
+std::string cantAfford(int64_t price);  // homes.cpp: why a price can't be paid now, "" if it can
 void refundTo(int64_t amount);
 std::string moneyText(int64_t v);
 void wardrobeBought(bool male, uint32_t id);  // it waits at the wardrobe at home, to be put on there
@@ -95,7 +96,12 @@ std::string phoneAct(const std::string& act, const std::string& id) {
     const uint32_t item = uint32_t(strtoul(id.c_str(), nullptr, 16));
     const Item* it = find(item);
     if (!it) return "No such piece";
-    if (act == "buy") { buy(item); return "Buying " + it->label; }
+    if (act == "buy") {
+        const std::string no = homes::cantAfford(it->price);
+        if (!no.empty()) return no;
+        buy(item);
+        return "Buying " + it->label;
+    }
     return "Unknown request";
 }
 // Dev commands (ViceLiving\command.txt "clothes ..."): buy ITEM, owns ITEM, count

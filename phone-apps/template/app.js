@@ -58,7 +58,7 @@ async function ask(what, act, id, label) {
   // A trip (Look Inside, Go Home, Go Outside, Go There) waits in Vice Living until the phone is put away, so the app goes
   // back to the home screen for it without waiting for the answer: phone-kit's file reads can lag on a page with a big photo.
   const trip = (what === 'homes' && (act === 'look' || act === 'enter' || act === 'go')) || ((what === 'biz' || what === 'garages') && act === 'go');
-  let away = false;
+  let away = false, gone = false;
   toast(label + '…');
   try {
     await sendRequest(`${seq}|${what}|${act}|${id}`);
@@ -67,7 +67,7 @@ async function ask(what, act, id, label) {
       await new Promise((r) => setTimeout(r, 200));
       try {
         const r = JSON.parse(await readData('results'));
-        if (r.seq === seq) { toast(r.text); away = /^Put the phone away/.test(r.text); break; }
+        if (r.seq === seq) { toast(r.text); away = /^Put the phone away/.test(r.text); gone = act === 'sell' && /^Selling/.test(r.text); break; }
       } catch (e) {}
     }
   } catch (e) {
@@ -77,6 +77,9 @@ async function ask(what, act, id, label) {
   // Look Inside / Go There wait until the phone is put away (a teleport with it in your hand leaves it stuck on screen,
   // issue #2): back to the phone's home screen, where B (R) puts it away and the trip starts.
   if (away) { phone.close(); return; }
+  // A sale takes the thing off its list: back to the list (2026-12-19). A car's page is its place in the garage list, so
+  // staying showed "Gone", or with more cars the next one, its Sell button under the cursor.
+  if (gone && location.hash) history.back();
   setTimeout(load, 3000);
 }
 
@@ -254,13 +257,13 @@ const VIEWS = {
       if (!x) return page('Gone', '<div class="empty">This car was removed.</div>');
       if (x.wrecked)  // insurance (v1.9): a wreck comes back only through a claim
         return page(x.name, hero(photo(x.key), x.name) + `<div class="line">${esc(x.model)}</div><div class="price">Wrecked</div>` +
-          btn('Claim Insurance · ' + money(x.claim), `confirm2(this, () => ask('garage','claim','${x.i}','Claiming'), 'Press again to claim')`) +
+          btn('Claim Insurance · ' + money(x.claim), `confirm2(this, () => ask('garage','claim','${x.i}:${x.key}','Claiming'), 'Press again to claim')`) +
           '<div class="note">Delivered beside you, repaired, with its paint and parts. The claim is 5% of what it cost.</div>', bank());
       const kept = x.in ? (C.garages || []).find((g) => g.id === x.in) : null;
       return page(x.name, hero(photo(x.key), x.name) + `<div class="line">${esc(x.model)}</div><div class="price">${esc(x.where)}</div>` +
         (kept ? btn('Go to ' + kept.name, `ask('garages','go',${JSON.stringify(kept.id).replace(/"/g, '&quot;')},'Going there')`) : '') +
-        btn('Bring It Here', `ask('garage','bring','${x.i}','Bringing it')`, kept ? 'sv-outline' : '') +
-        btn('Sell · ' + money(x.sells), `confirm2(this, () => ask('garage','sell','${x.i}','Selling'), 'Press again to sell')`, 'sv-outline') +
+        btn('Bring It Here', `ask('garage','bring','${x.i}:${x.key}','Bringing it')`, kept ? 'sv-outline' : '') +
+        btn('Sell · ' + money(x.sells), `confirm2(this, () => ask('garage','sell','${x.i}:${x.key}','Selling'), 'Press again to sell')`, 'sv-outline') +
         `<div class="note">${x.papers ? 'Sells for 60% of what you paid.' : 'Taken off the street, no papers: sells for 10% of its price.'}</div>`, bank());
     }
     if (h[0] === 'cat') {
