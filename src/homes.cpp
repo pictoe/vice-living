@@ -1777,15 +1777,23 @@ double g_fadeUntil = 0, g_fadeStart = 0;
 const char* kSafeName = "prop_am_rob_safe_reinforced_medium_01a";
 
 // Another mod's menu is open (Kerosene F4 / RB + left, Character Creator End / RB + right): they use the d-pad then.
+// Asked through their exports, looked up again whenever the module changes: Insert reloads the mods, and the Kerosene that
+// was running is unloaded a second or so later. A pointer kept from before then pointed into freed memory, and the first
+// call after it killed Vice Living's script without a word (found 2026-12-18). The guard covers a call that lands mid-unload.
+int askMenu(int (*f)()) {
+#ifdef _MSC_VER
+    __try { return f(); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+#else
+    return f();
+#endif
+}
 bool otherMenuOpen() {
+    static HMODULE km = nullptr, cm = nullptr;
     static int (*kero)() = nullptr, (*creator)() = nullptr;
-    static double next = 0;
-    if ((!kero || !creator) && util::now() >= next) {
-        next = util::now() + 5.0;
-        if (HMODULE m = GetModuleHandleW(L"Kerosene.asi")) kero = reinterpret_cast<int (*)()>(GetProcAddress(m, "KeroseneMenuOpen"));
-        if (HMODULE m = GetModuleHandleW(L"CharacterCreator.asi")) creator = reinterpret_cast<int (*)()>(GetProcAddress(m, "CreatorMenuOpen"));
-    }
-    return (kero && kero()) || (creator && creator());
+    const HMODULE k = GetModuleHandleW(L"Kerosene.asi"), c = GetModuleHandleW(L"CharacterCreator.asi");
+    if (k != km) km = k, kero = k ? reinterpret_cast<int (*)()>(reinterpret_cast<void*>(GetProcAddress(k, "KeroseneMenuOpen"))) : nullptr;
+    if (c != cm) cm = c, creator = c ? reinterpret_cast<int (*)()>(reinterpret_cast<void*>(GetProcAddress(c, "CreatorMenuOpen"))) : nullptr;
+    return (kero && askMenu(kero)) || (creator && askMenu(creator));
 }
 // D-pad right, or E (the game's own binding for D-pad right). Not with LB or RB held (the mods' combos), not with Ctrl or
 // Alt, not while the phone is out or another mod's menu is open.
@@ -1883,19 +1891,31 @@ void findBeds(int hi) {
 void sleepInBed(const Bed b) {
     jobs::post("sleep", [b] {
         const Ped me = game::me();
+        // where you stood by the bed: you're put back there when you wake (2026-12-18: lying on an upstairs bed of the
+        // house's own, Jason sank through the floor and woke outside, a floor down)
+        const Vector3 from = game::coords(me);
+        const float fromHd = game::heading(me);
         g_fadeStart = util::now(), g_fadeUntil = g_fadeStart + 9.0;
         TASK::CLEAR_PED_TASKS_IMMEDIATELY(me, FALSE, TRUE);
         WAIT(200);
         const Vector3 top = game::vec(b.at.x, b.at.y, b.at.z + 0.55f);
         TASK::TASK_START_SCENARIO_AT_POSITION(me, 0xCFA764BCu, top, b.heading, -1, FALSE, TRUE, 0, -1.0f, FALSE);  // Ground Sleep Pillow, on the bed
-        WAIT(4000);
+        WAIT(1000);
+        const Vector3 lay = game::coords(me);
+        ENTITY::FREEZE_ENTITY_POSITION(me, TRUE);  // lying still: nothing to sink through while the screen is dark
+        WAIT(3000);
         const int now = CLOCK::GET_CLOCK_HOURS();
         const int hours = now >= 20 ? 24 - now + 7 : now < 6 ? 7 - now : 3;  // the night through to 7:00; by day a nap
         CLOCK::ADD_TO_CLOCK_TIME(hours, 0, 0);
         ENTITY::SET_ENTITY_HEALTH(me, ENTITY::GET_ENTITY_MAX_HEALTH(me, FALSE), Entity{}, FALSE, FALSE);
         PED::_RESTORE_PED_STAMINA(me, 100.f);
         WAIT(2500);
-        TASK::CLEAR_PED_TASKS(me, TRUE, FALSE);
+        const Vector3 woke = game::coords(me);
+        ENTITY::FREEZE_ENTITY_POSITION(me, FALSE);
+        TASK::CLEAR_PED_TASKS_IMMEDIATELY(me, FALSE, TRUE);
+        ENTITY::SET_ENTITY_COORDS_NO_OFFSET(me, from, FALSE, FALSE, FALSE, -1.0f);
+        ENTITY::SET_ENTITY_HEADING(me, fromHd);
+        util::log("homes: slept: lay at %.2f %.2f %.2f (bed top %.2f), %.2f at the end; back up at %.2f %.2f %.2f", lay.x, lay.y, lay.z, top.z, woke.z, from.x, from.y, from.z);
         util::notify(hours == 3 ? "Napped. It's %02d:00" : "Good morning. It's %02d:00", CLOCK::GET_CLOCK_HOURS());
     });
 }
@@ -1962,6 +1982,23 @@ const std::set<uint64_t>& wardrobeKeys() {
         keys.insert(f.size() > 2 && f[2].rfind("0x", 0) == 0 ? strtoull(f[2].c_str() + 2, nullptr, 16) : util::modelKey(f[1]));
     }
     util::log("homes: %zu wardrobe models known", keys.size());
+    return keys;
+}
+// The game's own bed models, by key: the furniture list's beds and the bed names in objects.txt (the house's own beds, 2026-12-18)
+const std::set<uint64_t>& bedKeys() {
+    static std::set<uint64_t> keys;
+    static bool made = false;
+    if (made) return keys;
+    made = true;
+    for (const Furn& f : g_furn)
+        if (isBedModel(f.model)) keys.insert(util::modelKey(f.model));
+    for (const std::string& raw : util::readLines(util::dataDir() + L"objects.txt")) {
+        if (raw.empty() || raw[0] == '#') continue;
+        const auto f = util::split(raw, '|');
+        if (f.size() < 2 || !isBedModel(f[1])) continue;
+        keys.insert(f.size() > 2 && f[2].rfind("0x", 0) == 0 ? strtoull(f[2].c_str() + 2, nullptr, 16) : util::modelKey(f[1]));
+    }
+    util::log("homes: %zu bed models known", keys.size());
     return keys;
 }
 bool isWardrobe(const Piece& p) { return wardrobeKeys().count(p.key) != 0; }
@@ -2349,6 +2386,12 @@ void rebuildSpots(double now) {
                         Spot sp{Use::HouseSeat, game::vec(end[0], end[1], end[2]), 1.6f, i, -1, nm == "The house's own" ? "Seat" : nm, seatedOn(se) ? "Stand up" : "Sit down", ""};
                         sp.e = se;
                         g_spots.push_back(sp);
+                    } else if (!mine && game::exists(se) && ENTITY::IS_ENTITY_AN_OBJECT(se) && ENTITY::IS_ENTITY_VISIBLE(se) && bedKeys().count(game::modelOf(se))) {
+                        // the house's own bed (2026-12-18: only beds you bought could be slept in, though the house's chairs could be sat on)
+                        Spot sp{Use::Bed, game::vec(end[0], end[1], end[2]), 2.2f, i, -1, "Bed",
+                                CLOCK::GET_CLOCK_HOURS() >= 20 || CLOCK::GET_CLOCK_HOURS() < 6 ? "Sleep till morning" : "Take a nap", ""};
+                        sp.e = se;
+                        g_spots.push_back(sp);
                     }
                 }
             }
@@ -2393,7 +2436,8 @@ void act(const Spot& sp, bool hold) {
         case Use::Safe: g_safeAmount = 5; safeMove(sp.home, !hold); break;  // all of it: in up to your pocket, out up to $20,000
         case Use::Bed:
             if (hold && sp.piece >= 0) { g_selPiece = sp.piece; pickUp(sp.piece); g_bedsAt = 0; break; }
-            if (sp.arg < int(g_beds.size())) sleepInBed(g_beds[size_t(sp.arg)]);
+            if (sp.arg < 0) { if (game::exists(sp.e)) sleepInBed({game::coords(sp.e), game::heading(sp.e), -1}); }  // the house's own
+            else if (sp.arg < int(g_beds.size())) sleepInBed(g_beds[size_t(sp.arg)]);
             break;
         case Use::Job: {
             const std::string key = g_homes[size_t(sp.home)].id + "#" + std::to_string(sp.arg);
@@ -3472,11 +3516,14 @@ void frame(double now) {
     const Vector3 me = game::coords(game::me());
     const Spot* best = nullptr;
     float bx = 0, by = 0, bs = 1e9f;
+    // the game's idle camera (it takes over when you stand still a while, with bars top and bottom) isn't where you look:
+    // no look-at prompts then (it offered a seat behind you, and the E that ended it found nothing); sitting and carrying still are
+    const bool cinematic = CAM::IS_CINEMATIC_CAM_RENDERING();
     // what the camera's middle rests on (a house's wall or roof, for going in where no front door is known yet)
     Vector3 lookHit{};
     bool lookOk = false;
     for (const Spot& sp : g_spots)
-        if (sp.kind == Use::DoorIn && sp.heading > 0.f) {
+        if (!cinematic && sp.kind == Use::DoorIn && sp.heading > 0.f) {
             // the view's middle line, walked a metre at a time: the first point over the house (trees and hedges in the way don't matter)
             const Vector3 cam = CAM::GET_FINAL_RENDERED_CAM_COORD(), dir = camDir();
             for (float t = 1.f; t < 45.f && !lookOk; t += 1.f) {
@@ -3486,6 +3533,7 @@ void frame(double now) {
             break;
         }
     for (const Spot& sp : g_spots) {
+        if (cinematic) break;
         if (sp.kind == Use::PutDown) continue;
         const float d = std::hypot(sp.at.x - me.x, sp.at.y - me.y);
         const bool wholeHouse = sp.kind == Use::DoorIn && sp.heading > 0.f;
@@ -3759,6 +3807,25 @@ std::string lab(const std::string& sub, const std::string& arg) {
         sitOn(best);
         return "sitting on " + g_pieces[size_t(best)].label;
     }
+    if (sub == "findbeds") {  // findbeds: the house's own beds near the home you're in, from above (testing)
+        jobs::post("findbeds", [] {
+            const int hi = homeYouAreIn();
+            const Vector3 c = hi >= 0 ? g_homes[size_t(hi)].origin : game::coords(game::me());
+            std::string o;
+            std::set<uint64_t> got;
+            for (float dx = -18.f; dx <= 18.f; dx += 0.6f)
+                for (float dy = -18.f; dy <= 18.f; dy += 0.6f) {
+                    const build::Hit a = build::probe(game::vec(c.x + dx, c.y + dy, c.z + 9.f), game::vec(c.x + dx, c.y + dy, c.z - 8.f), 16, game::me());
+                    if (!a.ok || !game::exists(a.e) || !bedKeys().count(game::modelOf(a.e))) continue;
+                    const Vector3 e = game::coords(a.e);
+                    const uint64_t k = (uint64_t(int64_t(e.x * 10.f)) << 32) ^ uint64_t(int64_t(e.y * 10.f));
+                    if (!got.insert(k).second) continue;
+                    o += util::fmt("%s at %.2f %.2f %.2f heading %.2f; ", build::houseName(game::modelOf(a.e)).c_str(), e.x, e.y, e.z, game::heading(a.e));
+                }
+            util::log("homes: findbeds: %s", o.empty() ? "none" : o.c_str());
+        });
+        return "looking";
+    }
     if (sub == "findstack") {  // findstack [R]: the house's own things standing on its other things within R m (8), for testing riders
         const float r = arg.empty() ? 8.f : float(atof(arg.c_str()));
         jobs::post("findstack", [r] {
@@ -3929,6 +3996,12 @@ std::string lab(const std::string& sub, const std::string& arg) {
             o += "; ";
         }
         return o;
+    }
+    if (sub == "camcheck") {  // camcheck: which camera is showing (the game's idle camera takes over after a while)
+        const Vector3 f = CAM::GET_FINAL_RENDERED_CAM_COORD(), g = CAM::GET_GAMEPLAY_CAM_COORD(), gr = CAM::GET_GAMEPLAY_CAM_ROT(2), fr = CAM::GET_FINAL_RENDERED_CAM_ROT(2);
+        return util::fmt("idle %d cinematic %d gameplay %d; final %.1f %.1f %.1f rot %.2f %.2f; gameplay %.1f %.1f %.1f rot %.2f %.2f",
+                         CAM::IS_CINEMATIC_IDLE_CAM_RENDERING() ? 1 : 0, CAM::IS_CINEMATIC_CAM_RENDERING() ? 1 : 0, CAM::IS_GAMEPLAY_CAM_RENDERING() ? 1 : 0,
+                         f.x, f.y, f.z, fr.x, fr.z, g.x, g.y, g.z, gr.x, gr.z);
     }
     if (sub == "spots") {
         std::string o;

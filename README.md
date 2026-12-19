@@ -40,7 +40,7 @@ Everything else happens in the world, with no menu. Look at something and its na
 
 - **Front door:** go outside. Outside your home, looking at the house offers **Go inside**. The first time, the place you stand becomes the front door.
 - **Safe:** stands against a wall near the way in. Tap to put all your cash in; hold to take it out. Selling the home pays out what's in it.
-- **Beds** you bought: sleep until 07:00 at night, or take a 3-hour nap by day. Either one heals you. Hold to move the bed.
+- **Beds**, yours and the house's own (look at one): sleep until 07:00 at night, or take a 3-hour nap by day. Either one heals you, and you get up beside the bed. Hold to move a bed you bought.
 - **Wardrobes and chests of drawers** (ones you bought, and the house's own): change clothes. Tap to put on your next saved outfit; hold to save what you're wearing as an outfit. A piece you bought in the Boutique and haven't worn yet is offered first. Jason and Lucia have 8 outfits each; when all 8 are used, saving goes over the one worn last. An outfit is clothes, shoes and accessories only: hair, face and makeup stay as they are, so the Character Creator's look is kept. Move a wardrobe of yours in Rearrange House. Outfits are kept in `ViceLiving\wardrobe.ini`.
 - **Chairs and sofas:** tap to sit down, tap again to stand up. Hold to pick it up and move it instead. The house's own chairs, sofas and stools work too: look at one within a couple of metres and tap.
 - **Furniture:** everything else: tap to pick it up, walk, then tap to put it down. It goes see-through while it cuts into a wall or other furniture. Putting it down slides it up to a metre clear; if there's no room, it says so and you keep carrying it.
