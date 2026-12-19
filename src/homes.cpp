@@ -918,6 +918,13 @@ void spotOf(const Home& h, const Task& t, int idx, Vector3* at, float* heading) 
     *at = world(h, x, y, h.lz + 0.05f, s);
     *heading = layoutHeading(h, lh, s);
 }
+// The height a job's spot is worked out at (a ped's hips: a metre over the floor). spotOf's height is the layout's floor;
+// on that storey it is used, not your own height: stood on a stair, a step or a sofa, every spot came out "in furniture" and
+// the jobs went onto sideboards (2026-12-18). On another storey (a metre and a half or more away), yours.
+float jobStandZ(float layoutFloorZ, float myZ) {
+    const float hips = layoutFloorZ + 1.0f;
+    return std::fabs(myZ - hips) < 1.5f ? hips : myZ;
+}
 // Checks a spot against the house as it really is: a floor under it, and for wall jobs a wall in front of it (0.55 m away).
 // When the layout's box and the walls disagree, the wall is found from the room's middle by looking along the job's direction.
 void fitSpot(const Home& h, const Task& t, Vector3* at, float* heading) {
@@ -1048,7 +1055,7 @@ void startRepair(int hi, int ti) {
         Vector3 at; float hd;
         if (!toolSpot(h, all[size_t(ti)], ti, &at, &hd)) {
             spotOf(h, all[size_t(ti)], ti, &at, &hd);
-            at.z = game::coords(game::me()).z;  // a ped's position is its hips: the height you stand at, not the floor's
+            at.z = jobStandZ(at.z - 0.05f, game::coords(game::me()).z);  // a ped's position is its hips
             fitSpot(h, all[size_t(ti)], &at, &hd);
         }
         // your partner takes another job at the same time, when home with you
@@ -1817,7 +1824,7 @@ bool safeSpot(Home& h, Vector3* at_, float* hd) {
     // By the way in: the nearest wall around where you come in, 1.5 to 5 m off, so it's in view when you arrive.
     const int sg = turnSign(h) ? turnSign(h) : 1;
     const Vector3 in = inside(h, sg);
-    const float standZ = game::coords(game::me()).z;
+    const float standZ = jobStandZ(in.z - 0.05f, game::coords(game::me()).z);  // the way in's floor: not a stair you stand on
     float bestD = 1e9f, bestA = 0;
     Vector3 wall{};
     for (int k = 0; k < 16; ++k) {
@@ -1923,6 +1930,7 @@ void sleepInBed(const Bed b) {
 Entity g_seatedEnt{};   // what you sit on
 double g_seatedAt = 0;  // when you sat down
 Vector3 g_seatSpot{};   // where
+Vector3 g_sitFrom{};    // where you stood before sitting down
 bool seatWord(std::string m) {
     for (char& c : m) c = char(tolower(c));
     for (const char* no : {"wheelchair", "chairlift", "highchair", "massage"}) if (m.find(no) != std::string::npos) return false;
@@ -2198,6 +2206,7 @@ void sitOnSeat(Entity e, std::string label) {
         float hd = 0;
         if (!seatPose(e, game::modelOf(e), game::coords(e), game::heading(e), game::coords(me), &at, &hd)) return util::notify("Can't sit there");
         const uint32_t sc = uint32_t(strtoul(g_ini.get("sit_scenario", "2D54E64B").c_str(), nullptr, 16));  // Sit Sofa Middle
+        g_sitFrom = game::coords(me);
         TASK::CLEAR_PED_TASKS_IMMEDIATELY(me, FALSE, TRUE);
         WAIT(150);
         TASK::TASK_START_SCENARIO_AT_POSITION(me, sc, at, hd, -1, TRUE, TRUE, 0, -1.0f, FALSE);
@@ -2214,6 +2223,15 @@ void standUp() {
     TASK::CLEAR_PED_TASKS(game::me(), TRUE, FALSE);
     g_seatedEnt = Entity{};
     util::log("homes: standing up");
+}
+// Up at once, where you stood before sitting: to carry the seat away. The slow get-up with the seat lifted out from
+// under you left you on whatever was above it (on the stairs, over a chair under them: 2026-12-18).
+void standUpNow() {
+    const Ped me = game::me();
+    TASK::CLEAR_PED_TASKS_IMMEDIATELY(me, FALSE, TRUE);
+    if (game::dist(g_sitFrom, g_seatSpot) < 3.f) ENTITY::SET_ENTITY_COORDS_NO_OFFSET(me, g_sitFrom, FALSE, FALSE, FALSE, -1.0f);
+    g_seatedEnt = Entity{};
+    util::log("homes: standing up to carry the seat, at %.2f %.2f %.2f", g_sitFrom.x, g_sitFrom.y, g_sitFrom.z);
 }
 
 void putAwayItems(const std::string& prefix) {
@@ -2302,7 +2320,7 @@ void rebuildSpots(double now) {
                         if (taskDone(h, t)) continue;
                         Vector3 at; float hd;
                         spotOf(h, all[size_t(t)], t, &at, &hd);
-                        at.z = me.z;
+                        at.z = jobStandZ(at.z - 0.05f, me.z);
                         fitSpot(h, all[size_t(t)], &at, &hd);
                         // indoors, not out on a patio (no ceiling over it): moved towards the way in until there is one
                         const Vector3 in = inside(h, turnSign(h) ? turnSign(h) : 1);
@@ -2454,7 +2472,7 @@ void act(const Spot& sp, bool hold) {
         case Use::Piece:
             if (sp.arg >= 0 && sp.arg < int(g_pieces.size()) && isSeat(g_pieces[size_t(sp.arg)])) {
                 const bool on = seatedOn(g_pieces[size_t(sp.arg)].e);
-                if (hold) { if (on) standUp(); g_selPiece = sp.arg; pickUp(sp.arg); }
+                if (hold) { if (on) standUpNow(); g_selPiece = sp.arg; pickUp(sp.arg); }
                 else if (on) standUp();
                 else sitOn(sp.arg);
                 break;

@@ -627,8 +627,25 @@ bool takeOut(int i, Vector3 at, float heading) {
         alignas(16) float end[4] = {};
         return !(vh::invoke<uint32_t>(0xAEF704E212175383ull, h, hit, end, normal, ent, FALSE) == 2 && (hit[0] & 0xFF));
     };
-    bool found = false;
     const float sx = fy, sy = -fx;  // sideways
+    auto blocked = [&](Vector3 a, Vector3 b) {  // the world, objects or plants between a and b
+        const int h = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(a, b, 1 | 16 | 256, game::me(), 7);
+        alignas(16) uint64_t hit[2] = {}, normal[2] = {}, ent[2] = {};
+        alignas(16) float end[4] = {};
+        return vh::invoke<uint32_t>(0xAEF704E212175383ull, h, hit, end, normal, ent, FALSE) == 2 && (hit[0] & 0xFF);
+    };
+    // the whole car fits there: from its middle out to its four corners, low and at the roof. The line from the door
+    // alone let a car out into the hedge and fence beside a driveway (Garage 19, Vice-Dale: wedged, 2026-12-18)
+    auto roomAt = [&](Vector3 p, float gz) {
+        for (const float hgt : {0.45f, 1.1f})
+            for (const float l : {2.3f, -2.3f})
+                for (const float w : {1.0f, -1.0f}) {
+                    const Vector3 m = game::vec(p.x, p.y, gz + hgt);
+                    if (blocked(m, game::vec(p.x + fx * l + sx * w, p.y + fy * l + sy * w, gz + hgt))) return false;
+                }
+        return true;
+    };
+    bool found = false;
     for (float k : {0.f, 3.5f, 7.0f})
         for (float side : {0.f, 3.2f, -3.2f}) {
             if (found) break;
@@ -637,6 +654,7 @@ bool takeOut(int i, Vector3 at, float heading) {
             float gz;
             if (k > 0.f || side != 0.f) {
                 if (!game::groundZ(game::vec(p.x, p.y, p.z + 2.f), &gz) || std::fabs(gz - at.z) > 1.0f || !clearTo(p)) continue;
+                if (!roomAt(p, gz)) { util::log("garage: take out: no room for the car at (%.1f, %.1f)", p.x, p.y); continue; }
             }
             at = p, found = true;
         }
