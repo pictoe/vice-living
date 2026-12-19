@@ -136,7 +136,10 @@ function page(title, body, sub) {
   window.scrollTo(0, 0);
   if (back) back.scrollIntoView({ block: 'center' });
 }
-function bank() { return C && C.bank >= 0 ? 'BuckMe ' + money(C.bank) : ''; }
+function bank() {
+  if (!C || !(C.bank >= 0)) return '';
+  return 'BuckMe ' + money(C.bank) + (C.leonida >= 0 ? ' \u00b7 Bank ' + money(C.leonida) : '');  // Leonida Account, when it's in
+}
 function groups(list, key) {
   const m = new Map();
   for (const x of list) { const k = x[key] || 'Other'; if (!m.has(k)) m.set(k, []); m.get(k).push(x); }
@@ -155,7 +158,7 @@ function render() {
 // ---- Real Estate ----
 function homeCard(x) {
   return card({ href: '#home/' + x.id, photo: 'photos/' + x.id + '.jpg', title: x.name,
-    price: x.owned ? 'Yours' : money(x.price), line: `${x.kind}, ${x.rooms} room${x.rooms === 1 ? '' : 's'}, ${x.m2} m² · ${x.area}` });
+    price: x.owned ? (x.rented ? 'Yours · Rented, ' + money(x.rent) + ' a day' : 'Yours') : money(x.price), line: `${x.kind}, ${x.rooms} room${x.rooms === 1 ? '' : 's'}, ${x.m2} m² · ${x.area}` });
 }
 function garageCard(x) {
   return card({ href: '#gar/' + x.id, photo: 'photos/' + x.id + '.jpg', title: x.name,
@@ -216,9 +219,16 @@ const VIEWS = {
       const gar = (C.garages || []).filter((g) => g.home === x.id);
       if (gar.length) b += gar.map((g) => `<a class="line" href="#gar/${encodeURIComponent(g.id)}">With a ${g.spaces}-car garage${g.owned && g.cars.length ? ` · ${g.cars.length} parked` : ''} ›</a>`).join('');
       if (x.owned) {
-        b += `<div class="price">Yours${x.repair < 100 ? ` · ${x.repair}% repaired` : ''}</div>` +
-          btn('Go Home', `ask('homes','enter',${id},'Going home')`) + btn('Go Outside', `ask('homes','go',${id},'Going outside')`, 'sv-outline') +
-          btn(x.sells ? 'Sell for ' + money(x.sells) : 'Sell for 70%', `confirm2(this, () => ask('homes','sell',${id},'Selling'))`, 'sv-destructive');
+        b += `<div class="price">Yours${x.repair < 100 ? ` · ${x.repair}% repaired` : ''}${x.rented ? ' · Rented out' : ''}</div>`;
+        if (x.rented) {  // renting out (v1.13): tenants live there, so no going in
+          b += `<div class="note">Tenants pay ${money(x.rent)} every in-game day, at midnight.</div>` +
+            btn('Go Outside', `ask('homes','go',${id},'Going outside')`) +
+            btn('Stop renting it out', `confirm2(this, () => ask('homes','unrent',${id},'Asking the tenants to leave'), 'Press again: the tenants move out')`, 'sv-outline');
+        } else {
+          b += btn('Go Home', `ask('homes','enter',${id},'Going home')`) + btn('Go Outside', `ask('homes','go',${id},'Going outside')`, 'sv-outline');
+          if (!x.story) b += btn('Rent it out · ' + money(x.rent) + ' a day', `confirm2(this, () => ask('homes','rent',${id},'Finding tenants'), 'Press again: no going in while rented')`, 'sv-outline');
+        }
+        b += btn(x.sells ? 'Sell for ' + money(x.sells) : 'Sell for 70%', `confirm2(this, () => ask('homes','sell',${id},'Selling'))`, 'sv-destructive');
       } else {
         b += `<div class="price">${money(x.price)}</div>` +
           btn('Buy · ' + money(x.price), `confirm2(this, () => ask('homes','buy',${id},'Buying'), 'Press again to buy')`) +
@@ -331,15 +341,25 @@ const VIEWS = {
   biz(h) {
     const all = C.biz || [];
     const bc = (x) => card({ href: '#place/' + x.id, photo: 'photos/' + x.id + '.jpg', title: x.name,
-      price: x.owned ? 'Yours · ' + money(x.income) + ' a day' : money(x.price), line: `${x.cat} · ${x.area}` });
+      price: x.owned ? 'Yours · ' + money(x.income) + ' a day' + (x.run ? ' · Run under way' : x.boost ? ' · Restocked' : '') : money(x.price), line: `${x.cat} · ${x.area}` });
     if (h[0] === 'place') {
       const x = all.find((y) => y.id === h[1]);
       if (!x) return page('Gone', '');
       const id = JSON.stringify(x.id).replace(/"/g, '&quot;');
       let b = hero('photos/' + x.id + '.jpg', x.name) + `<div class="line">${esc(x.cat)} · ${esc(x.area)}</div>` +
         `<div class="price">${x.owned ? 'Yours' : money(x.price)}</div><div class="note">Pays ${money(x.income)} every in-game day, at midnight, into BuckMe.</div>`;
-      b += x.owned ? btn('Go There', `ask('biz','go',${id},'Going there')`) + btn('Sell for 70%', `confirm2(this, () => ask('biz','sell',${id},'Selling'))`, 'sv-destructive')
-                   : btn('Buy · ' + money(x.price), `confirm2(this, () => ask('biz','buy',${id},'Buying'), 'Press again to buy')`) + btn('Go There', `ask('biz','go',${id},'Going there')`, 'sv-outline');
+      if (x.owned) {
+        // more to do (v1.13): upgrades, restock runs
+        b += `<div class="line">Level ${x.lvl || 0} of 3${x.boost ? ` · Restocked, ${x.boost} day${x.boost === 1 ? '' : 's'} left` : ''}</div>`;
+        if (x.run) b += `<div class="note">Restock run: ${esc(x.run)}. Follow the pink van on the map.</div>`;
+        b += btn('Go There', `ask('biz','go',${id},'Going there')`);
+        if (x.run) b += btn('Cancel the run', `confirm2(this, () => ask('biz','cancelrun',${id},'Cancelling'), 'Press again to cancel')`, 'sv-outline');
+        else if (!x.boost) b += btn('Restock run · +50% for 3 days', `ask('biz','restock',${id},'Starting')`, 'sv-outline');
+        if (x.up) b += btn('Upgrade · ' + money(x.up) + ' · +20%', `confirm2(this, () => ask('biz','upgrade',${id},'Upgrading'), 'Press again to upgrade')`, 'sv-outline');
+        b += btn('Sell for 70%', `confirm2(this, () => ask('biz','sell',${id},'Selling'))`, 'sv-destructive');
+      } else {
+        b += btn('Buy · ' + money(x.price), `confirm2(this, () => ask('biz','buy',${id},'Buying'), 'Press again to buy')`) + btn('Go There', `ask('biz','go',${id},'Going there')`, 'sv-outline');
+      }
       return page(x.name, b, bank());
     }
     if (h[0] === 'mine') return page('My Businesses', all.filter((x) => x.owned).map(bc).join('') || '<div class="empty">None yet.</div>', `${money(C.bizIncome || 0)} a day`);

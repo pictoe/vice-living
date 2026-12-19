@@ -5,9 +5,13 @@
 // hold waits under Uncollected. Kept in Kerosene\businesses.ini: own.<id>=1, paid.<id>, uncollected, lastday.
 #include <set>
 #include "kerosene.h"
+// bank.cpp: the link to Leonida Account
+namespace bank { bool linked(); bool allIncome(); bool add(int64_t, const std::string&); }
 #include <functional>
 namespace homes {  // homes.cpp: the most open flat ground near a place
 std::string cantAfford(int64_t price);  // homes.cpp: why a price can't be paid now, "" if it can
+int64_t rentTotal();  // homes.cpp: what your rented-out homes pay a day
+int rentedCount();
 bool openSpotNear(const Vector3& c, const std::vector<float>& rings, float zBand, const std::function<bool(const Vector3&)>& skip, Vector3* out, int* clearOut);
 }
 
@@ -98,15 +102,32 @@ std::string shownCat(const std::string& c) {
     const Band* b = bandOf(c);
     return b ? b->shown : c;
 }
+// ---- more to do (2026-12-19, #9): upgrades and restock runs ----
+// Upgrades: up to 3 levels, each +20% income, costing a quarter of the price times the level (paid counts them, so a sale
+// gives 70% of them back too). Restocked: +50% income for the next 3 paydays, after a run to a supplier and back.
+constexpr int kMaxLevel = 3, kBoostDays = 3;
+int levelOf(const Place& p) { return std::min(kMaxLevel, std::max(0, g_ini.geti("lvl." + p.id, 0))); }
+int boostOf(const Place& p) { return std::max(0, g_ini.geti("boost." + p.id, 0)); }
+int64_t upgradeCost(const Place& p) { return levelOf(p) >= kMaxLevel ? 0 : (p.price / 4 * (levelOf(p) + 1) + 2500) / 5000 * 5000; }
+int64_t incomeOf(const Place& p) {
+    const int64_t base = p.income * (100 + 20 * levelOf(p)) / 100;
+    return (boostOf(p) > 0 ? base * 3 / 2 : base) / 100 * 100;
+}
 int64_t dailyTotal() {
     int64_t t = 0;
-    for (const Place& p : g_all) t += owned(p) ? p.income : 0;
+    for (const Place& p : g_all) t += owned(p) ? incomeOf(p) : 0;
     return t;
 }
 int64_t uncollected() { return _atoi64(g_ini.get("uncollected", "0").c_str()); }
 
-// Into BuckMe up to its cap; the rest waits. True if anything went in.
+// Into BuckMe up to its cap; the rest waits. True if anything went in. With Leonida Account (bank.cpp) the rest goes to the
+// bank account instead, or all of it with bank.ini income=bank.
 bool deposit(int64_t amount) {
+    if (bank::linked()) {  // all to the bank account, or into BuckMe with what it doesn't take going there (homes.cpp refund)
+        if (bank::allIncome()) bank::add(amount, "Vice Living: business income");
+        else homes::refundBank(amount);
+        return true;
+    }
     int64_t bal[4] = {};
     if (wallet::balances(bal) != wallet::Result::Ok) {
         g_ini.set("uncollected", std::to_string(uncollected() + amount)), saveIni();
@@ -121,14 +142,26 @@ bool deposit(int64_t amount) {
 }
 
 void payday() {
-    const int64_t total = dailyTotal();
+    const int64_t biz = dailyTotal(), rent = homes::rentTotal(), total = biz + rent;
     if (total <= 0) return;
     int n = 0;
-    for (const Place& p : g_all) n += owned(p) ? 1 : 0;
+    for (Place& p : g_all) {
+        if (!owned(p)) continue;
+        ++n;
+        if (boostOf(p) > 0) {  // a restock lasts kBoostDays paydays
+            g_ini.seti("boost." + p.id, boostOf(p) - 1);
+            if (boostOf(p) == 0) util::notify("%s needs restocking: its extra income has run out", p.name.c_str());
+        }
+    }
+    saveIni();
     deposit(total);
-    if (n == 1) util::notify("Your business made %s today (BuckMe)", homes::moneyText(total).c_str());
-    else util::notify("Your %d businesses made %s today (BuckMe)", n, homes::moneyText(total).c_str());
-    util::log("businesses: payday %lld from %d, uncollected now %lld", (long long)total, n, (long long)uncollected());
+    const char* where = bank::linked() && bank::allIncome() ? "bank" : "BuckMe";
+    const std::string what = n && rent ? util::fmt("Your business%s made %s and your tenants paid %s today (%s)", n == 1 ? "" : "es", homes::moneyText(biz).c_str(), homes::moneyText(rent).c_str(), where)
+                           : rent ? util::fmt("Your tenants paid %s today (%s)", homes::moneyText(rent).c_str(), where)
+                           : n == 1 ? util::fmt("Your business made %s today (%s)", homes::moneyText(biz).c_str(), where)
+                           : util::fmt("Your %d businesses made %s today (%s)", n, homes::moneyText(biz).c_str(), where);
+    util::notify("%s", what.c_str());
+    util::log("businesses: payday %lld from %d places, rent %lld from %d homes, uncollected now %lld", (long long)biz, n, (long long)rent, homes::rentedCount(), (long long)uncollected());
 }
 
 // The place's ground height: locations.txt has none (z 0), and a blip under the ground crashed the game when you came
@@ -171,7 +204,7 @@ void buy(int i) {
         std::string how;
         if (!homes::charge(p.price, &how)) return util::notify("Can't buy %s: %s", p.name.c_str(), how.c_str());
         g_ini.seti("own." + p.id, 1), g_ini.set("paid." + p.id, std::to_string(p.price)), saveIni();
-        util::notify("You own %s (%s, %s). It pays %s a day.", p.name.c_str(), homes::moneyText(p.price).c_str(), how.c_str(), homes::moneyText(p.income).c_str());
+        util::notify("You own %s (%s, %s). It pays %s a day.", p.name.c_str(), homes::moneyText(p.price).c_str(), how.c_str(), homes::moneyText(incomeOf(p)).c_str());
         updateBlips();
         ui::refresh();
     });
@@ -181,13 +214,120 @@ void sell(int i) {
         Place& p = g_all[size_t(i)];
         if (!owned(p)) return;
         const int64_t back = _atoi64(g_ini.get("paid." + p.id, std::to_string(p.price)).c_str()) * 70 / 100;
-        g_ini.set("own." + p.id, ""), g_ini.set("paid." + p.id, ""), saveIni();
-        deposit(back);
+        for (const char* k : {"own.", "paid.", "lvl.", "boost."}) g_ini.set(std::string(k) + p.id, "");
+        saveIni();
+        if (bank::linked()) homes::refundBank(back);  // a sale isn't income: BuckMe, what it can't take into the bank account
+        else deposit(back);
         util::notify("Sold %s: %s back to BuckMe", p.name.c_str(), homes::moneyText(back).c_str());
         updateBlips();
         ui::refresh();
     });
 }
+// ---- restock runs (2026-12-19, #9): pick up supplies at a place 0.4 to 2 km away, bring them back ----
+// Guided by a pink objective blip (this game build has no native to set the map's waypoint, and the GPS route is VISE's own).
+// Blip heights: the community list has none, and a blip under the ground crashed the game (Taco Bomb): the blip starts 30 m
+// over the ground you or the business stand on, and drops to the real ground once you're within 120 m of it.
+struct Run { int place = -1, stage = 0; Vector3 sup{}; std::string supName; double started = 0; int blip = 0; bool grounded = false; };
+Run g_run;
+constexpr double kRunSecs = 20 * 60;
+float groundAt(float x, float y) {
+    const Vector3 me = game::coords(game::me());
+    if (std::hypot(me.x - x, me.y - y) > 120.f) return 0.f;
+    const int h = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(game::vec(x, y, me.z + 80.f), game::vec(x, y, me.z - 80.f), 1, game::me(), 7);
+    alignas(16) uint64_t hit[2] = {}, normal[2] = {}, ent[2] = {};
+    alignas(16) float end[4] = {};
+    if (vh::invoke<uint32_t>(0xAEF704E212175383ull, h, hit, end, normal, ent, FALSE) != 2 || !(hit[0] & 0xFF) || !std::isfinite(end[2])) return 0.f;
+    return end[2];
+}
+void runBlipAt(const Vector3& at, bool exact) {
+    if (!engine::blips::available()) return;
+    const engine::Vec3 v{at.x, at.y, exact ? at.z : at.z + 30.f};
+    if (g_run.blip && engine::blips::exists(g_run.blip)) { engine::blips::moveTo(g_run.blip, v); return; }
+    g_run.blip = engine::blips::addAt(v, util::joaat("blip_style_objective"));
+    engine::blips::setIcon(g_run.blip, util::joaat("blip_van"));
+    engine::blips::setPriority(g_run.blip, 10);
+}
+void endRun(const char* why) {
+    if (g_run.blip) engine::blips::remove(g_run.blip);
+    if (why) util::log("businesses: restock run ended: %s", why);
+    g_run = Run{};
+    ui::refresh();
+}
+std::string startRun(int i) {
+    Place& p = g_all[size_t(i)];
+    if (!owned(p)) return "You don't own it";
+    if (g_run.place >= 0) return g_run.place == i ? "This run is under way" : "Finish the run for " + g_all[size_t(g_run.place)].name + " first";
+    if (boostOf(p) > 0) return util::fmt("Still stocked for %d more day%s", boostOf(p), boostOf(p) == 1 ? "" : "s");
+    if (PLAYER::GET_PLAYER_WANTED_LEVEL(game::me()) > 0) return "Lose the police first";
+    // the supplier: a place 0.4 to 2 km from the business (wider if none), a different one each in-game day
+    std::vector<std::pair<float, int>> cand;
+    for (float lo : {400.f, 200.f})
+        if (cand.empty())
+            for (int k = 0; k < int(g_all.size()); ++k) {
+                const Place& q = g_all[size_t(k)];
+                const float d = std::hypot(q.at.x - p.at.x, q.at.y - p.at.y);
+                if (k != i && !owned(q) && q.id != "L306" && d >= lo && d <= (lo > 300.f ? 2000.f : 4000.f)) cand.push_back({std::fabs(d - 900.f), k});
+            }
+    if (cand.empty()) return "No supplier near enough";
+    std::sort(cand.begin(), cand.end());
+    const int pick = cand[size_t((CLOCK::GET_CLOCK_DAY_OF_MONTH() + i) % int(std::min<size_t>(5, cand.size())))].second;
+    const Place& q = g_all[size_t(pick)];
+    g_run = Run{};
+    g_run.place = i, g_run.stage = 1, g_run.sup = q.at, g_run.supName = q.name, g_run.started = util::now();
+    const float baseZ = knownZ(p) != 0.f ? knownZ(p) : game::coords(game::me()).z;
+    g_run.sup.z = baseZ;
+    runBlipAt(g_run.sup, false);
+    util::notify("Restock run: pick up supplies at %s (%s), %.1f km away. Pink van on the map.", q.name.c_str(), q.district.c_str(),
+                 game::dist(game::coords(game::me()), q.at) / 1000.f);
+    util::log("businesses: restock run for %s: supplies at %s %s (%.0f, %.0f), %.0f m from the business", p.name.c_str(), q.id.c_str(), q.name.c_str(), q.at.x, q.at.y,
+              std::hypot(q.at.x - p.at.x, q.at.y - p.at.y));
+    return "Restock run: supplies at " + q.name;
+}
+// UI fiber, twice a second while a run is on
+void runTick(double now) {
+    if (g_run.place < 0) return;
+    Place& p = g_all[size_t(g_run.place)];
+    if (!owned(p)) return endRun("sold");
+    if (now - g_run.started > kRunSecs) { util::notify("The restock run for %s ran out of time", p.name.c_str()); return endRun("time"); }
+    if (g_run.blip && !engine::blips::exists(g_run.blip)) g_run.blip = 0, runBlipAt(g_run.stage == 1 ? g_run.sup : p.at, g_run.grounded);
+    const Vector3 me = game::coords(game::me());
+    const Vector3 to = g_run.stage == 1 ? g_run.sup : game::vec(p.at.x, p.at.y, knownZ(p));
+    const float d = std::hypot(me.x - to.x, me.y - to.y);
+    if (!g_run.grounded && d < 120.f) {
+        const float z = groundAt(to.x, to.y);
+        if (z != 0.f) { g_run.grounded = true; runBlipAt(game::vec(to.x, to.y, z), true); if (g_run.stage == 2) learnZ(p, z); }
+    }
+    if (d > (g_run.stage == 1 ? 20.f : 25.f)) return;  // the community list's places are approximate
+    if (g_run.stage == 1) {
+        g_run.stage = 2, g_run.grounded = false;
+        const float z = knownZ(p);
+        runBlipAt(game::vec(p.at.x, p.at.y, z != 0.f ? z : me.z), z != 0.f);
+        g_run.grounded = z != 0.f;
+        util::notify("Supplies loaded: take them back to %s (%.1f km)", p.name.c_str(), std::hypot(me.x - p.at.x, me.y - p.at.y) / 1000.f);
+        util::log("businesses: restock run: supplies picked up at %s", g_run.supName.c_str());
+        ui::refresh();
+        return;
+    }
+    g_ini.seti("boost." + p.id, kBoostDays), saveIni();
+    util::notify("%s is restocked: it makes %s a day for the next %d days", p.name.c_str(), homes::moneyText(incomeOf(p)).c_str(), kBoostDays);
+    endRun("done");
+}
+void upgrade(int i) {
+    jobs::post("Upgrading a business", [i] {
+        Place& p = g_all[size_t(i)];
+        if (!owned(p) || levelOf(p) >= kMaxLevel) return;
+        const int64_t cost = upgradeCost(p);
+        std::string how;
+        if (!homes::charge(cost, &how)) return util::notify("Can't upgrade %s: %s", p.name.c_str(), how.c_str());
+        g_ini.seti("lvl." + p.id, levelOf(p) + 1);
+        g_ini.set("paid." + p.id, std::to_string(_atoi64(g_ini.get("paid." + p.id, std::to_string(p.price)).c_str()) + cost));
+        saveIni();
+        util::notify("%s upgraded to level %d (%s, %s): it makes %s a day now", p.name.c_str(), levelOf(p), homes::moneyText(cost).c_str(), how.c_str(),
+                     homes::moneyText(incomeOf(p)).c_str());
+        ui::refresh();
+    });
+}
+
 void stepOutFront(const Vector3 place);
 // Never lands on the roof: landing on Taco Bomb's roof crashed the game 5 times in a row (2026-12-15, a plain lab tp
 // too, about 2 s after landing), so land 25 m off it, then step to the lowest ground around it.
@@ -333,7 +473,8 @@ int buildMenu() {
 
 // UI fiber: payday when the game clock passes midnight (sleeping through it counts); blips for what you own.
 void tick(double now) {
-    static double next = 0;
+    static double next = 0, nextRun = 0;
+    if (now >= nextRun && g_loaded) nextRun = now + 0.5, runTick(now);
     if (now < next) return;
     next = now + 2.0;
     if (!g_loaded) load();
@@ -344,6 +485,7 @@ void tick(double now) {
     g_lastHour = h;
 }
 
+std::string phoneAct(const std::string& act, const std::string& id);
 std::string lab(const std::string& sub, const std::string& arg) {
     if (!g_loaded) load();
     if (sub == "count") {
@@ -371,7 +513,11 @@ std::string lab(const std::string& sub, const std::string& arg) {
     if (sub == "sell") { const int i = byId(arg); if (i < 0) return "no such id"; sell(i); return "selling"; }
     if (sub == "go") { const int i = byId(arg); if (i < 0) return "no such id"; goTo(i); return "going"; }
     if (sub == "payday") { payday(); return util::fmt("paid %lld, uncollected %lld", (long long)dailyTotal(), (long long)uncollected()); }
-    return "biz count|find NAME|buy ID|sell ID|go ID|payday";
+    if (sub == "restock") { const int i = byId(arg); if (i < 0) return "no such id"; return startRun(i); }
+    if (sub == "upgrade") { const int i = byId(arg); if (i < 0) return "no such id"; return phoneAct("upgrade", arg); }
+    if (sub == "run") return g_run.place < 0 ? "no run" : util::fmt("run for %s, stage %d, supplies at %s (%.0f, %.0f), %.0f s left", g_all[size_t(g_run.place)].name.c_str(),
+                                                                  g_run.stage, g_run.supName.c_str(), g_run.sup.x, g_run.sup.y, kRunSecs - (util::now() - g_run.started));
+    return "biz count|find NAME|buy ID|sell ID|go ID|payday|restock ID|upgrade ID|run";
 }
 
 // Phone (2026-12-15): the Businesses app is this feature's main page; the photo studio walks every place.
@@ -386,9 +532,13 @@ std::string phoneJson() {
     std::string s = util::fmt("\"bizIncome\":%lld,\"biz\":[", (long long)dailyTotal());
     for (size_t i = 0; i < g_all.size(); ++i) {
         const Place& p = g_all[i];
-        s += util::fmt("%s{\"id\":%s,\"name\":%s,\"cat\":%s,\"area\":%s,\"price\":%lld,\"income\":%lld,\"owned\":%s}", i ? "," : "",
+        s += util::fmt("%s{\"id\":%s,\"name\":%s,\"cat\":%s,\"area\":%s,\"price\":%lld,\"income\":%lld,\"owned\":%s", i ? "," : "",
                        phone::js(p.id).c_str(), phone::js(p.name).c_str(), phone::js(shownCat(p.category)).c_str(), phone::js(p.district).c_str(),
-                       (long long)p.price, (long long)p.income, owned(p) ? "true" : "false");
+                       (long long)p.price, (long long)(owned(p) ? incomeOf(p) : p.income), owned(p) ? "true" : "false");
+        if (owned(p))  // level, the next upgrade's cost (0: top level), restocked days left, the run under way for it
+            s += util::fmt(",\"lvl\":%d,\"up\":%lld,\"boost\":%d,\"run\":%s", levelOf(p), (long long)upgradeCost(p), boostOf(p),
+                           phone::js(g_run.place == int(i) ? (g_run.stage == 1 ? "Pick up the supplies at " + g_run.supName : "Bring the supplies back here") : std::string()).c_str());
+        s += "}";
     }
     return s + "]";
 }
@@ -404,8 +554,19 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         buy(i);
         return "Buying " + g_all[size_t(i)].name;
     }
-    if (act == "sell") { sell(i); return "Selling " + g_all[size_t(i)].name; }
+    if (act == "sell") { if (g_run.place == i) endRun("sold"); sell(i); return "Selling " + g_all[size_t(i)].name; }
     if (act == "go") { goTo(i); return "Going to " + g_all[size_t(i)].name; }
+    if (act == "upgrade") {
+        const Place& p = g_all[size_t(i)];
+        if (!owned(p)) return "You don't own it";
+        if (levelOf(p) >= kMaxLevel) return "It's at the top level";
+        const std::string no = homes::cantAfford(upgradeCost(p));
+        if (!no.empty()) return no;
+        upgrade(i);
+        return "Upgrading " + p.name;
+    }
+    if (act == "restock") return startRun(i);
+    if (act == "cancelrun") { if (g_run.place != i) return "No run under way for it"; endRun("cancelled"); return "Restock run cancelled"; }
     return "Unknown request";
 }
 
