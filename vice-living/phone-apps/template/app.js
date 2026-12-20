@@ -388,7 +388,7 @@ VIEWS.boutique = function (h) {
     const x = CL.find((y) => y.i === h[1]);
     if (!x) return page('Gone', '');
     const mine = x.w === who;
-    page(x.n, hero('', x.n) + `<div class="line">${esc(x.c)} · for ${LEAD[x.w]}</div><div class="price">${money(x.p)}</div>` +
+    page(x.n, hero('photos/' + x.i + '.jpg', x.n) + `<div class="line">${esc(x.c)} · for ${LEAD[x.w]}</div><div class="price">${money(x.p)}</div>` +
       (mine ? btn('Buy · ' + money(x.p), `confirm2(this, () => ask('clothes','buy','${x.i}','Buying'), 'Press again to buy')`)
             : `<div class="note">This is ${LEAD[x.w]}'s. Play as ${LEAD[x.w]} to buy it.</div>`) +
       '<div class="note">It goes straight into the wardrobe. At home, a wardrobe or chest of drawers puts it on first (E / D-pad right); a clothes store\'s changing room has it too.</div>', bank());
@@ -396,7 +396,7 @@ VIEWS.boutique = function (h) {
   }
   if (h[0] === 'cat') {
     const list = CL.filter((x) => x.w === h[1] && x.c === h[2]).sort((a, b) => a.n.localeCompare(b.n));
-    return page(h[2], list.map((x) => row('#piece/' + x.i, x.n, money(x.p))).join(''), `${LEAD[h[1]]} · ${list.length} piece${list.length === 1 ? '' : 's'} · ${bank()}`);
+    return page(h[2], list.map((x) => card({ href: '#piece/' + x.i, photo: 'photos/' + x.i + '.jpg', title: x.n, price: money(x.p) })).join(''), `${LEAD[h[1]]} · ${list.length} piece${list.length === 1 ? '' : 's'} · ${bank()}`);
   }
   if (h[0] === 'who') {
     const cats = groups(CL.filter((x) => x.w === h[1]), 'c');

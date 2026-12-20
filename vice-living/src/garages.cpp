@@ -355,7 +355,8 @@ bool frame(double now) {
     const bool acts = g_here.what == Offer::Park || g_here.what == Offer::TakeOut;
     std::string line = acts ? "E / D-pad right:  " + tap : tap;
     if (!hold.empty()) line += "      Hold:  " + hold;
-    drawRect(0.25f, 0.76f, 0.50f, 0.045f, 0x000000A0);
+    const float w = std::clamp(float(line.size()) * 0.0056f + 0.04f, 0.50f, 0.96f);  // as wide as the line
+    drawRect(0.5f - w / 2, 0.76f, w, 0.045f, 0x000000A0);
     drawText(line.c_str(), 0.5f, 0.769f, 0.022f, 0xFFFFFFFF, 1);
     return true;
 }
