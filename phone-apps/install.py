@@ -18,7 +18,7 @@ APPS = [  # id, label, theme, photos folder, icon
     ('furniture', 'Furniture', 'orange', 'furniture', 'furniture.png'),
     ('biz', 'Businesses', 'violet', 'biz', 'businesses.png'),
     ('rearrange', 'Rearrange House', 'blue', 'none', 'rearrange.png'),
-    ('boutique', 'Boutique', 'rose', 'none', 'boutique.png'),
+    ('boutique', 'Boutique', 'rose', 'clothes', 'boutique.png'),
 ]
 # phone-kit's {mods} is the folder above VISE's, so the runner's own folder name goes in the path (it was fixed as
 # vodka-win64 before v1.8.1, which broke the apps for anyone whose runner folder is called something else)

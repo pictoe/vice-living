@@ -89,6 +89,14 @@ void buy(uint32_t id) {
 }
 }  // namespace
 
+// The photo studio's list (phone.cpp): every piece, with who it fits and its category.
+int count() { if (!g_loaded) load(); return int(g_items.size()); }
+bool itemAt(int i, uint32_t* id, char* who, std::string* cat) {
+    if (!g_loaded) load();
+    if (i < 0 || size_t(i) >= g_items.size()) return false;
+    *id = g_items[size_t(i)].id, *who = g_items[size_t(i)].who, *cat = g_items[size_t(i)].cat;
+    return true;
+}
 std::string phoneJson() {
     if (!g_loaded) load();
     const char who = playing();
