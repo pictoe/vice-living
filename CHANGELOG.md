@@ -2,6 +2,19 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.14: photos for the Boutique
+- **New: every piece in the Boutique has a photo.** All 4,825 pieces now show a picture instead of a grey letter. A category's list shows each piece as a card with its photo, and a piece's own page shows it large. Each photo was taken in the game on Jason's or Lucia's model and framed on where the piece is worn: the head for hats, glasses and masks, the ear for earrings, the wrist for watches and bracelets, the feet for shoes, and the whole figure for dresses and swimsuits.
+- **The models are dressed.** Each piece is shown over plain clothes (a white tee or tank, jeans or joggers, and a bra on Lucia), so nothing looks bare. Where a piece takes the other clothes off with it, they are put back on after it. A few pieces can't have anything worn under them: Lucia's open zip hoodies and see-through mesh tops, and the motocross chest guards. These are shown from behind or as a close crop.
+- **Fix:** a long prompt at a wardrobe, such as "Wear outfit 1: Void Varsity Jacket (Midnight Blue & White)", ran out past its dark box. The box at homes and garage doors now grows with its line.
+- **New (for modders):** the photo studio can shoot clothes with `phone shoot clothes [N] [M|F|ITEM[,ITEM...]|sample]` in `ViceLiving\command.txt`. With item ids, give N first (0 for all). It dresses a stand-in of Jason's or Lucia's model, so the lead you play and their wardrobe are never touched. A `view.<ITEM>=front|back|chest|close` line in `phone\studio.ini` changes how one piece is framed.
+- **Tested with real presses:**
+  - the Boutique's photo cards and piece pages;
+  - "Not enough money" in the Boutique, Cars and Furniture;
+  - Rearrange House's buy bar (F, sorting, buying and placing a piece, and its "not enough money");
+  - the home wardrobe's E and hold E.
+
+  Plus the full test run on ViceHook in `mods\` and on VISE's own bridge.
+
 ## v1.13: more to do with what you own, and the Leonida Account link
 - **New: restock runs.** On one of your businesses in the Businesses app, press **Restock run**. A pink van on the map marks a supplier 0.4 to 2 km away. Pick the supplies up there, then bring them back within 20 minutes. The business then makes 50% more for the next three paydays.
 - **New: business upgrades.** Up to three levels, each adding 20% to the business's income. A level costs a quarter of the price, times the level. Selling gives back 70% of what you paid, upgrades included.

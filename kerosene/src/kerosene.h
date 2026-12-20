@@ -777,6 +777,10 @@ void takeOffItem(const Ped& p, uint32_t id);  // the same, off
 std::vector<std::pair<uint32_t, std::string>> findItems(const std::string& text, size_t most);  // by name: every word
 bool isStoryCharacter(const Ped& p);      // p is Jason or Lucia (the Wardrobe's own test)
 void wearOn(const Ped& p, uint32_t id);   // one catalog piece onto any ped's live look (posts the job)
+bool wearOnNow(const Ped& p, uint32_t id);    // the same, now and quietly (worker fiber; Vice Living's photo studio)
+bool takeOffNow(const Ped& p, uint32_t id);   // that piece off again (worker fiber)
+bool stripNow(const Ped& p);                  // every piece off that comes off (worker fiber)
+bool isOnNow(const Ped& p, uint32_t id);      // that piece is on p now (worker fiber)
 void testRemove(uint32_t id);  // the menu's take-off path (simulator)
 // Clothing for any ped (0.10.0, GitHub issue #1): the Ped Clothing page, and whose clothes it changes.
 int pedClothingMenu();

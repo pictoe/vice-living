@@ -5090,6 +5090,31 @@ void wearOn(const Ped& p, uint32_t id) {
     const std::string who = pedLabel(p);
     jobs::post((i18n::tr("Dressing") + " " + who).c_str(), [p, who, id, name] { wearOnPed(p, who, id, name); });
 }
+// Vice Living's photo studio (2026-12-19): one catalog piece on any ped, or off it, now and quietly (worker fiber only).
+bool wearOnNow(const Ped& p, uint32_t id) {
+    if (!alive(p)) return false;
+    const CatItem* c = catalog(id);
+    return wearOnPed(p, pedLabel(p), id, c ? label(*c) : util::fmt("%08X", id), true);
+}
+bool stripNow(const Ped& p) {
+    if (!alive(p)) return false;
+    const metaped::StripResult r = metaped::strip(p, storyPedNow(p));
+    util::log("wardrobe: stand-in stripped: %s, off %zu, left on %zu [%s]", r.ok ? "ran" : r.why.c_str(), r.removed.size(), r.leftOn.size(), metaped::list(r.leftOn).c_str());
+    addedOn(p).clear();
+    return r.ok;
+}
+bool takeOffNow(const Ped& p, uint32_t id) {
+    if (!alive(p)) return false;
+    for (const Piece& q : piecesOn(p))
+        if (q.item == id) return takeOffPed(p, pedLabel(p), id, q.cat, itemName(id), true);
+    return false;
+}
+bool isOnNow(const Ped& p, uint32_t id) {
+    if (!alive(p)) return false;
+    for (const Piece& q : piecesOn(p))
+        if (q.item == id) return true;
+    return false;
+}
 void testRemove(uint32_t id) {
     const CatItem* c = catalog(id);
     setPiece(id, c ? label(*c) : util::fmt("%08X", id), false);
