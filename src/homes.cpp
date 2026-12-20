@@ -3688,7 +3688,9 @@ void frame(double now) {
     if (best) {
         std::string line = "E / D-pad right:  " + best->tap;
         if (!best->hold.empty()) line += "      Hold:  " + best->hold;
-        drawRect(0.30f, 0.76f, 0.40f, 0.045f, 0x000000A0);  // above the game's own prompts (bottom centre)
+        // as wide as the line: a long outfit name ran out of the box (2026-12-20)
+        const float w = std::clamp(float(line.size()) * 0.0056f + 0.04f, 0.40f, 0.96f);
+        drawRect(0.5f - w / 2, 0.76f, w, 0.045f, 0x000000A0);  // above the game's own prompts (bottom centre)
         drawText(line.c_str(), 0.5f, 0.769f, 0.022f, 0xFFFFFFFF, 1);
     }
     const bool tap = g_tapQueued.exchange(false);
