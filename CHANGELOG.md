@@ -2,6 +2,11 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.15.1: VISE 0.9.5
+- **Fix:** with VISE 0.9.5, one press of an arrow key moved two rows in the apps, Enter went two pages deep, and R went back two pages. VISE 0.9.5 also turns those keys into controller presses, so each arrived twice. Install.cmd now changes one more line in phone-kit: the controller copy is skipped while the same key is held on the keyboard. A real controller works as before.
+- **VISE 0.9.5's phone home screen** has no Next Page tile: the apps are on the next page, press Down past the last row. The README and Install.cmd say so.
+- **Tested on VISE 0.9.5** (its own ViceHook bridge): installing over v1.15, the apps on the home screen's pages, and in the apps Down, Enter and R with real presses (one row and one page each). Plus the full test run.
+
 ## v1.15: Pets
 - **New: a Pets app.** Buy one of 56 animals: 31 dogs, a cat, parrots, rabbits, iguanas, tortoises and a box turtle, and farm animals (chickens, ducks, turkeys, a goat, a sheep, a pig, a cow and a bull). Each has a photo taken in the game. Pets belong to Jason and Lucia both, as homes do.
 - **Name it** when you buy it, or rename it later from its page under **My Pets**. Spell the name on the letter grid with the D-pad, type it in the text box with the keyboard, or pick one from the list.

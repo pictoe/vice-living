@@ -39,7 +39,7 @@ Kerosene doesn't need to be installed: the parts of it the mods use are built in
 1. Close the game and unzip **ViceLiving.zip**.
 2. Drag your runner folder (the one with `mods\` in it, such as `vodka-win64`) onto **Install.cmd**, or double-click it and type the folder.
 
-It copies the mod, checks every file, and puts the seven apps on the phone (behind the home screen's **Next Page** tile). Updating works the same way and keeps your homes, furniture, cars and garages.
+It copies the mod, checks every file, and puts the seven apps on the phone (on the home screen's next page with VISE 0.9.5 or newer; behind its **Next Page** tile with an older VISE). Updating works the same way and keeps your homes, furniture, cars and garages.
 
 <details><summary>Installing by hand</summary>
 
@@ -89,7 +89,7 @@ More: [character-creator/README.md](character-creator/README.md).
 | What happens | What to do |
 |---|---|
 | The phone stays blank or grey after switching apps | Fixed in v1.9 ([#1](../../issues/1)). Run the new `Install.cmd`. |
-| The apps don't show on the phone | VISE and phone-kit must be installed first; then run `Install.cmd` again. They're behind the home screen's **Next Page** tile. |
+| The apps don't show on the phone | VISE and phone-kit must be installed first; then run `Install.cmd` again. With VISE 0.9.5 or newer they're on the home screen's next page (press Down past the last row); with an older VISE, behind its **Next Page** tile. |
 | An app opens but its lists stay empty | Update to v1.11.5 or newer if your game folder is right on a drive (like `E:\VODKA`): phone-kit can't hand the apps their files there ([#3](../../issues/3)). Otherwise run `Install.cmd` again from the runner folder you play from: the apps point at that folder by name. |
 | Nothing happens in game | Check `mods\ViceHook.log` (or `vise.log` on VISE's bridge) for a "Vice Living ready" line. ViceHook 0.3.2 or newer is needed. If VISE's installer moved `mods\ViceHook.dll` away, run `Install.cmd` again: it puts the mod in `plugins\`. |
 | Esc in Rearrange House opens the pause menu, or V the map | Update to v1.11.5 or newer: older versions on VISE's own ViceHook bridge let those keys through to the game. |
