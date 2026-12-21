@@ -27,7 +27,7 @@ Big purchases are paid from BuckMe (the bank). Pocket cash covers the rest. Eith
 
 ## Install
 
-Close the game, then drag the runner folder (the one holding `mods\`) onto **Install.cmd**, or double-click it and type the folder. It copies `ViceLiving.asi` and the `ViceLiving` data folder into `mods\`, checks every file, and writes the seven apps into `scripts\phone_kit\apps\living-*`. With VISE, it also puts `ViceLivingLink.asi` into `plugins\` for the [Leonida Account](#leonida-account) link. It also changes phone-kit 0.3.0 in two places: three lines in its runtime fix the phone freezing after switching apps and make R on a keyboard work as the apps' Back, as B does on a pad; a fourth also sends the arrow keys and Enter through VISE, and a few lines in its app script count a key that arrives both ways once (#6). The old files are kept beside them (`-NoPhoneKitFix` skips this).
+Close the game, then drag the runner folder (the one holding `mods\`) onto **Install.cmd**, or double-click it and type the folder. It copies `ViceLiving.asi` and the `ViceLiving` data folder into `mods\`, checks every file, and writes the seven apps into `scripts\phone_kit\apps\living-*`. With VISE, it also puts `ViceLivingLink.asi` into `plugins\` for the [Leonida Account](#leonida-account) link. It also changes phone-kit 0.3.0 in two places: three lines in its runtime fix the phone freezing after switching apps and make R on a keyboard work as the apps' Back, as B does on a pad; a fourth also sends the arrow keys and Enter through VISE, and a few lines in its app script count a key that arrives both ways once (#6); a fifth keeps VISE 0.9.5's own pad copy of the arrows, Enter and R from counting a second time. The old files are kept beside them (`-NoPhoneKitFix` skips this).
 
 By hand: copy `ViceLiving.asi` and the `ViceLiving` folder into `mods\`, then run `python phone-apps\install.py <runner folder>`.
 
@@ -37,7 +37,7 @@ Vice Living also runs on [Project ReVIve](https://github.com/VictoryX-dev/Revive
 
 ## On the phone
 
-Open the phone (D-pad up, or the Up arrow on a keyboard). The home screen has room for only one added app at a time. Use its **Next Page** tile to flip between the seven.
+Open the phone (D-pad up, or the Up arrow on a keyboard). With VISE 0.9.5 or newer, the apps are on the home screen's next page: press Down past the last row. With an older VISE, the home screen has room for only one added app at a time: use its **Next Page** tile to flip between the seven.
 
 Inside an app, use the D-pad (or the arrows), A (or Enter) and B (or R on a keyboard, the key the phone itself uses for Back). B or R on an app's first page goes back to the home screen.
 

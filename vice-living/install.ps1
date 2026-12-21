@@ -111,7 +111,10 @@ if (-not $NoApps -and -not $NoPhoneKitFix -and (Test-Path $rtFile)) {
         # keyboard (issue #6, v1.15): the arrows and Enter reach an app through phone-kit's plugin, which can miss them
         # (only R worked for one player); they also come through VISE's input now, as R does. phone-kit.js (below) keeps a
         # key that comes both ways from counting twice.
-        @('local okR, downR = pcall(vise.input.just_pressed, "R");', 'for _, k in { { "UP", "up" }, { "DOWN", "down" }, { "LEFT", "left" }, { "RIGHT", "right" }, { "RETURN", "a" } } do local okK, downK = pcall(vise.input.just_pressed, k[1]); if okK and downK then to_host({ t = "pad", b = k[2], kb = true }) end end; local okR, downR = pcall(vise.input.just_pressed, "R");'))
+        @('local okR, downR = pcall(vise.input.just_pressed, "R");', 'for _, k in { { "UP", "up" }, { "DOWN", "down" }, { "LEFT", "left" }, { "RIGHT", "right" }, { "RETURN", "a" } } do local okK, downK = pcall(vise.input.just_pressed, k[1]); if okK and downK then to_host({ t = "pad", b = k[2], kb = true }) end end; local okR, downR = pcall(vise.input.just_pressed, "R");'),
+        # keyboard (v1.15.1): VISE 0.9.5 also turns the arrows, Enter and R into pad presses (R into B), up to a frame later,
+        # so a key came twice and moved two rows or went back two pages. The pad's copy is skipped while that key is held.
+        @('			to_host({ t = "pad", b = p[2] })', '			local vlK = ({ DPAD_UP = "UP", DPAD_DOWN = "DOWN", DPAD_LEFT = "LEFT", DPAD_RIGHT = "RIGHT", A = "RETURN", B = "R" })[p[1]]; local okV, kbV = false, false; if vlK then okV, kbV = pcall(vise.input.is_down, vlK) end; if not (okV and kbV) then to_host({ t = "pad", b = p[2] }) end'))
     $done = 0; $had = 0
     foreach ($f in $fixes) {
         if ($rt.Contains($f[1])) { $had++ }
@@ -192,5 +195,5 @@ if (-not $NoBankLink -and (Test-Path (Join-Path $Runner 'vise_core.dll'))) {
 }
 
 if ($bad.Count) { Stop-With ("These files didn't copy right (disk full, or the game still open?):`n  " + ($bad -join "`n  ")) }
-Say 'Done. Start the game and open the phone (D-pad up): the apps are behind its Next Page tile.' 'Green'
+Say 'Done. Start the game and open the phone (D-pad up): the apps are behind its Next Page tile (with VISE 0.9.5 or newer, press Down for the next page).' 'Green'
 if ($Host.Name -eq 'ConsoleHost' -and -not $env:VL_NO_PAUSE) { Read-Host 'Press Enter to close' | Out-Null }
