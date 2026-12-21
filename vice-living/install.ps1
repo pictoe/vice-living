@@ -1,4 +1,4 @@
-# Vice Living installer: copies the mod into a runner folder (VODKA, Larp, LarpCity...) and puts the six apps on the phone.
+# Vice Living installer: copies the mod into a runner folder (VODKA, Larp, LarpCity...) and puts the seven apps on the phone.
 #   powershell -ExecutionPolicy Bypass -File install.ps1 -Runner "C:\Games\vodka-win64"
 # or drag the runner folder (the one holding mods\) onto Install.cmd. Nothing of yours is touched: your homes, cars,
 # furniture, garages and outfits live in files the release doesn't have (homes.ini, garage.txt, garages.ini, wardrobe.ini...), so they stay.
@@ -68,12 +68,13 @@ elseif (-not (Test-Path $kit)) {
     $tpl = Join-Path $here 'phone-apps\template'
     $phone = Join-Path $mods 'ViceLiving\phone'
     $files = [ordered]@{}
-    foreach ($k in @(@('catalog', 'catalog.json', 'read'), @('requests', 'requests.txt', 'append'), @('results', 'results.json', 'read'), @('clothes', 'clothes.json', 'read'))) {
+    foreach ($k in @(@('catalog', 'catalog.json', 'read'), @('requests', 'requests.txt', 'append'), @('results', 'results.json', 'read'), @('clothes', 'clothes.json', 'read'), @('pets', 'pets.json', 'read'))) {
         $files[$k[0]] = [ordered]@{ paths = @("{mods}/$runnerName/$Into/ViceLiving/phone/$($k[1])"); access = $k[2] }
     }
     $apps = @(@('realestate', 'Real Estate', 'green', 'homes', 'realestate.png'), @('cars', 'Cars', 'red', 'cars', 'cars.png'),
               @('furniture', 'Furniture', 'orange', 'furniture', 'furniture.png'), @('biz', 'Businesses', 'violet', 'biz', 'businesses.png'),
-              @('rearrange', 'Rearrange House', 'blue', 'none', 'rearrange.png'), @('boutique', 'Boutique', 'rose', 'none', 'boutique.png'))
+              @('rearrange', 'Rearrange House', 'blue', 'none', 'rearrange.png'), @('boutique', 'Boutique', 'rose', 'clothes', 'boutique.png'),
+              @('pets', 'Pets', 'yellow', 'pets', 'pets.png'))
     foreach ($a in $apps) {
         $out = Join-Path $kit "apps\living-$($a[0])"
         New-Item -ItemType Directory -Force (Join-Path $out 'photos') | Out-Null
@@ -106,7 +107,11 @@ if (-not $NoApps -and -not $NoPhoneKitFix -and (Test-Path $rtFile)) {
         @('if not rt.id and vise.time.clock() - opened_at < 1.5 then return end', 'if not rt.id and vise.time.clock() - opened_at < 8.0 then return end'),
         # keyboard: R is the phone's Back (its own hint says EXIT R), but only a pad's B reached an app; Esc did too, with the
         # pause menu over it. R now goes back a page, and leaves the app on its first page (2026-12-19)
-        @('for i, p in PAD do', 'local okR, downR = pcall(vise.input.just_pressed, "R"); if okR and downR then to_host({ t = "pad", b = "b" }) end; for i, p in PAD do'))
+        @('for i, p in PAD do', 'local okR, downR = pcall(vise.input.just_pressed, "R"); if okR and downR then to_host({ t = "pad", b = "b" }) end; for i, p in PAD do'),
+        # keyboard (issue #6, v1.15): the arrows and Enter reach an app through phone-kit's plugin, which can miss them
+        # (only R worked for one player); they also come through VISE's input now, as R does. phone-kit.js (below) keeps a
+        # key that comes both ways from counting twice.
+        @('local okR, downR = pcall(vise.input.just_pressed, "R");', 'for _, k in { { "UP", "up" }, { "DOWN", "down" }, { "LEFT", "left" }, { "RIGHT", "right" }, { "RETURN", "a" } } do local okK, downK = pcall(vise.input.just_pressed, k[1]); if okK and downK then to_host({ t = "pad", b = k[2], kb = true }) end end; local okR, downR = pcall(vise.input.just_pressed, "R");'))
     $done = 0; $had = 0
     foreach ($f in $fixes) {
         if ($rt.Contains($f[1])) { $had++ }
@@ -116,9 +121,28 @@ if (-not $NoApps -and -not $NoPhoneKitFix -and (Test-Path $rtFile)) {
         $bak = "$rtFile.before-vice-living"
         if (-not (Test-Path $bak)) { Copy-Item $rtFile $bak }
         [IO.File]::WriteAllText($rtFile, $rt)
-        Say "  phone-kit: $done fix(es) applied (app switching, slow first frame, R as Back); the old file is kept beside it" 'Green'
+        Say "  phone-kit: $done fix(es) applied (app switching, slow first frame, R as Back, arrows and Enter); the old file is kept beside it" 'Green'
     } elseif ($had -eq $fixes.Count) { Say '  phone-kit: fixes already in' }
     else { Say '  phone-kit: a version these fixes are not for, left as it is' 'Yellow' }
+    # The same key from phone-kit's plugin and from VISE's input within 150 ms counts once (issue #6, v1.15)
+    $sdkFile = Join-Path $Runner 'scripts\phone_kit\sdk\phone-kit.js'
+    if (Test-Path $sdkFile) {
+        $js = [IO.File]::ReadAllText($sdkFile)
+        $jsFixes = @(
+            @("  function key(vk, ch) {", "  const vlKeyAt = {}, vlPadAt = {}; // Vice Living: one key, two ways in, counted once`n  function key(vk, ch) {`n    { const d = { 37: 'left', 38: 'up', 39: 'right', 40: 'down', 13: 'a' }[vk]; if (d) { const t = Date.now(); if (!typing() && t - (vlPadAt[d] || 0) < 150) return; vlKeyAt[d] = t; } }"),
+            @("        const b = m.b;", "        const b = m.b;`n        { const t = Date.now(); if (t - (vlKeyAt[b] || 0) < 150) return; vlPadAt[b] = t; }"))
+        $jd = 0; $jh = 0
+        foreach ($f in $jsFixes) {
+            if ($js.Contains($f[1])) { $jh++ }
+            elseif (([regex]::Matches($js, [regex]::Escape($f[0]))).Count -eq 1) { $js = $js.Replace($f[0], $f[1]); $jd++ }
+        }
+        if ($jd) {
+            $bak = "$sdkFile.before-vice-living"
+            if (-not (Test-Path $bak)) { Copy-Item $sdkFile $bak }
+            [IO.File]::WriteAllText($sdkFile, $js)
+            Say "  phone-kit: keys counted once ($jd change(s)); the old file is kept beside it" 'Green'
+        } elseif ($jh -ne $jsFixes.Count) { Say "  phone-kit: its app script isn't the one this change is for, left as it is" 'Yellow' }
+    }
 }
 
 # ---- the Leonida Account link (v1.13): pay from that bank mod's account, and income BuckMe can't hold goes into it ----

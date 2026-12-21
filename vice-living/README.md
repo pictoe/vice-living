@@ -1,8 +1,8 @@
 # Vice Living
 
-Buy homes, furniture, businesses, cars and clothes from the game's own phone, then live in them.
+Buy homes, furniture, businesses, cars, clothes and pets from the game's own phone, then live in them.
 
-Vice Living adds six apps to the iFruit phone's home screen: **Real Estate**, **Cars**, **Furniture**, **Businesses**, **Rearrange House** and **Boutique**. Each one lists what you can buy, with the price and the details.
+Vice Living adds seven apps to the iFruit phone's home screen: **Real Estate**, **Cars**, **Furniture**, **Businesses**, **Rearrange House**, **Boutique** and **Pets**. Each one lists what you can buy, with the price and the details.
 
 - **Homes:** buy one outright, or as a cheaper fixer-upper. You can look inside before you buy, go there, go inside once it's yours, and sell it for 70%. A trip from the phone starts when you put the phone away.
 - **Furniture:** bought inside a home you own. It goes into that home's storage until you place it with Rearrange House.
@@ -10,6 +10,7 @@ Vice Living adds six apps to the iFruit phone's home screen: **Real Estate**, **
 - **Garages:** about 140 house garages across the map that no mission uses, for sale under Real Estate > Garages. A garage on a home's lot comes with that home.
 - **Businesses:** shops, restaurants, gas stations, motels and clubs. Each pays its income into BuckMe every in-game day. Upgrade one three times, for 20% more income each time, or do a restock run for 50% more over the next three days (see below).
 - **Clothes (Boutique):** every piece of the game's wardrobe, about 4,800 of them, the ones no store sells too. That covers T-shirts, shirts, hoodies, jackets, pants, dresses, swimwear, shoes, hats, glasses, masks, watches, jewellery and more. Jason's and Lucia's are listed apart, each piece with a photo of it worn. A piece you buy goes straight into the wardrobe of the lead you're playing, and you put it on at a wardrobe at home (it's offered first there) or in any clothes store's changing room. Another lead's pieces can be browsed but are bought as that lead.
+- **Pets:** 56 animals: 31 dogs, a cat, parrots, rabbits, iguanas, tortoises and a box turtle, and farm animals (chickens, ducks, turkeys, a goat, a sheep, a pig, a cow and a bull). Each has a photo. See [Pets](#pets).
 
 Big purchases are paid from BuckMe (the bank). Pocket cash covers the rest. Either way the money is taken through the game's own spending, as in a store. With [Leonida Account](#leonida-account) installed, its bank account covers what those two can't.
 
@@ -26,7 +27,7 @@ Big purchases are paid from BuckMe (the bank). Pocket cash covers the rest. Eith
 
 ## Install
 
-Close the game, then drag the runner folder (the one holding `mods\`) onto **Install.cmd**, or double-click it and type the folder. It copies `ViceLiving.asi` and the `ViceLiving` data folder into `mods\`, checks every file, and writes the six apps into `scripts\phone_kit\apps\living-*`. With VISE, it also puts `ViceLivingLink.asi` into `plugins\` for the [Leonida Account](#leonida-account) link. It also changes three lines in phone-kit 0.3.0: two fix the phone freezing after switching apps, and one makes R on a keyboard work as the apps' Back, as B does on a pad. The old file is kept beside it (`-NoPhoneKitFix` skips this).
+Close the game, then drag the runner folder (the one holding `mods\`) onto **Install.cmd**, or double-click it and type the folder. It copies `ViceLiving.asi` and the `ViceLiving` data folder into `mods\`, checks every file, and writes the seven apps into `scripts\phone_kit\apps\living-*`. With VISE, it also puts `ViceLivingLink.asi` into `plugins\` for the [Leonida Account](#leonida-account) link. It also changes phone-kit 0.3.0 in two places: three lines in its runtime fix the phone freezing after switching apps and make R on a keyboard work as the apps' Back, as B does on a pad; a fourth also sends the arrow keys and Enter through VISE, and a few lines in its app script count a key that arrives both ways once (#6). The old files are kept beside them (`-NoPhoneKitFix` skips this).
 
 By hand: copy `ViceLiving.asi` and the `ViceLiving` folder into `mods\`, then run `python phone-apps\install.py <runner folder>`.
 
@@ -36,7 +37,7 @@ Vice Living also runs on [Project ReVIve](https://github.com/VictoryX-dev/Revive
 
 ## On the phone
 
-Open the phone (D-pad up, or the Up arrow on a keyboard). The home screen has room for only one added app at a time. Use its **Next Page** tile to flip between the six.
+Open the phone (D-pad up, or the Up arrow on a keyboard). The home screen has room for only one added app at a time. Use its **Next Page** tile to flip between the seven.
 
 Inside an app, use the D-pad (or the arrows), A (or Enter) and B (or R on a keyboard, the key the phone itself uses for Back). B or R on an app's first page goes back to the home screen.
 
@@ -56,6 +57,17 @@ Everything else happens in the world, with no menu. Look at something and its na
 - **Fixer-uppers:** every job puts its tool out in the room: a broom to sweep, a mop bucket, a toolbox, a drill, a spray bottle or a cleaning trolley. Use the tool to do the job. Each finished job leaves the home in better shape.
 
 The button does nothing while LB or RB is held, while the phone is out, or while the Kerosene or Character Creator menu is open. So their button combinations never trigger it.
+
+## Pets
+
+Buy a pet in the **Pets** app and give it a name, on the D-pad or controller with the letter grid, with the keyboard in the text box, or from a list. Pets belong to Jason and Lucia both, as homes do. Rename one at any time from its page under **My Pets**.
+
+- **At home:** a pet lives in one of your homes (the one you're in when you buy it, else your first). It's there walking about when you go in.
+- **With you:** up to three pets follow you. In a car they ride along with you and get out beside you. One left behind, or stuck on a roof or behind a fence, is brought back to you.
+- **At a pet:** E / D-pad right pets it (a dog barks back). Hold to send it home, or to take it with you. The app does the same from anywhere: **Bring to me**, **Send home**, **Live here** (the home you're in), **Rename** and **Give away**.
+- **Fights:** the bigger dogs and the bull join in when someone fights you, on your side. Pets can't be hurt and never run off. Someone with a gun doesn't turn it on a pet; only fists and melee are aimed at one, and it shrugs those off.
+
+Pets are kept in `ViceLiving\pets.ini`. Not yet: tricks such as sit and stay (this game's dogs have no sit animation a script can start that was found so far).
 
 ## Garages
 
@@ -118,7 +130,7 @@ The two mods talk over VISE's event bus. `plugins\ViceLivingLink.asi` is a small
 
 ## Photos
 
-The photos are taken in the game by Vice Living's photo studio. Put a line in `mods\ViceLiving\command.txt`, for example `phone shoot homes`, `phone shoot biz`, `phone shoot clothes` (the Boutique's, on a stand-in of Jason's or Lucia's model), or `phone studio` followed by `phone shoot cars`. The studio stops as soon as you press a key or touch the controller.
+The photos are taken in the game by Vice Living's photo studio. Put a line in `mods\ViceLiving\command.txt`, for example `phone shoot homes`, `phone shoot biz`, `phone shoot clothes` (the Boutique's, on a stand-in of Jason's or Lucia's model), `phone shoot pets`, or `phone studio` followed by `phone shoot cars`. The studio stops as soon as you press a key or touch the controller.
 
 ## Credits
 

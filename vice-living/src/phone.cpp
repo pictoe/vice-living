@@ -27,6 +27,8 @@ using std::min;
 
 namespace clothes { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id);  // clothes.cpp
 int count(); bool itemAt(int i, uint32_t* id, char* who, std::string* cat); }
+namespace pets { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id);  // pets.cpp
+int kindCount(); bool kindAt(int i, std::string* model, uint64_t* key, std::string* cat); }
 namespace garages { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id);  // garages.cpp
 int count(); std::string idOf(int i); Vector3 nearOf(int i, int k); bool photoView(int i, bool find, Vector3* stand, Vector3* cam, Vector3* look); }
 
@@ -143,7 +145,7 @@ util::Ini g_ini;
 std::wstring iniPath() { return util::dataDir() + L"phone\\studio.ini"; }
 std::wstring file(const std::string& rel) { return util::dataDir() + util::toWide(rel); }
 void dirs() {
-    for (const char* d : {"phone", "phone\\cars", "phone\\furniture", "phone\\homes", "phone\\biz", "phone\\icons", "phone\\clothes"})
+    for (const char* d : {"phone", "phone\\cars", "phone\\furniture", "phone\\homes", "phone\\biz", "phone\\icons", "phone\\clothes", "phone\\pets"})
         CreateDirectoryW(file(d).c_str(), nullptr);
 }
 // Cars and furniture: no passers-by or traffic while they're shot (beachgoers walked into the pictures, 2026-12-15).
@@ -407,6 +409,64 @@ void shootThings(bool cars, int most, const std::string& check = "") {
             game::deleteEntity(o);
             if (!check.empty()) { wait(0.6); grab(file("phone\\check\\" + j.model + "_b.jpg"), &why); }
         }
+        DeleteFileW(file("phone\\studio-now.txt").c_str());
+    }
+    end();
+}
+
+// Pets (2026-12-20): each animal of the Pets shop on the studio floor, held still and side-on, into phone\pets\<model>.jpg
+void shootPets(int most) {
+    Vector3 stand;
+    float hd;
+    if (!studio(&stand, &hd)) { util::notify("Stand where things should be photographed and run: phone studio"); return; }
+    const int n = pets::kindCount();
+    begin("pets", n);
+    g_quiet = true;
+    landAt(stand, teleport::Mode::Exact, hd, true);
+    ENTITY::FREEZE_ENTITY_POSITION(game::me(), TRUE);
+    const float fx = -std::sin(hd), fy = std::cos(hd);
+    Vector3 spot = game::vec(stand.x + fx * 8.f, stand.y + fy * 8.f, stand.z);
+    float gz = 0;
+    if (game::groundZ(spot, &gz)) spot.z = gz;
+    const float a = 0.5f;
+    const Vector3 toCam = game::vec(-fx * std::cos(a) + fy * std::sin(a), -fy * std::cos(a) - fx * std::sin(a), 0.f);
+    // side-on to the camera, the head a little toward it
+    const float faceHeading = std::atan2(-toCam.x, toCam.y) + 1.25f;
+    int made = 0;
+    for (int i = 0; i < n; ++i) {
+        std::string model, cat, why;
+        uint64_t key = 0;
+        if (!pets::kindAt(i, &model, &key, &cat)) continue;
+        if (stopNow() || (most > 0 && made >= most)) break;
+        --g_left;
+        const std::string path = "phone\\pets\\" + model + ".jpg";
+        if (util::fileExists(file(path))) { ++g_had; continue; }
+        const std::string k = "pet." + model;
+        if (failedBefore(k)) continue;
+        ++made;
+        now(k);
+        MISC::CLEAR_AREA(spot, 15.f, 0);
+        hidePeople();
+        Ped e{};
+        if (!vspawn::ped(key, spot, faceHeading, &e, &why)) { fail(k, why); continue; }
+        PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(e, TRUE);
+        TASK::TASK_STAND_STILL(e, -1);
+        wait(0.8);
+        ENTITY::SET_ENTITY_HEADING(e, faceHeading);
+        ENTITY::FREEZE_ENTITY_POSITION(e, TRUE);
+        ENTITY::SET_ENTITY_VISIBLE(e, TRUE);
+        Dims d = dims(key);
+        // the bedazzled tortoise says it's a few cm big (a close-up of its shell): its real size
+        if (model.find("tortoise_bedazzled") != std::string::npos) d.ok = true, d.mn = game::vec(-0.45f, -0.6f, -0.3f), d.mx = game::vec(0.45f, 0.6f, 0.3f);
+        // cattle stand far enough back that the studio's beach umbrella was in the way: seen from the other side
+        const bool flip = model.find("cattle") != std::string::npos;
+        frame(e, d, flip ? game::vec(toCam.x * std::cos(1.f) + toCam.y * std::sin(1.f), toCam.y * std::cos(1.f) - toCam.x * std::sin(1.f), 0.f) : toCam);
+        { const Vector3 c = game::coords(e);
+          util::log("phone studio: %s at %.1f %.1f %.1f (spot %.1f %.1f %.1f) visible %d dims %d %.2f-%.2f", model.c_str(), c.x, c.y, c.z, spot.x, spot.y, spot.z,
+                    ENTITY::IS_ENTITY_VISIBLE(e) ? 1 : 0, d.ok ? 1 : 0, d.mn.z, d.mx.z); }
+        wait(1.2);
+        if (grab(file(path), &why)) ++g_done; else fail(k, why);
+        game::deleteEntity(e);
         DeleteFileW(file("phone\\studio-now.txt").c_str());
     }
     end();
@@ -806,10 +866,11 @@ void mirrorFile(const char* name) {   // a copy of phone\<name> when it's newer 
 void writeCatalog() {
     int64_t b[4] = {};
     const bool money = wallet::balances(b) == wallet::Result::Ok;
-    const std::string s = "{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() + "," + garages::phoneJson() +
+    const std::string s = "{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() + "," + garages::phoneJson() + "," + pets::phoneJson() +
                           util::fmt(",\"cash\":%lld,\"bank\":%lld,\"leonida\":%lld}", money ? (long long)b[0] : -1LL, money ? (long long)b[1] : -1LL,
                                     (long long)bank::balance());  // Leonida Account's balance, -1 without it (bank.cpp)
     mirrorFile("clothes.json");
+    mirrorFile("pets.json");
     if (s == g_lastCatalog) return;
     g_lastCatalog = s;
     dirs();
@@ -827,7 +888,7 @@ bool travels(const std::string& what, const std::string& act) {
 std::string dispatch(const std::string& what, const std::string& act, const std::string& id) {
     return what == "homes" ? homes::phoneAct(act, id) : what == "garage" ? garage::phoneAct(act, id)
          : what == "biz" ? biz::phoneAct(act, id) : what == "clothes" ? clothes::phoneAct(act, id)
-         : what == "garages" ? garages::phoneAct(act, id) : std::string("Unknown request");
+         : what == "garages" ? garages::phoneAct(act, id) : what == "pets" ? pets::phoneAct(act, id) : std::string("Unknown request");
 }
 bool phoneOut() { return PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(game::me(), FALSE) != FALSE; }
 void tripTick(double now) {
@@ -1026,6 +1087,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
         else if (what == "homes") jobs::post("Phone studio", [most] { shootHomes(most); });
         else if (what == "biz") jobs::post("Phone studio", [most] { shootBiz(most); });
         else if (what == "garages") jobs::post("Phone studio", [most] { shootGarages(most); });
+        else if (what == "pets") jobs::post("Phone studio", [most] { shootPets(most); });
         else if (what == "clothes") {  // shoot clothes [N] [M|F|ITEM[,ITEM...]|sample] (with items, N first: 0 for all)
             std::string only;
             for (const std::string& w : util::split(arg, ' '))

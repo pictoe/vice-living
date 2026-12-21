@@ -13,7 +13,7 @@ set "LIBDIR=%K%\build"
 if exist build\ViceHook.lib set "LIBDIR=build"
 set "SRC="
 for %%f in (util game jobs wallet teleport engine_vicehook models i18n nokey trackers spawn myshop vehmods vehpresets metaped wardrobe looks) do call set "SRC=%%SRC%% "%K%\src\%%f.cpp""
-cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /Brepro /D_CRT_SECURE_NO_WARNINGS /DKEROSENE_MOD_NAME=\"ViceLiving\" /DKEROSENE_MOD_DIR=L\"ViceLiving\" /I"%K%\sdk\vicehook\inc" /I"%K%\src" /Fobuild\ main.cpp shim.cpp vehspot.cpp src\homes.cpp src\garage.cpp src\businesses.cpp src\phone.cpp src\clothes.cpp src\garages.cpp src\keys.cpp src\bank.cpp %SRC% /link /Brepro /LIBPATH:"%LIBDIR%" ViceHook.lib user32.lib gdi32.lib /OUT:build\ViceLiving.asi
+cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /Brepro /D_CRT_SECURE_NO_WARNINGS /DKEROSENE_MOD_NAME=\"ViceLiving\" /DKEROSENE_MOD_DIR=L\"ViceLiving\" /I"%K%\sdk\vicehook\inc" /I"%K%\src" /Fobuild\ main.cpp shim.cpp vehspot.cpp src\homes.cpp src\garage.cpp src\businesses.cpp src\phone.cpp src\clothes.cpp src\pets.cpp src\garages.cpp src\keys.cpp src\bank.cpp %SRC% /link /Brepro /LIBPATH:"%LIBDIR%" ViceHook.lib user32.lib gdi32.lib /OUT:build\ViceLiving.asi
 if errorlevel 1 exit /b 1
 echo Built build\ViceLiving.asi
 rem ViceLivingLink.asi (plugins\): the VISE plugin that carries Vice Living's messages to Leonida Account (VISE event bus)

@@ -24,6 +24,7 @@ namespace garages { bool frame(double now); void use(bool tap, bool hold); void 
 
 namespace phone { bool tripWaiting(); }  // phone.cpp: Look Inside / Go There waiting for the phone to be put away
 
+namespace pets { struct PetSpot { Vector3 at; Entity e; int index; std::string label, tap, hold; }; std::vector<PetSpot> spots(); void useSpot(int index, bool hold); bool isPet(const Entity& e); }  // pets.cpp
 namespace homes {
 namespace {
 struct Room { float x, y, w, d; };
@@ -788,6 +789,7 @@ void strangerTick(double now) {
     if (g_hiddenHome != i) showHidden();
     int gone = 0, hidden = 0;
     for (Ped p : peopleInHome(h, partnerPed(false), g_clearRoom++)) {
+        if (pets::isPet(p)) continue;  // your own pets live here
         const uint32_t pop = ENTITY::GET_ENTITY_POPULATION_TYPE(p), sc = uint32_t(ENTITY::GET_ENTITY_SCRIPT(p));
         if (pop == 8 && sc != 0 && !game::spawnedByKerosene(p)) {
             if (std::find(g_hiddenPeople.begin(), g_hiddenPeople.end(), p) != g_hiddenPeople.end()) continue;
@@ -1829,7 +1831,7 @@ namespace build { void forgetHome(const std::string& id); std::string houseName(
 // ---- living in a home (2026-12-15): things in the house are used where they are, with D-pad right (E on a keyboard,
 // which the game's own bindings give D-pad right). The phone apps only shop. Tap to use; some things also take a hold.
 namespace {
-enum class Use { DoorIn, DoorOut, Safe, Bed, Job, Piece, PutDown, HouseSeat, Wardrobe };
+enum class Use { DoorIn, DoorOut, Safe, Bed, Job, Piece, PutDown, HouseSeat, Wardrobe, Pet };
 struct Spot { Use kind; Vector3 at; float radius; int home, arg; std::string label, tap, hold; float heading = 0; bool seen = true; int piece = -1; Entity e{}; };
 std::vector<Spot> g_spots;
 double g_spotsAt = 0;
@@ -2523,6 +2525,12 @@ void rebuildSpots(double now) {
             }
         }
     }
+    if (g_carrying < 0)  // your pets (pets.cpp): E pets one, hold sends it home or takes it along
+        for (const pets::PetSpot& ps : pets::spots()) {
+            Spot sp{Use::Pet, ps.at, 1.8f, -1, ps.index, ps.label, ps.tap, ps.hold};
+            sp.e = ps.e;
+            g_spots.push_back(sp);
+        }
 }
 // Which labels are in sight (no wall between the camera and the thing), checked twice a second.
 void checkSight() {
@@ -2538,7 +2546,8 @@ void act(const Spot& sp, bool hold) {
     switch (sp.kind) {
         case Use::DoorIn: enter(sp.home, true); break;
         case Use::DoorOut: leave(sp.home); break;
-        case Use::Safe: g_safeAmount = 5; safeMove(sp.home, !hold); break;  // all of it: in up to your pocket, out up to $20,000
+        case Use::Safe: g_safeAmount = 5; safeMove(sp.home, !hold); break;
+        case Use::Pet: pets::useSpot(sp.arg, hold); break;  // all of it: in up to your pocket, out up to $20,000
         case Use::Bed:
             if (hold && sp.piece >= 0) { g_selPiece = sp.piece; pickUp(sp.piece); g_bedsAt = 0; break; }
             if (sp.arg < 0) { if (game::exists(sp.e)) sleepInBed({game::coords(sp.e), game::heading(sp.e), -1}); }  // the house's own
@@ -4139,7 +4148,8 @@ std::string lab(const std::string& sub, const std::string& arg) {
                     const Vector3 q = game::vec(cam.x + dir.x * t, cam.y + dir.y * t, cam.z + dir.z * t);
                     if (onFootprint(g_homes[size_t(sp.home)], q, 1.f)) { o += util::fmt("over the house at %.0f m; ", t); break; }
                 }
-        { const Home& h0 = g_homes[size_t(g_spots.empty() ? 0 : g_spots[0].home)];
+        { int hi = 0; for (const Spot& sp : g_spots) if (sp.home >= 0) { hi = sp.home; break; }  // pets' spots have no home
+          const Home& h0 = g_homes[size_t(hi)];
           for (const Room& r : h0.roomList) o += util::fmt("room %.1f %.1f %.1fx%.1f; ", r.x, r.y, r.w, r.d);
           o += util::fmt("origin %.1f %.1f %.1f turn %.2f lz %.1f; ", h0.origin.x, h0.origin.y, h0.origin.z, h0.turn, h0.lz); }
         return o + util::fmt("beds %zu", g_beds.size());
@@ -4273,6 +4283,16 @@ std::string partnerLabel() { return partnerName(); }
 void refundBank(int64_t amount) { refund(amount); }
 std::string moneyText(int64_t v) { return money(v); }
 bool payFor(int64_t price, std::string* how) { return pay(price, how); }  // for clothes.cpp
+// For pets.cpp (2026-12-20)
+std::string homeHereId() { const int i = homeYouAreIn(); return i >= 0 ? g_homes[size_t(i)].id : std::string(); }
+std::string firstOwnedHome() {
+    for (const Home& h : g_homes) if (owned(h) && !rented(h)) return h.id;
+    return "";
+}
+bool petPlace(const std::string& id, Vector3* at) {  // where you come in: the pet walks about near it
+    for (Home& h : g_homes) if (h.id == id && owned(h)) { *at = inside(h, resolveSign(h)); return true; }
+    return false;
+}
 void refundTo(int64_t amount) { refund(amount); }
 
 // Phone (2026-12-15): the Real Estate and Furniture apps, and what the photo studio needs.
