@@ -1,5 +1,5 @@
 """Vice Living phone apps -> VISE's scripts\\phone_kit\\apps (the game's own phone, via phone-kit).
-Copies the template into five apps and the photos the studio took (ViceLiving\\phone\\<kind>) beside them.
+Copies the template into seven apps and the photos the studio took (ViceLiving\\phone\\<kind>) beside them.
 python install.py [runner folder] [mods|plugins]   (plugins: VISE's own ViceHook bridge runs Vice Living from there)"""
 import json, os, shutil, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -19,13 +19,14 @@ APPS = [  # id, label, theme, photos folder, icon
     ('biz', 'Businesses', 'violet', 'biz', 'businesses.png'),
     ('rearrange', 'Rearrange House', 'blue', 'none', 'rearrange.png'),
     ('boutique', 'Boutique', 'rose', 'clothes', 'boutique.png'),
+    ('pets', 'Pets', 'yellow', 'pets', 'pets.png'),
 ]
 # phone-kit's {mods} is the folder above VISE's, so the runner's own folder name goes in the path (it was fixed as
 # vodka-win64 before v1.8.1, which broke the apps for anyone whose runner folder is called something else)
 RUNNER = os.path.basename(os.path.normpath(GAME))
 files = {k: {'paths': ['{mods}/' + RUNNER + '/' + INTO + '/ViceLiving/phone/' + f], 'access': a}
          for k, f, a in [('catalog', 'catalog.json', 'read'), ('requests', 'requests.txt', 'append'),
-                         ('results', 'results.json', 'read'), ('clothes', 'clothes.json', 'read')]}
+                         ('results', 'results.json', 'read'), ('clothes', 'clothes.json', 'read'), ('pets', 'pets.json', 'read')]}
 tpl = os.path.join(HERE, 'template')
 for aid, label, theme, kind, icon in APPS:
     out = os.path.join(GAME, 'scripts', 'phone_kit', 'apps', 'living-' + aid)

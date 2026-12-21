@@ -407,6 +407,88 @@ VIEWS.boutique = function (h) {
     '<div class="note">Every piece of the game\'s wardrobe, the ones no store sells too. Bought pieces go straight into the wardrobe of the lead you play.</div>', playing + ' · ' + bank());
 };
 
+// ---- Pets (2026-12-20): animals for your homes, shared by Jason and Lucia ----
+let PL = null;  // pets.json, read once: [{m model, n name, c category, p price, f fights}]
+async function loadPets() {
+  try { PL = JSON.parse(await readData('pets')); } catch (e) { PL = []; phone.log('pets: ' + e); }
+  render();
+}
+const PET_CATS = ['Dogs', 'Cats', 'Birds', 'Small Pets', 'Reptiles', 'Farm'];
+// Naming (asked 2026-12-20): before buying, or any time after. The name page has a text box (a keyboard types into it once
+// it's pressed) and a letter grid for the D-pad / controller, plus ready names to pick from.
+let PET_DRAFT = {};  // 'buy:<model>' or 'pet:<i>' -> the name being made
+const PET_IDEAS = ['Max', 'Luna', 'Rocky', 'Bella', 'Duke', 'Daisy', 'Bruno', 'Coco', 'Zeus', 'Roxy', 'Tank', 'Lola', 'Biscuit', 'Peanut', 'Mango', 'Kiwi', 'Buddy', 'Scout', 'Pepper', 'Mochi', 'Ziggy', 'Clover', 'Sunny', 'Pickles'];
+const petClean = (v) => String(v || '').replace(/[^A-Za-z0-9 '\-]/g, '').replace(/ {2,}/g, ' ').replace(/^ /, '').slice(0, 16);
+function petSet(key, v) { PET_DRAFT[key] = petClean(v); const n = document.getElementById('pet-name'); if (n) n.textContent = PET_DRAFT[key] || '—'; const t = document.getElementById('pet-type'); if (t && t.value !== PET_DRAFT[key]) t.value = PET_DRAFT[key]; }
+function petKey(key, ch) {
+  const v = PET_DRAFT[key] || '';
+  if (ch === '<') return petSet(key, v.slice(0, -1));
+  if (ch === '_') return petSet(key, v + ' ');
+  // the first letter, and the first after a space, in capitals
+  petSet(key, v + (v === '' || v.endsWith(' ') ? ch.toUpperCase() : ch.toLowerCase()));
+}
+function petDone(key) {
+  const name = (PET_DRAFT[key] || '').trim();
+  if (key.startsWith('pet:')) { ask('pets', 'rename', key.slice(4) + ':' + name, name ? 'Naming ' + name : 'Picking a name'); location.hash = '#pet/' + key.slice(4); }
+  else location.hash = '#kind/' + key.slice(4);
+}
+VIEWS.pets = function (h) {
+  if (!PL) { page('Pets', '<div class="empty">Opening the pet shop…</div>'); loadPets(); return; }
+  const mine = C.pets || [];
+  const photo = (m) => 'photos/' + m + '.jpg';
+  if (h[0] === 'name') {  // name/<buy|pet>/<model|i>
+    const key = h[1] + ':' + h[2];
+    if (PET_DRAFT[key] === undefined) PET_DRAFT[key] = h[1] === 'pet' ? ((mine.find((y) => String(y.i) === h[2]) || {}).n || '') : '';
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+    let b = `<div class="hero-name" id="pet-name" style="font-size:28px;font-weight:700;text-align:center;margin:8px 0 4px">${esc(PET_DRAFT[key] || '—')}</div>` +
+      `<input id="pet-type" maxlength="16" value="${esc(PET_DRAFT[key] || '')}" placeholder="Type a name (keyboard)" style="width:100%;font-size:18px;padding:8px;margin-bottom:8px" oninput="petSet('${key}', this.value)">` +
+      '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">' +
+      letters.map((c) => `<button class="sv-outline" style="padding:8px 0;font-size:18px" onclick="petKey('${key}','${c}')">${c}</button>`).join('') +
+      `<button class="sv-outline" style="padding:8px 0;font-size:14px" onclick="petKey('${key}','_')">Space</button>` +
+      `<button class="sv-outline" style="padding:8px 0;font-size:14px;grid-column:span 2" onclick="petKey('${key}','<')">⌫ Delete</button></div>` +
+      btn('Done', `petDone('${key}')`) +
+      '<div class="sec">Or pick one</div>' + PET_IDEAS.map((n) => btn(n, `petSet('${key}','${n}');petDone('${key}')`, 'sv-outline')).join('') +
+      '<div class="note">Leave it empty and a name is picked for you.</div>';
+    return page('Name', b);
+  }
+  if (h[0] === 'pet') {
+    const x = mine.find((y) => String(y.i) === h[1]);
+    if (!x) return page('Gone', '');
+    let b = hero(photo(x.m), x.n) + `<div class="line">${esc(x.k)}</div>` +
+      `<div class="price">${x.a ? 'With you' : 'At ' + esc(x.h)}</div>` +
+      (x.f ? '<div class="note">Joins your fights. It can\'t get hurt.</div>' : '');
+    b += x.a ? (x.h ? btn('Send ' + x.n + ' home', `ask('pets','home','${x.i}','Sending home')`) : '<div class="note">No home yet: buy one and ' + esc(x.n) + ' lives there.</div>')
+             : btn('Bring ' + x.n + ' to me', `ask('pets','along','${x.i}','Calling')`);
+    if (C.inHome && C.inHome !== x.h) b += btn('Live in ' + C.inHome, `ask('pets','movehere','${x.i}','Moving')`, 'sv-outline');
+    b += btn('Rename ' + x.n, `PET_DRAFT['pet:${x.i}']=undefined;location.hash='#name/pet/${x.i}'`, 'sv-outline');
+    b += btn('Give away', `confirm2(this, () => ask('pets','rehome','${x.i}','Giving away'), 'Press again to give away')`, 'sv-destructive');
+    b += '<div class="note">Near your pet, E / D-pad right pets it. Hold to send it home, or to take it with you (three at a time).</div>';
+    return page(x.n, b, bank());
+  }
+  if (h[0] === 'mine') {
+    return page('My Pets', mine.map((x) => card({ href: '#pet/' + x.i, photo: photo(x.m), title: x.n, price: x.a ? 'With you' : 'At ' + x.h, line: x.k })).join('') ||
+      '<div class="empty">No pets yet.</div>', `${mine.length} pet${mine.length === 1 ? '' : 's'}`);
+  }
+  if (h[0] === 'kind') {
+    const x = PL.find((y) => y.m === h[1]);
+    if (!x) return page('Gone', '');
+    const named = PET_DRAFT['buy:' + x.m] || '';
+    return page(x.n, hero(photo(x.m), x.n) + `<div class="line">${esc(x.c)}</div><div class="price">${money(x.p)}</div>` +
+      btn(named ? 'Name: ' + named : 'Choose a name', `location.hash='#name/buy/${x.m}'`, 'sv-outline') +
+      btn('Buy · ' + money(x.p), `confirm2(this, () => { ask('pets','buy','${x.m}:' + (PET_DRAFT['buy:${x.m}'] || ''),'Buying'); PET_DRAFT['buy:${x.m}'] = ''; }, 'Press again to buy')`) +
+      `<div class="note">${x.f ? 'Joins your fights on your side. ' : ''}It can't get hurt, and it never runs off. ` +
+      (C.inHome ? `It lives at ${esc(C.inHome)}, and comes with you now.` : 'It comes with you now, and lives in your first home.') + '</div>', bank());
+  }
+  if (h[0] === 'cat') {
+    const list = PL.filter((x) => x.c === h[1]).sort((a, b) => a.p - b.p || a.n.localeCompare(b.n));
+    return page(h[1], list.map((x) => card({ href: '#kind/' + x.m, photo: photo(x.m), title: x.n, price: money(x.p), line: x.f ? 'Joins your fights' : '' })).join(''), `${list.length} for sale · ${bank()}`);
+  }
+  const cats = groups(PL, 'c');
+  page('Pets', row('#mine', 'My Pets', mine.length) + '<div class="sec">Pet Shop</div>' +
+    PET_CATS.filter((k) => cats.has(k)).map((k) => row('#cat/' + encodeURIComponent(k), k, cats.get(k).length)).join('') +
+    '<div class="note">Pets belong to Jason and Lucia both. One lives in a home of yours, or follows you, rides in your car, and never gets hurt.</div>', bank());
+};
+
 // Selling: press twice.
 // Buying and selling take two presses: a detail page opens with its first button chosen, so one press too many
 // would otherwise spend real BuckMe money.
