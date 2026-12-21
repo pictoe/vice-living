@@ -2,6 +2,18 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.15: Pets
+- **New: a Pets app.** Buy one of 56 animals: 31 dogs, a cat, parrots, rabbits, iguanas, tortoises and a box turtle, and farm animals (chickens, ducks, turkeys, a goat, a sheep, a pig, a cow and a bull). Each has a photo taken in the game. Pets belong to Jason and Lucia both, as homes do.
+- **Name it** when you buy it, or rename it later from its page under **My Pets**. Spell the name on the letter grid with the D-pad, type it in the text box with the keyboard, or pick one from the list.
+- **A pet lives at one of your homes** and walks about there when you go in. **Up to three come with you**: they follow you, ride along in your car and get out with you, and one that falls behind or gets stuck on a roof or behind a fence is brought back to you.
+- **At a pet, E / D-pad right pets it** (a dog barks back). Hold it to send the pet home, or to take it with you. The app does the same from anywhere: **Bring to me**, **Send home**, **Live here**, **Rename** and **Give away**.
+- **Fights:** the bigger dogs and the bull join in on your side when someone fights you. Pets can't be hurt and never run off. Someone with a gun doesn't turn it on a pet.
+- **Fix (#6):** on some PCs the arrow keys didn't move through the apps, while R still went back. The arrows reach the apps through phone-kit's plugin, and R through VISE's own input. Install.cmd now also sends the arrows and Enter through VISE's input, and phone-kit's app script counts a key that arrives both ways only once. Tested with phone-kit's keyboard route switched off: the arrows and Enter still worked. With both on, each press moved one row.
+- **Fix:** v1.14's Install.cmd didn't put the Boutique's 4,825 photos into the app, so the Boutique still showed grey letters. The photos were in the zip, but only the test installer used them. Run v1.15's Install.cmd and the photos are there.
+- **New (for modders):** `phone shoot pets [N]` in `ViceLiving\command.txt` photographs the pets for the app, and `pets list | buy | rename | home | along | use | out` test them.
+- **Not yet:** tricks such as sit and stay. No sit or lie-down animation a script can start was found for this game's dogs.
+- **Tested with real presses:** the Pets app (browsing, the name page's letter grid, buying a named dog), the app list's new Pets slot, and the arrows in the apps; in the game, petting, a pet following you outside and riding in a car, and a pet joining a fist fight. Plus the full test run on ViceHook in `mods\` and on VISE's own bridge.
+
 ## v1.14: photos for the Boutique
 - **New: every piece in the Boutique has a photo.** All 4,825 pieces now show a picture instead of a grey letter. A category's list shows each piece as a card with its photo, and a piece's own page shows it large. Each photo was taken in the game on Jason's or Lucia's model and framed on where the piece is worn: the head for hats, glasses and masks, the ear for earrings, the wrist for watches and bracelets, the feet for shoes, and the whole figure for dresses and swimsuits.
 - **The models are dressed.** Each piece is shown over plain clothes (a white tee or tank, jeans or joggers, and a bra on Lucia), so nothing looks bare. Where a piece takes the other clothes off with it, they are put back on after it. A few pieces can't have anything worn under them: Lucia's open zip hoodies and see-through mesh tops, and the motocross chest guards. These are shown from behind or as a close crop.

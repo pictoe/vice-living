@@ -1,6 +1,6 @@
 # Vice Living
 
-Two mods for GTA VI on PC: **Vice Living**, which puts six shopping apps on the game's own phone and lets you live in what you buy, and the **Character Creator**, a menu that gives Jason and Lucia a new face, skin, eyes and body parts.
+Two mods for GTA VI on PC: **Vice Living**, which puts seven shopping apps on the game's own phone and lets you live in what you buy, and the **Character Creator**, a menu that gives Jason and Lucia a new face, skin, eyes and body parts.
 
 They're separate: install either one, or both.
 
@@ -39,7 +39,7 @@ Kerosene doesn't need to be installed: the parts of it the mods use are built in
 1. Close the game and unzip **ViceLiving.zip**.
 2. Drag your runner folder (the one with `mods\` in it, such as `vodka-win64`) onto **Install.cmd**, or double-click it and type the folder.
 
-It copies the mod, checks every file, and puts the six apps on the phone (behind the home screen's **Next Page** tile). Updating works the same way and keeps your homes, furniture, cars and garages.
+It copies the mod, checks every file, and puts the seven apps on the phone (behind the home screen's **Next Page** tile). Updating works the same way and keeps your homes, furniture, cars and garages.
 
 <details><summary>Installing by hand</summary>
 
@@ -62,6 +62,7 @@ Six apps on the iFruit phone. The phone is the shop: you buy, sell and travel th
 | **Rearrange House** | A free camera over your home, as in The Sims. Move, turn, colour and put away anything, the house's own furniture too. Buy mode puts the real piece at the crosshair. |
 | **Businesses** | Each pays its income into BuckMe every in-game day. Upgrade one three times (+20% each), or do a restock run to a supplier and back for +50% over three days. |
 | **Boutique** | Every piece of the wardrobe (about 4,800, the ones no store sells too), Jason's and Lucia's, each with a photo of it worn. Put it on at a wardrobe at home. |
+| **Pets** | 56 animals, from 31 dog breeds to cats, parrots, iguanas, tortoises and farm animals. Name it, and rename it any time. It lives at your home, or up to three follow you and ride in your car. Pet it with E. The bigger dogs and the bull fight on your side; pets can't be hurt. |
 
 **At home:** the front door, a wall safe for your cash, beds to sleep in (the house's own too), a repair tool for each fixer-upper job, every chair and sofa to sit on, and wardrobes: tap to change into your next saved outfit, hold to save what you wear (8 outfits each for Jason and Lucia; hair and face stay as they are).
 
