@@ -2,6 +2,21 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.18: tidy up, wake up at home, garages take any car
+
+### New
+
+- **Tidy Up** (issue #9). Many homes come lived-in: clothes and shoes on the floor, litter, party leftovers, drugs. That mess belongs to the house itself, which is why it couldn't be picked up (the clothes in House 6, La Perle). In Rearrange House, press **T** (**View** on a controller, **Create** on a PlayStation pad) and it's cleared away, and it stays gone every time you come back. Press it again to bring it back. 11 of the game's home designs have mess to clear; a few small things that are part of the room itself stay.
+- **Wake up here** (issue #9). Hold **E** / **D-pad right** at the front door inside one of your homes, or at one of the house's own beds. You then start in that home when the game loads and after you die. Hold it again to stop. One home at a time. When you die during a mission (mission people nearby), the game's own respawn is kept.
+- **Show on the Map** (issue #9). A home, garage or business for sale has **Show on the Map** on its page in the phone; Real Estate's first page can put every home for sale on the map at once. A marker turns into the owned kind when you buy the place.
+
+### Fixed
+
+- **Garages take any car** (issue #10). A car you take off the street, or one of the story's own cars, was turned away at the garage: the game counts every car you've driven as its own. Now they park like a bought car, and from then on they're yours in the Cars app.
+- **Garage 1, Southside** (issue #10). It's really a storeroom, full of shelving with scaffolding in it, and a car taken out came out on top of it. A car now comes out inside a garage only when there's a clear way from there to the door. Otherwise it comes out on the driveway, ready to drive off.
+- **E sometimes did nothing** at a sink, shower or shift door, though its prompt was on screen. Two causes: the mod could miss you letting go of the key, and the game's idle camera (the one with black bars that starts when you stand still) hid the prompt and swallowed the press. Now a missed key-up counts as a fresh press, and under the idle camera the prompt you had before it stays while you stand there, so E and hold E still work. At a customer's door on a shift, Hand over shows wherever you look.
+- **Other keyboards** (issue #9). Rearrange House reads its letter keys by where they sit on the keyboard. On a French AZERTY keyboard you fly with ZQSD, go down with A and turn with W X, and the help line names your own keys.
+
 ## v1.17: run your businesses, live in your home
 
 ### New: running a business
