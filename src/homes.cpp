@@ -4241,9 +4241,11 @@ std::string lab(const std::string& sub, const std::string& arg) {
     }
     if (sub == "lifego") {  // lifego KIND: next to the nearest thing of that kind on your floor within 30 m, facing it (tests, v1.17)
         const Vector3 me = game::coords(game::me());
+        const int in = homeYouAreIn();
+        if (in < 0) return "not inside a home";
         float bd = 30.f; Vector3 best{}; bool any = false;
-        for (const auto& o : doors::poolObjects()) {
-            if (lifeKind(o.model) != arg || std::fabs(o.at.z - me.z) > 2.5f) continue;
+        for (const auto& o : doors::poolObjects()) {  // inside: the prompts are only offered in the home
+            if (lifeKind(o.model) != arg || std::fabs(o.at.z - me.z) > 2.5f || !insideHome(g_homes[size_t(in)], o.at)) continue;
             const float d = game::dist(o.at, me);
             if (d < bd) bd = d, best = o.at, any = true;
         }
