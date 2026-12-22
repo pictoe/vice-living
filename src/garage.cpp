@@ -15,6 +15,7 @@
 // Data: garage.txt, one car a line: name|model key|parts|placed|x|y|z|heading|price paid|kept in (a garage you own,
 // garages.cpp)|wrecked (1)
 #include "kerosene.h"
+#include "doors.h"
 
 namespace garages { std::string labelOf(const std::string& id); }  // garages.cpp
 namespace vehicles {  // vehspot.cpp
@@ -248,13 +249,26 @@ bool make(int i, Vector3 at, float heading) {
     util::log("garage: %s made at (%.1f, %.1f, %.1f), %zu parts put on", c.name.c_str(), at.x, at.y, at.z, c.items.size());
     return true;
 }
+// A car of yours out of the world. Deleted, a car you've driven comes back: the game makes it again where it last stood,
+// 10-20 s later, with no owner (issue #10; seen here too, 2026-12-21, after driving into a garage and parking: 6 of 6, and
+// also when you got out normally first, or after "not owned by the player" and "reset your last vehicle"). Let go instead,
+// out of sight under the map: the game's own clean-up takes it within a minute and nothing comes back (4 of 4, also after
+// going away and coming back). The handle isn't used again.
+void letGo(Vehicle v) {
+    if (!v.valid() || !game::exists(v) || v == game::vehicle()) return;
+    const Vector3 q = game::coords(v);
+    ENTITY::SET_ENTITY_COORDS_NO_OFFSET(v, game::vec(q.x, q.y, -150.f), FALSE, FALSE, FALSE, -1.0f);
+    ENTITY::FREEZE_ENTITY_POSITION(v, TRUE);
+    Entity ref = v;
+    ENTITY::SET_ENTITY_AS_NO_LONGER_NEEDED(reinterpret_cast<Any>(&ref));
+}
 // Worker fiber: takes our copy of car `i` out of the world (never one you're in).
 void unmake(int i) {
     if (i < 0 || i >= int(g_cars.size())) return;
     Vehicle v = g_cars[size_t(i)].v;
     g_cars[size_t(i)].v = Vehicle{};
     if (!v.valid() || !game::exists(v) || same(game::vehicle(), v)) return;
-    if (game::spawnedByKerosene(v)) game::deleteEntity(v);
+    if (game::spawnedByKerosene(v)) letGo(v);
 }
 
 // Where a delivered car was put: beside you, or out on the road when you were indoors (vehspot.cpp).
@@ -639,6 +653,40 @@ std::string lab(const std::string& sub, const std::string& arg) {
         if (n) save();
         return util::fmt("%d put away", n);
     }
+    if (sub == "near") {  // near [R]: every vehicle within R m (tests): model, where, population type, ours
+        const float r = arg.empty() ? 15.f : float(atof(arg.c_str()));
+        std::string out;
+        for (const Vehicle& o : game::nearbyVehicles(r, 40)) {
+            if (!game::exists(o)) continue;
+            const Vector3 q = game::coords(o);
+            out += util::fmt("[%s at %.1f %.1f %.1f type %u mission %d ours %d script %08X kerosene %d] ", modelName(game::modelOf(o)).c_str(), q.x, q.y, q.z,
+                             uint32_t(ENTITY::GET_ENTITY_POPULATION_TYPE(o)), ENTITY::IS_ENTITY_A_MISSION_ENTITY(o) ? 1 : 0, indexOf(o),
+                             uint32_t(ENTITY::GET_ENTITY_SCRIPT(o)), game::spawnedByKerosene(o) ? 1 : 0);
+        }
+        return out.empty() ? "none" : out;
+    }
+    if (sub == "lastveh") {  // tests (issue #10): the car you're in and the game's "last vehicle" handles
+        auto desc = [](Vehicle v) {
+            if (!v.valid() || !game::exists(v)) return std::string("none");
+            const Vector3 q = game::coords(v);
+            return util::fmt("%s at %.1f %.1f %.1f type %u mission %d ours %d", modelName(game::modelOf(v)).c_str(), q.x, q.y, q.z,
+                             uint32_t(ENTITY::GET_ENTITY_POPULATION_TYPE(v)), ENTITY::IS_ENTITY_A_MISSION_ENTITY(v) ? 1 : 0, indexOf(v));
+        };
+        Vehicle a{}, b{};
+        const Entity ea = PLAYER::GET_PLAYERS_LAST_VEHICLE(), eb = PLAYER::VI_GET_PLAYERS_LAST_VEHICLE_B();
+        std::memcpy(&a, &ea, sizeof(a) < sizeof(ea) ? sizeof(a) : sizeof(ea));
+        std::memcpy(&b, &eb, sizeof(b) < sizeof(eb) ? sizeof(b) : sizeof(eb));
+        return "in: " + desc(game::vehicle()) + " | last: " + desc(a) + " | last B: " + desc(b);
+    }
+    if (sub == "pool") {  // pool [R]: every vehicle in the game's pool within R m (tests, issue #10)
+        const float r = arg.empty() ? 20.f : float(atof(arg.c_str()));
+        const Vector3 me = game::coords(game::me());
+        const auto all = doors::poolVehicles();
+        std::string out = util::fmt("%d in the pool; ", int(all.size()));
+        for (const auto& v : all)
+            if (game::dist(v.at, me) < r) out += util::fmt("[%u %s at %.1f %.1f %.1f] ", v.slot, modelName(v.model).c_str(), v.at.x, v.at.y, v.at.z);
+        return out;
+    }
     if (sub == "getout") { TASK::TASK_LEAVE_VEHICLE(game::me(), game::vehicle(), 0, Entity{}, 0, 0); return "out"; }
     if (sub == "bring") { bringHere(atoi(arg.c_str())); return "bringing"; }
     if (sub == "claim") { claim(atoi(arg.c_str())); return "claiming"; }
@@ -746,10 +794,9 @@ std::string park(const std::string& gid, Vector3 standAt, float standHeading) {
     ENTITY::SET_ENTITY_HEADING(game::me(), standHeading);
     for (int k = 0; k < 10 && PED::IS_PED_IN_ANY_VEHICLE(game::me(), FALSE, FALSE, FALSE); ++k) WAIT(50);
     // The car itself goes: left outside, it was a second copy of the one in the garage (and blocked the driveway when
-    // it came out, v1.11.2). Tried again for 2 s if the game holds on to it.
-    bool gone = game::deleteEntity(v);
-    for (int k = 0; k < 20 && !gone; ++k) WAIT(100), gone = game::deleteEntity(v);
-    util::log("garage: park: the car outside %s", gone ? "is gone" : "couldn't be removed");
+    // it came out, v1.11.2). Let go, not deleted (issue #10, see letGo).
+    letGo(v);
+    util::log("garage: park: the car outside is gone");
     save();
     ui::refresh();
     return c.name + " is in " + garages::labelOf(gid);

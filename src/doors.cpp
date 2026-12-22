@@ -18,7 +18,7 @@ namespace biz { bool ownedNear(const Vector3& p, float r); int placeOfDoor(const
 
 namespace doors {
 namespace {
-constexpr uint64_t kTable = 0x7C22880, kObjPool = 0xABBE2E8;
+constexpr uint64_t kTable = 0x7C22880, kObjPool = 0xABBE2E8, kVehPool = 0xABBE8C8;  // (vehicle pool: VISE's notes)
 constexpr uint64_t REQUEST_DOOR_FLAGS = 0x395269F19E3F424Eull, SET_DOOR_OPEN_RATIO = 0xD86113579EC79365ull;
 
 template <class T> bool rd(uint64_t p, T* out) {
@@ -48,6 +48,30 @@ uint64_t objectOf(uint32_t h) {
     if (idx >= cap || !rd(flagsPtr + uint64_t(idx) * 4, &f)) return 0;
     if ((f & 0x7FE0000) != (h & 0xFFFE0000) || (~f & mask) != 0) return 0;
     return items + uint64_t(idx) * size;
+}
+
+// Every live vehicle in the pool: position [e+0x38]+0x90 as an object's, model key [e+0x20]+0x60 (VISE's notes)
+std::vector<PoolVeh> poolVehicles() {
+    std::vector<PoolVeh> out;
+    if (!getGameBase()) return out;
+    uint64_t pool = 0, items = 0, flagsPtr = 0;
+    uint32_t size = 0, cap = 0, mask = 0;
+    if (!rd(base() + kVehPool, &pool) || !rd(pool, &items) || !rd(pool + 8, &size) || !rd(pool + 12, &cap) || !rd(pool + 40, &flagsPtr) ||
+        !rd(pool + 48, &mask) || cap == 0 || cap > 16384 || size < 0x40 || size > 0x2000)
+        return out;
+    for (uint32_t i = 0; i < cap; ++i) {
+        uint32_t f = 0;
+        if (!rd(flagsPtr + uint64_t(i) * 4, &f) || (~f & mask) != 0) continue;
+        const uint64_t e = items + uint64_t(i) * size;
+        PoolVeh v;
+        v.slot = i;
+        uint64_t arch = 0, m = 0;
+        if (rd(e + 0x20, &arch)) rd(arch + 0x60, &v.model);
+        float xyz[3];
+        if (rd(e + 0x38, &m) && rd(m + 0x90, &xyz)) v.at = game::vec(xyz[0], xyz[1], xyz[2]);
+        out.push_back(v);
+    }
+    return out;
 }
 
 // Every door in the registry (about 1,250; a millisecond). Only loaded ones when loadedOnly.
