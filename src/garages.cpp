@@ -344,7 +344,14 @@ void takeOut(const Here h, int car) {
         WAIT(700);
         Vector3 at = h.spot;  // garage::takeOut moves it beside you if the driveway is taken
         // the real door up (v1.16): the car comes out inside, facing the door (if it doesn't fit, takeOut moves it on out through the door)
-        if (lifted(g)) { const Vector3 c = centre(g); at = game::vec(c.x, c.y, h.spot.z); }
+        // In line with the door (v1.18, issue #10): straight out through it, at the room's middle depth. The room's middle
+        // itself put the car among the shelving of Garage 1, Southside (a storeroom), off the line to the door.
+        if (lifted(g)) {
+            const Vector3 c = centre(g);
+            const float fx = -std::sin(h.heading), fy = std::cos(h.heading);  // out through the door
+            const float d = (h.spot.x - c.x) * fx + (h.spot.y - c.y) * fy;
+            at = game::vec(h.spot.x - fx * d, h.spot.y - fy * d, h.spot.z);
+        }
         const bool ok = garage::takeOut(car, game::vec(at.x, at.y, at.z + 0.3f), h.heading);
         util::log("garages: take out of %s: %s", g.label.c_str(), ok ? "done" : "failed");
         if (!ok) util::notify("Couldn't take it out: try again");

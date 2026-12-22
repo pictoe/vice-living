@@ -688,6 +688,19 @@ std::string lab(const std::string& sub, const std::string& arg) {
         }
         return out.empty() ? "none" : out;
     }
+    if (sub == "objects") {  // objects [R]: the objects within R m of you (4), with where they stand (tests, issue #10: Southside's scaffolding)
+        const float r = arg.empty() ? 4.f : float(atof(arg.c_str()));
+        const Vector3 me = game::coords(game::me());
+        std::string o;
+        int n = 0;
+        for (const auto& ob : doors::poolObjects()) {
+            if (game::dist(ob.at, me) > r) continue;
+            o += util::fmt("%016llX %.1f %.1f %.1f; ", (unsigned long long)ob.model, ob.at.x - me.x, ob.at.y - me.y, ob.at.z - me.z);
+            if (++n % 25 == 0) util::log("garage: objects: %s", o.c_str()), o.clear();
+        }
+        util::log("garage: objects: %s", o.c_str());
+        return util::fmt("%d within %.0f m", n, r);
+    }
     if (sub == "lastveh") {  // tests (issue #10): the car you're in and the game's "last vehicle" handles
         auto desc = [](Vehicle v) {
             if (!v.valid() || !game::exists(v)) return std::string("none");
@@ -856,11 +869,32 @@ bool takeOut(int i, Vector3 at, float heading) {
         return !(vh::invoke<uint32_t>(0xAEF704E212175383ull, h, hit, end, normal, ent, FALSE) == 2 && (hit[0] & 0xFF));
     };
     const float sx = fy, sy = -fx;  // sideways
+    std::string why;  // what the last blocked line met (the log)
+    bool smallOk = false;  // small loose things (a box, a bucket, a drawer unit) don't count: the car pushes them aside
+    auto small = [](Entity e) {
+        if (!game::exists(e) || !ENTITY::IS_ENTITY_AN_OBJECT(e)) return false;
+        alignas(16) float mn[8] = {}, mx[8] = {};
+        vh::invoke<void>(0x2FAB58182347222Aull, game::modelOf(e), reinterpret_cast<Any>(mn), reinterpret_cast<Any>(mx));  // GET_MODEL_DIMENSIONS
+        const float big = std::max({mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]});
+        return std::isfinite(big) && big > 0.f && big < 1.3f;
+    };
     auto blocked = [&](Vector3 a, Vector3 b) {  // the world, objects or plants between a and b
-        const int h = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(a, b, 1 | 16 | 256, game::me(), 7);
-        alignas(16) uint64_t hit[2] = {}, normal[2] = {}, ent[2] = {};
-        alignas(16) float end[4] = {};
-        return vh::invoke<uint32_t>(0xAEF704E212175383ull, h, hit, end, normal, ent, FALSE) == 2 && (hit[0] & 0xFF);
+        Entity skip = game::me();
+        for (int tries = 0; tries < 4; ++tries) {
+            const int h = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(a, b, 1 | 16 | 256, skip, 7);
+            alignas(16) uint64_t hit[2] = {}, normal[2] = {}, ent[2] = {};
+            alignas(16) float end[4] = {};
+            const bool met = vh::invoke<uint32_t>(0xAEF704E212175383ull, h, hit, end, normal, ent, FALSE) == 2 && (hit[0] & 0xFF);
+            if (!met) return false;
+            Entity e{};
+            std::memcpy(&e, ent, sizeof(e) < sizeof(ent) ? sizeof(e) : sizeof(ent));
+            if (smallOk && small(e)) { skip = e; continue; }  // past it
+            why = util::fmt("at %.1f m, %s", std::hypot(end[0] - a.x, end[1] - a.y),
+                            game::exists(e) && ENTITY::IS_ENTITY_AN_OBJECT(e) ? util::fmt("object %016llX", (unsigned long long)game::modelOf(e)).c_str()
+                            : game::exists(e) && ENTITY::IS_ENTITY_A_VEHICLE(e) ? "a car" : "the building or ground");
+            return true;
+        }
+        return false;
     };
     // the whole car fits there: from its middle out to its four corners, low and at the roof. The line from the door
     // alone let a car out into the hedge and fence beside a driveway (Garage 19, Vice-Dale: wedged, 2026-12-18)
@@ -869,7 +903,10 @@ bool takeOut(int i, Vector3 at, float heading) {
             for (const float l : {2.3f, -2.3f})
                 for (const float w : {1.0f, -1.0f}) {
                     const Vector3 m = game::vec(p.x, p.y, gz + hgt);
-                    if (blocked(m, game::vec(p.x + fx * l + sx * w, p.y + fy * l + sy * w, gz + hgt))) return false;
+                    if (blocked(m, game::vec(p.x + fx * l + sx * w, p.y + fy * l + sy * w, gz + hgt))) {
+                        why += util::fmt(" (corner %+.1f %+.1f, %.2f m up, ground %.2f, spot %.2f)", l, w, hgt, gz, p.z);
+                        return false;
+                    }
                 }
         return true;
     };
@@ -878,36 +915,74 @@ bool takeOut(int i, Vector3 at, float heading) {
     auto driveRoom = [&](Vector3 p, float gz, float dx, float dy) {
         for (const float w : {0.f, 0.85f, -0.85f}) {
             const Vector3 a = game::vec(p.x + sx * w, p.y + sy * w, gz + 0.6f);
-            if (blocked(a, game::vec(a.x + dx * 5.5f, a.y + dy * 5.5f, a.z))) return false;
+            if (blocked(a, game::vec(a.x + dx * 5.5f, a.y + dy * 5.5f, a.z))) { why += util::fmt(" (ahead, side %+.2f)", w); return false; }
         }
         return true;
     };
-    bool found = false, flip = false;
-    for (float k : {0.f, 3.5f, 7.0f})
-        for (float side : {0.f, 3.2f, -3.2f}) {
-            if (found) break;
-            const Vector3 p = game::vec(at.x + fx * k + sx * side, at.y + fy * k + sy * side, at.z);
-            if (!freeAt(p)) continue;
-            float gz;
-            if (k > 0.f || side != 0.f) {
-                if (!game::groundZ(game::vec(p.x, p.y, p.z + 2.f), &gz) || std::fabs(gz - at.z) > 1.0f || !clearTo(p)) continue;
-                if (!roomAt(p, gz)) { util::log("garage: take out: no room for the car at (%.1f, %.1f)", p.x, p.y); continue; }
-                if (!driveRoom(p, gz, fx, fy)) {
-                    if (!driveRoom(p, gz, -fx, -fy)) { util::log("garage: take out: no way to drive off from (%.1f, %.1f)", p.x, p.y); continue; }
-                    flip = true;
-                    util::log("garage: take out: facing the other way at (%.1f, %.1f): blocked ahead", p.x, p.y);
+    const Vector3 start = at;
+    // the first spot that has room, from `from` on (0: the spot itself, then down the driveway and to its sides)
+    auto pick = [&](int from, Vector3* out, float* hd) {
+        int n = -1;
+        for (float k : {0.f, 3.5f, 7.0f})
+            for (float side : {0.f, 3.2f, -3.2f}) {
+                if (++n < from) continue;
+                const Vector3 p = game::vec(start.x + fx * k + sx * side, start.y + fy * k + sy * side, start.z);
+                if (!freeAt(p)) continue;
+                float gz;
+                bool flip = false;
+                if (k > 0.f || side != 0.f) {
+                    if (!game::groundZ(game::vec(p.x, p.y, p.z + 2.f), &gz) || std::fabs(gz - start.z) > 1.0f || !clearTo(p)) continue;
+                    if (!roomAt(p, gz)) { util::log("garage: take out: no room for the car at (%.1f, %.1f): %s", p.x, p.y, why.c_str()); continue; }
+                    if (!driveRoom(p, gz, fx, fy)) {
+                        if (!driveRoom(p, gz, -fx, -fy)) { util::log("garage: take out: no way to drive off from (%.1f, %.1f): %s", p.x, p.y, why.c_str()); continue; }
+                        flip = true;
+                        util::log("garage: take out: facing the other way at (%.1f, %.1f): blocked ahead", p.x, p.y);
+                    }
+                } else {  // the spot itself too (v1.18, issue #10): Garage 1, Southside has scaffolding in the middle of the room
+                    if (!game::groundZ(game::vec(p.x, p.y, p.z + 1.5f), &gz) || std::fabs(gz - start.z) > 1.0f) gz = start.z - 0.3f;
+                    smallOk = true;
+                    const bool room = roomAt(p, gz);
+                    smallOk = false;
+                    if (!room) { util::log("garage: take out: something in the way at the spot itself (%.1f, %.1f): %s", p.x, p.y, why.c_str()); continue; }
+                    // and a clear way out through the door (Garage 1, Southside: scaffolding between the room's middle and its door)
+                    if (!driveRoom(p, gz, fx, fy)) { util::log("garage: take out: no clear way to the door from the spot itself (%.1f, %.1f): %s", p.x, p.y, why.c_str()); continue; }
                 }
-            } else {  // the spot itself too (v1.18, issue #10): Garage 1, Southside has scaffolding in the middle of the room
-                if (!game::groundZ(game::vec(p.x, p.y, p.z + 1.5f), &gz) || std::fabs(gz - at.z) > 1.0f) gz = at.z - 0.3f;
-                if (!roomAt(p, gz)) { util::log("garage: take out: something in the way at the spot itself (%.1f, %.1f)", p.x, p.y); continue; }
+                *out = p, *hd = heading + (flip ? 3.14159265f : 0.f);
+                return n;
             }
-            at = p, found = true;
-        }
-    if (found && flip) heading += 3.14159265f;
-    if (!found && !vehicles::spotFor(g_cars[size_t(i)].key, &at, &heading)) return false;
+        return -1;
+    };
+    const int got = pick(0, &at, &heading);
+    if (got < 0 && !vehicles::spotFor(g_cars[size_t(i)].key, &at, &heading)) return false;
     if (!make(i, at, heading)) return false;
     Car& c = g_cars[size_t(i)];
+    // Pushed out of something the lines didn't meet (v1.18, issue #10: the scaffolding in Garage 1, Southside lifted the car a
+    // metre and tipped it): the game moves a car that's made inside something. Then on to the next spot.
+    if (got == 0 && game::exists(c.v)) {
+        WAIT(900);
+        const Vector3 q = game::coords(c.v);
+        const Vector3 r = ENTITY::GET_ENTITY_ROTATION(c.v, 2);
+        if (std::hypot(q.x - at.x, q.y - at.y) > 0.5f || std::fabs(q.z - at.z) > 0.6f || std::fabs(r.x) > 10.f || std::fabs(r.y) > 10.f) {
+            util::log("garage: take out: the car was pushed out of something at the spot itself (moved %.1f m, %.1f up, pitch %.0f roll %.0f)",
+                      std::hypot(q.x - at.x, q.y - at.y), q.z - at.z, r.x, r.y);
+            Vector3 next = at;
+            float nh = heading;
+            if (pick(1, &next, &nh) > 0 || vehicles::spotFor(c.key, &next, &nh)) {
+                at = next, heading = nh;
+                ENTITY::SET_ENTITY_COORDS_NO_OFFSET(c.v, at, FALSE, FALSE, FALSE, 0.f);
+                ENTITY::SET_ENTITY_ROTATION(c.v, game::vec(0.f, 0.f, 0.f), 2, TRUE);
+                ENTITY::SET_ENTITY_HEADING(c.v, heading);
+                VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY(c.v, TRUE, 0, TRUE);
+                util::log("garage: take out: moved on to (%.1f, %.1f)", at.x, at.y);
+            }
+        }
+    }
     c.in.clear(), c.placed = true, c.at = at, c.heading = heading;
+    if (game::exists(c.v)) {
+        const Vector3 fw = ENTITY::GET_ENTITY_FORWARD_VECTOR(c.v);
+        util::log("garage: take out at (%.1f, %.1f) heading %.2f (out: %.2f %.2f), the car faces %.2f %.2f, its heading %.2f", at.x, at.y, heading,
+                  -std::sin(heading), std::cos(heading), fw.x, fw.y, ENTITY::GET_ENTITY_HEADING(c.v));
+    }
     PED::SET_PED_INTO_VEHICLE(game::me(), c.v, -1);
     save();
     ui::refresh();
