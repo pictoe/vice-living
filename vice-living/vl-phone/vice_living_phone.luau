@@ -1,0 +1,505 @@
+-- Vice Living's phone (VISE Luau): puts Vice Living's apps on the iFruit home screen and, while one is open, draws the
+-- phone host's newest frame on the handset's own screen. Lives in scripts\vice_living_phone.luau.
+--
+-- A fork of phone-kit 0.3.0's runtime (dazacode/phone-kit, MIT OR Apache-2.0; see vl-phone\ in Vice Living's source).
+-- It is Vice Living's own: its events are named vice_living.phone.*, its tiles vl_*, its pictures vl_*, and it only
+-- handles its own apps, so phone-kit (and any app made for it) runs beside it untouched. The way a render target is put
+-- on the handset was worked out by vise-trailer (bagelshootingvertigo) and Palmshift (Piixell); the list of controls
+-- taken from the game while an app is open is Palmshift's.
+--
+-- What changed from phone-kit's runtime, and why:
+-- * Closing an app never leaves the phone's controls taken (issue #7, the phone stuck in the hand, the alarm at the bed
+--   not answering): phone-kit kept the controls blocked until the game reported its own screen back on the handset,
+--   which on some setups never came. Now they are blocked for 0.3 s at most, and the screen is given back in the
+--   background with a deadline.
+-- * Keys (issues #6, v1.15.1): the arrows, Enter, R and Backspace are read here, the same way as the pad, and a button
+--   counts once however many ways it comes in (VISE 0.9.5 also turns those keys into pad presses).
+-- * The old app's frames are let go on a switch, and the handset gets 8 s to reach the hand (issue #1).
+-- * A tile VISE refuses (a closed phone answers "unavailable" on some versions) is asked for again, and a phone host
+--   that stopped is started again on the next tile press.
+-- * Anything that keeps the apps from working is said on screen once, not only in a log.
+
+local D = require("ui_kit_draw")
+local N = vise.native
+local phone = vise.gameui.phone
+
+local VERSION = "1.16"
+local W, H = 690, 1206
+local RT_FORMAT = 28 -- what Palmshift and vise-trailer allocate with
+local KEEP_FRAMES = 2 -- frames kept loaded behind the newest
+local WARM_DRAWS = 3 -- draws into a new render target before it goes on the handset
+local HAND_WAIT = 8.0 -- how long the handset may take to reach the hand after a tile press
+local SETTLE = 0.5 -- the game draws a frame or two behind scripts: ours stays alive this long after the swap back
+local BLOCK_AFTER = 0.3 -- controls stay taken this long after an app closes, so the closing press doesn't reach the phone
+local REPEAT_DELAY, REPEAT_EVERY = 0.35, 0.07 -- a held direction repeats, like a menu list
+local EV_TO_HOST, EV_FROM_HOST = "vice_living.phone.to_host", "vice_living.phone.host"
+
+-- Controls the phone's own screens and the player react to, taken from the game while an app is open.
+local BLOCK = {
+	0x911CB09E, 0x0DC15ADD, 0x6319DB71, 0x4403F97F, 0xB1DA5574, 0x05CA7C52,
+	0xAD7FCC5B, 0x1AF81D9E, 0xA65EBAB4, 0x65F9EC5B, 0x82A9B758, 0xDEB34313,
+	0x43DBF61F, 0x37933367, 0xC7B5340A, 0x308588E6, 0x22A3B800, 0x156F7119,
+	0xD596CFB0, 0x771D6E13, 0x7C0162C0, 0x4CF871D0,
+}
+-- One button, every way it comes in: the pad, and keys. R is the phone's own Back key (its hint says EXIT R).
+local BUTTONS = {
+	{ b = "up", pad = "DPAD_UP", keys = { "UP" }, rep = true },
+	{ b = "down", pad = "DPAD_DOWN", keys = { "DOWN" }, rep = true },
+	{ b = "left", pad = "DPAD_LEFT", keys = { "LEFT" }, rep = true },
+	{ b = "right", pad = "DPAD_RIGHT", keys = { "RIGHT" }, rep = true },
+	{ b = "a", pad = "A", keys = { "RETURN" } },
+	{ b = "b", pad = "B", keys = { "R", "BACKSPACE" } },
+	{ b = "x", pad = "X", keys = {} },
+	{ b = "y", pad = "Y", keys = {} },
+}
+
+local function log(s: string) vise.log("[ViceLiving] phone: " .. s) end
+local function to_host(msg) vise.events.emit(EV_TO_HOST, msg) end
+local function call(name: string, sig: string, ...) return N.call(name, sig, ...) end
+local function valid(e) return type(e) == "string" and N.handle_valid(e) end
+local function clock(): number return vise.time.clock() end
+local function notice(text: string)
+	pcall(vise.gameui.notice, "tip", "Vice Living", text, nil, 8)
+end
+
+-- ---- state ----------------------------------------------------------------------------------------------------------
+local apps = {} -- id -> {label, tile, icon_key}
+local wanted = {} -- id -> {label, icon}: apps VISE hasn't taken yet (asked again every few seconds)
+local tile_app = {} -- tile id -> app id
+local host_ok = true
+local host_why = nil -- why the host can't run, from the plugin or the host
+local hello_at = -1
+local next_try = 0
+local status = nil -- the plugin's answer: {asi = bool, data = string}
+local status_asked = -1
+local told = {} -- things said on screen once
+
+local open_app: string? = nil -- the app on screen
+local opened_at = 0
+local open_seq = 0 -- frames up to this one belong to an earlier app
+local closing = false -- the screen is being given back (in the background: controls aren't held for it)
+local block_until = 0
+local frames = {} -- loaded frames, oldest first: {key, name, seq}
+local unreleased = {} -- picture keys VISE refused to release yet
+local newest_seq = 0
+
+local function new_rt() return { id = nil, entity = nil, original = nil, attached = false, draws = 0, restoring = false, settle = nil } end
+local rt = new_rt()
+local calls = {} -- id -> {app, at}: calls waiting for another script's answer
+local held = {} -- button -> {down = bool, next = time of its next repeat}
+
+-- ---- pictures -------------------------------------------------------------------------------------------------------
+local function release(key: string)
+	local ok, done = pcall(vise.gameui.picture_release, key)
+	if not (ok and done == true) then table.insert(unreleased, key) end
+end
+
+local function retry_releases()
+	if #unreleased == 0 then return end
+	local still = unreleased
+	unreleased = {}
+	for _, key in still do release(key) end
+end
+
+local function drop_frames()
+	for _, f in frames do release(f.key) end
+	frames = {}
+end
+
+local function on_frame(path: string, seq: number)
+	if not open_app or seq <= newest_seq then return end
+	newest_seq = seq
+	local name = "vl_frame_" .. seq
+	local ok, key, why = pcall(vise.gameui.picture_load, path, name)
+	if not ok or type(key) ~= "string" then
+		log("frame " .. seq .. " not loaded: " .. tostring(if ok then why else key))
+		return
+	end
+	for _, f in frames do
+		if f.key == key then return end -- VISE gave back a cached picture: keep the one we have
+	end
+	table.insert(frames, { key = key, name = name, seq = seq }) -- ui_kit_draw's image() wants the name too
+	while #frames > KEEP_FRAMES + 1 do
+		release(table.remove(frames, 1).key)
+	end
+end
+
+-- ---- the handset's screen -------------------------------------------------------------------------------------------
+local function handset()
+	local ped = call("PLAYER::PLAYER_PED_ID", "->h")
+	if not valid(ped) then return nil end
+	local model = call("MOBILE::_GET_MOBILE_PHONE_MODEL_FOR_PED", "h->u32", ped)
+	if type(model) ~= "number" or model == 0 then return nil end
+	for _, native in { "ENTITY::_GET_ENTITY_ATTACHED_TO_PED_RIGHT_HAND", "ENTITY::_GET_ENTITY_ATTACHED_TO_PED_LEFT_HAND" } do
+		local e = call(native, "h->h", ped)
+		if valid(e) and call("ENTITY::GET_ENTITY_MODEL", "h->u32", e) == model then return e end
+	end
+	return nil
+end
+
+local function screen_of(e) return call("HUD::_GET_ENTITY_RENDER_TARGET_ID", "h,i32->i32", e, 0) end
+local function set_screen(e, id) return call("GRAPHICS::_UPDATE_RENDER_TARGET_ON_ENTITY", "h,i32,i32->i32", e, 0, id) end
+
+-- Gives the phone its own screen back and frees ours; true when done. Runs in the background after an app closes.
+-- The game's screen always goes back on the handset first: reading the handset's screen id doesn't show ours (it keeps
+-- answering the game's id), so no read decides it. Freeing ours while the handset still pointed at it left the game's
+-- lock screen (a passcode keypad) on the phone. phone-kit waited for the read to change, for ever with the phone's
+-- controls taken when it never did (issue #7): here nothing waits on it.
+local function give_back(): boolean
+	if not rt.id then return true end
+	local now = clock()
+	if not rt.restoring then
+		rt.restoring = true
+		if rt.attached and valid(rt.entity) then set_screen(rt.entity, rt.original) end
+		rt.settle = now + SETTLE
+		return false
+	end
+	if now < rt.settle then return false end
+	pcall(call, "GRAPHICS::_DEALLOCATE_RENDER_TARGET", "i32->", rt.id)
+	rt = new_rt()
+	return true
+end
+
+local function draw_page()
+	local f = frames[#frames]
+	if f and f.seq > open_seq then
+		D.image(f :: any, 0, 0, D.width(), D.height())
+	else
+		D.rect(0, 0, D.width(), D.height(), { 11, 11, 12, 1 })
+	end
+end
+
+local function render(dt: number)
+	local e = handset()
+	if not e then
+		-- The handset can take a moment to reach the hand after the tile is pressed.
+		if not rt.attached and clock() - opened_at < HAND_WAIT then return end
+		error("the phone is not in the player's hand")
+	end
+	if rt.id and rt.entity ~= e then
+		if valid(rt.entity) then error("the phone changed") end
+		pcall(call, "GRAPHICS::_DEALLOCATE_RENDER_TARGET", "i32->", rt.id) -- the old handset is gone, and our screen with it
+		rt = new_rt()
+	end
+	if not rt.id then
+		local id = call("GRAPHICS::_ALLOCATE_RENDER_TARGET", "i32,i32,i32,b->i32", W, H, RT_FORMAT, false)
+		if type(id) ~= "number" or id <= 0 then error("no render target") end
+		rt.id, rt.entity = id, e
+	end
+	if rt.draws >= WARM_DRAWS then
+		if not rt.attached then
+			local orig = screen_of(e)
+			if type(orig) ~= "number" or orig <= 0 or orig == rt.id then error("the phone has no screen to swap") end
+			rt.original, rt.attached = orig, true
+			set_screen(e, rt.id)
+		end
+	end
+	local default = call("HUD::GET_DEFAULT_SCRIPT_RENDERTARGET_RENDER_ID", "->i32")
+	D.begin_frame(dt)
+	if D.backend() ~= "game" then
+		D.end_frame()
+		error("VISE's game drawing is not available")
+	end
+	local ow, oh = D.width(), D.height()
+	D.set_screen(W, H)
+	call("HUD::SET_TEXT_RENDER_ID", "i32->", rt.id)
+	local ok, err = pcall(draw_page)
+	call("HUD::SET_TEXT_RENDER_ID", "i32->", default)
+	D.set_screen(ow, oh)
+	D.end_frame()
+	if not ok then error(err) end
+	rt.draws += 1
+end
+
+-- ---- opening and closing --------------------------------------------------------------------------------------------
+-- VISE 0.9 and newer: while an app of ours is on screen it holds the home, so the arrow keys don't turn the home's pages
+-- under it, and letting go when it closes lets them turn again at once (else they wait for the next focus change).
+-- VISE 0.6 has no overlay_set: nothing to do there.
+local held_tile = nil
+local function hold_home(tile)
+	if held_tile and held_tile ~= tile then pcall(phone.overlay_set, held_tile, false) end
+	held_tile = tile
+	if tile and type(phone.overlay_set) == "function" then pcall(phone.overlay_set, tile, true, "Vice Living") end
+end
+local function let_go_home()
+	if held_tile and type(phone.overlay_set) == "function" then pcall(phone.overlay_set, held_tile, false) end
+	held_tile = nil
+end
+
+local function close(reason: string)
+	if not open_app then return end
+	log("closed " .. open_app .. " (" .. reason .. ")")
+	to_host({ t = "close" })
+	open_app = nil
+	let_go_home()
+	closing = rt.id ~= nil
+	if not closing then drop_frames() end
+	block_until = clock() + BLOCK_AFTER
+	for id in calls do calls[id] = nil end
+end
+
+local function say_once(key: string, text: string)
+	if told[key] then return end
+	told[key] = true
+	log(text)
+	notice(text)
+end
+
+local function open(id: string)
+	if open_app == id then return end
+	if open_app then close("another app") end
+	if not host_ok then
+		-- Started again on a press (it may have been closed by the system, or the folder fixed since)
+		to_host({ t = "retry" })
+		host_ok, host_why = true, nil
+		hello_at = clock()
+		to_host({ t = "hello" })
+	end
+	if status and status.asi == false then
+		say_once("asi", "ViceLiving.asi isn't running, so the apps can't show or buy anything. " .. status.advice)
+	end
+	-- Reopened while the last app's screen was still being given back: keep our screen. If the game's own already went
+	-- back on the handset, render() puts ours on again.
+	if closing and rt.id then
+		closing = false
+		if rt.restoring then rt.attached = false end
+		rt.restoring, rt.settle = false, nil
+	end
+	open_app, opened_at = id, clock()
+	hold_home(apps[id] and apps[id].tile)
+	open_seq, newest_seq = newest_seq, newest_seq
+	to_host({ t = "open", app = id })
+	log("opened " .. id)
+end
+
+-- ---- calls from the pages that aren't files (the host answers those itself) ------------------------------------------
+local function on_call(msg)
+	local id, fn = msg.id, msg.fn
+	if type(id) ~= "number" or type(fn) ~= "string" or msg.app ~= open_app then return end
+	if fn == "notify" then
+		notice(tostring((msg.args or {})[1] or ""))
+		to_host({ t = "reply", id = id, ok = true, v = true })
+		return
+	end
+	-- anything else goes to Vice Living's own scripts (none today), and times out with a clear answer
+	calls[id] = { app = open_app, at = clock() }
+	vise.events.emit("vice_living.phone.call", { id = id, app = msg.app, fn = fn, args = msg.args })
+end
+
+-- ---- tiles ----------------------------------------------------------------------------------------------------------
+local order = {} -- app ids in apps.json's order: tiles are asked for in it, so the apps keep their places on the phone
+local function try_tiles()
+	for _, id in order do
+		local a = wanted[id]
+		if not a then continue end
+		local icon_key = nil
+		if type(a.icon) == "string" then
+			local ok, key = pcall(vise.gameui.picture_load, a.icon, "vl_icon_" .. id)
+			if ok and type(key) == "string" then icon_key = key end
+		end
+		local tile, err = phone.app_add("vl_" .. id, a.label, icon_key)
+		if type(tile) ~= "number" then
+			if not a.said then
+				a.said = true
+				log("tile for " .. id .. " not taken yet (" .. tostring(err) .. "); asking again")
+			end
+			if icon_key then release(icon_key) end
+		else
+			wanted[id] = nil
+			apps[id] = { label = a.label, tile = tile, icon_key = icon_key }
+			tile_app[tile] = id
+			log("app " .. id .. " on the home screen")
+		end
+	end
+end
+
+local function register(list)
+	for _, a in list do
+		if type(a.id) == "string" and not apps[a.id] and not wanted[a.id] then
+			wanted[a.id] = { label = tostring(a.label), icon = a.icon }
+			if not table.find(order, a.id) then table.insert(order, a.id) end
+		end
+	end
+	try_tiles()
+end
+
+-- ---- events from the plugin, the host and other scripts ---------------------------------------------------------------
+vise.events.on(EV_FROM_HOST, function(msg)
+	if type(msg) ~= "table" then return end
+	local t = msg.t
+	if t == "frame" and type(msg.path) == "string" and type(msg.seq) == "number" then
+		on_frame(msg.path, msg.seq)
+	elseif t == "apps" and type(msg.list) == "table" then
+		host_ok = true
+		if #msg.list == 0 then say_once("noapps", "Vice Living's phone found no apps: phone\\app\\apps.json is missing from its folder. Copy the whole release in again.") end
+		register(msg.list)
+	elseif t == "call" then
+		on_call(msg)
+	elseif t == "exit" then
+		if msg.why == "webview2" then
+			say_once("webview2", "The phone apps need Microsoft Edge WebView2 Runtime (it comes with Windows 11). Install it from Microsoft, then restart the game.")
+		elseif msg.why then
+			log("app " .. tostring(msg.app) .. " could not open: " .. tostring(msg.why))
+		end
+		close("left the app")
+	elseif t == "status" then
+		status = { asi = msg.asi == true, data = tostring(msg.data or ""), advice = tostring(msg.advice or "") }
+		log("Vice Living's folder: " .. (if status.data ~= "" then status.data else "not found") .. (if status.asi then "" else " (ViceLiving.asi not loaded yet)"))
+	elseif t == "fatal" then
+		host_ok, host_why = false, tostring(msg.why)
+		close("the phone host can't run")
+		say_once("fatal:" .. host_why, "Vice Living's phone can't start: " .. host_why)
+	elseif t == "gone" then
+		host_ok = false
+		newest_seq, open_seq = 0, 0 -- a new host counts its frames from 1 again
+		close("the phone host stopped")
+		log("the phone host stopped; see ViceLivingPhone.log in Vice Living's folder")
+	end
+end)
+
+vise.events.on("vice_living.phone.reply", function(msg)
+	if type(msg) ~= "table" or type(msg.id) ~= "number" or not calls[msg.id] then return end
+	calls[msg.id] = nil
+	to_host({ t = "reply", id = msg.id, ok = msg.ok == true, v = msg.v })
+end)
+
+vise.events.on("vice_living.phone.to_page", function(msg)
+	if open_app and type(msg) == "table" and type(msg.name) == "string" then
+		to_host({ t = "event", name = msg.name, v = msg.v })
+	end
+end)
+
+-- ---- input ----------------------------------------------------------------------------------------------------------
+-- A press is the moment a button goes down by any of its ways in: a key and the pad press VISE makes of it count once.
+local function is_down(btn): boolean
+	local ok, d = pcall(vise.input.pad_is_down, btn.pad)
+	if ok and d then return true end
+	for _, k in btn.keys do
+		local ok2, d2 = pcall(vise.input.is_down, k)
+		if ok2 and d2 then return true end
+	end
+	return false
+end
+local function just_pressed(btn): boolean
+	local ok, d = pcall(vise.input.pad_just_pressed, btn.pad)
+	if ok and d then return true end
+	for _, k in btn.keys do
+		local ok2, d2 = pcall(vise.input.just_pressed, k)
+		if ok2 and d2 then return true end
+	end
+	return false
+end
+local function read_buttons()
+	local t = clock()
+	for _, btn in BUTTONS do
+		local h = held[btn.b]
+		if not h then
+			h = { down = false, next = 0 }
+			held[btn.b] = h
+		end
+		local now_down = is_down(btn) or just_pressed(btn) -- just_pressed: a tap shorter than a tick
+		if now_down and not h.down then
+			to_host({ t = "pad", b = btn.b })
+			h.next = t + REPEAT_DELAY
+		elseif now_down and btn.rep and t >= h.next then
+			h.next = t + REPEAT_EVERY
+			to_host({ t = "pad", b = btn.b, r = true })
+		end
+		h.down = now_down
+	end
+end
+local function forget_buttons()
+	for _, h in held do h.down = true end -- a button still held when an app opens doesn't press in it
+end
+
+-- ---- the tick -------------------------------------------------------------------------------------------------------
+local function tick(dt: number)
+	retry_releases()
+	local now = clock()
+	if status_asked < 0 or (status == nil and now - status_asked > 5) or (status and not status.asi and now - status_asked > 15) then
+		status_asked = now
+		to_host({ t = "status" })
+	end
+	if hello_at < 0 or (next(apps) == nil and next(wanted) == nil and host_ok and now - hello_at > 10) then
+		hello_at = now
+		to_host({ t = "hello" })
+	end
+	if next(wanted) ~= nil and now >= next_try then
+		next_try = now + 3
+		try_tiles()
+	end
+	if status and status.asi == false and now > 60 and not told.asi then
+		say_once("asi", "Vice Living's phone apps are here, but ViceLiving.asi isn't running. " .. status.advice)
+	end
+	if not N.available() then
+		if open_app then close("game not available") end
+		return
+	end
+	local polled = {}
+	for tile, id in tile_app do
+		local n = phone.app_poll(tile) -- always read, so a press while closing is not kept for later
+		if type(n) == "number" and n > 0 then polled[id] = true end
+	end
+	if now < block_until then
+		for _, c in BLOCK do call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, c, false) end
+	end
+	if closing and give_back() then
+		closing = false
+		drop_frames() -- only now: the game may have been drawing the last one until the screen went back
+	end
+	if phone.is_open() then
+		for id in polled do
+			open(id)
+			forget_buttons()
+			break
+		end
+	end
+	if not open_app then return end
+	if not phone.is_open() then
+		close("phone put away")
+		return
+	end
+	for _, c in BLOCK do call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, c, false) end
+	read_buttons()
+	for id, c in calls do
+		if now - c.at > 5 then
+			calls[id] = nil
+			to_host({ t = "reply", id = id, ok = false, v = "no script answered" })
+		end
+	end
+	render(dt)
+end
+
+local last_error = nil
+vise.on_tick(function(dt)
+	local ok, err = pcall(tick, dt or 1 / 30)
+	if not ok then
+		if open_app then
+			close("error: " .. tostring(err))
+		elseif closing then
+			-- giving the screen back failed: drop our side of it rather than try for ever
+			log("could not give the screen back (" .. tostring(err) .. "); letting go")
+			pcall(call, "GRAPHICS::_DEALLOCATE_RENDER_TARGET", "i32->", rt.id or 0)
+			rt, closing = new_rt(), false
+			drop_frames()
+		elseif err ~= last_error then
+			log(tostring(err))
+		end
+		last_error = err
+	end
+end)
+
+vise.on_unload(function(reason)
+	if open_app then close("unloading") end
+	pcall(give_back)
+	drop_frames()
+	retry_releases()
+	if reason ~= "shutdown" then
+		for tile in tile_app do pcall(phone.app_remove, tile) end
+		for _, a in apps do
+			if a.icon_key then pcall(vise.gameui.picture_release, a.icon_key) end
+		end
+	end
+end)
+
+log(VERSION .. " loaded")

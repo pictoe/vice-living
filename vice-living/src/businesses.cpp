@@ -486,7 +486,45 @@ void tick(double now) {
 }
 
 std::string phoneAct(const std::string& act, const std::string& id);
+// ---- the keys to your places (v1.16, issue #9; doors.cpp): a door within 25 m of a place you own is yours. Its doors open
+// for you, staff-only ones too, and you can lock them all; a wanted level that starts there is cleared (homes.cpp). ----
+int placeOfDoor(const Vector3& p) {
+    if (!g_loaded) load();
+    int best = -1;
+    float bd = 25.f;
+    for (size_t i = 0; i < g_all.size(); ++i)
+        if (owned(g_all[i])) {
+            const Vector3& a = g_all[i].at;  // the list's places have no height (z 0): on the map, flat
+            const float d = a.z == 0.f ? std::hypot(p.x - a.x, p.y - a.y) : game::dist(p, a);
+            if (d < bd) bd = d, best = int(i);
+        }
+    return best;
+}
+bool ownedNear(const Vector3& p, float r) {  // a place of yours within r m (flat)
+    if (!g_loaded) load();
+    for (const Place& pl : g_all) if (owned(pl) && std::hypot(p.x - pl.at.x, p.y - pl.at.y) < r) return true;
+    return false;
+}
+bool atYourPlace(const Vector3& p) { return placeOfDoor(p) >= 0; }
+bool lockedByYou(int i) { return i >= 0 && i < int(g_all.size()) && g_ini.geti("locked." + g_all[size_t(i)].id, 0) == 1; }
+void setLocked(int i, bool on) {
+    if (i < 0 || i >= int(g_all.size())) return;
+    g_ini.set("locked." + g_all[size_t(i)].id, on ? "1" : "");
+    saveIni();
+}
+std::string placeName(int i) { return i >= 0 && i < int(g_all.size()) ? g_all[size_t(i)].name : std::string(); }
+
 std::string lab(const std::string& sub, const std::string& arg) {
+    if (sub == "test" || sub == "untest") {  // test|untest ID: owned for testing, nothing paid (the keys to it, v1.16)
+        if (!g_loaded) load();
+        int i = -1;
+        for (size_t k = 0; k < g_all.size(); ++k) if (g_all[k].id == arg) i = int(k);
+        if (i < 0) return "no such id";
+        g_ini.set("own." + g_all[size_t(i)].id, sub == "test" ? "1" : "");
+        if (sub == "untest") g_ini.set("locked." + g_all[size_t(i)].id, "");
+        saveIni();
+        return (sub == "test" ? "owned for testing: " : "not yours now: ") + g_all[size_t(i)].name;
+    }
     if (!g_loaded) load();
     if (sub == "count") {
         std::string out = util::fmt("%zu places:", g_all.size());

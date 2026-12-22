@@ -3,3 +3,4 @@ build/
 *.before-*
 *.exp
 *.lib
+vl-phone/host/target/

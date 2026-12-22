@@ -25,7 +25,14 @@ namespace garages { bool frame(double now); void use(bool tap, bool hold); void 
 namespace phone { bool tripWaiting(); }  // phone.cpp: Look Inside / Go There waiting for the phone to be put away
 
 namespace pets { struct PetSpot { Vector3 at; Entity e; int index; std::string label, tap, hold; }; std::vector<PetSpot> spots(); void useSpot(int index, bool hold); bool isPet(const Entity& e); }  // pets.cpp
+namespace doors { void tick(double now); bool bizDoorSpot(const Vector3& me, Vector3* at, std::string* label, std::string* tap, int* place); void toggleBiz(int place); }
+namespace biz { bool atYourPlace(const Vector3& p); }
 namespace homes {
+// the keys the prompts name, for the device in use (v1.16, defined by onKey)
+bool padInUse();
+std::string padNames(const std::string& xbox);
+std::string K(const char* pad, const char* keyboard);
+std::string useKey();
 namespace {
 struct Room { float x, y, w, d; };
 struct Home {
@@ -1831,7 +1838,7 @@ namespace build { void forgetHome(const std::string& id); std::string houseName(
 // ---- living in a home (2026-12-15): things in the house are used where they are, with D-pad right (E on a keyboard,
 // which the game's own bindings give D-pad right). The phone apps only shop. Tap to use; some things also take a hold.
 namespace {
-enum class Use { DoorIn, DoorOut, Safe, Bed, Job, Piece, PutDown, HouseSeat, Wardrobe, Pet };
+enum class Use { DoorIn, DoorOut, Safe, Bed, Job, Piece, PutDown, HouseSeat, Wardrobe, Pet, BizDoor };
 struct Spot { Use kind; Vector3 at; float radius; int home, arg; std::string label, tap, hold; float heading = 0; bool seen = true; int piece = -1; Entity e{}; };
 std::vector<Spot> g_spots;
 double g_spotsAt = 0;
@@ -2525,6 +2532,10 @@ void rebuildSpots(double now) {
             }
         }
     }
+    if (g_carrying < 0) {  // a door of a business you own (doors.cpp): E locks or unlocks the place
+        Vector3 at; std::string label, tap; int place = -1;
+        if (doors::bizDoorSpot(me, &at, &label, &tap, &place)) g_spots.push_back({Use::BizDoor, game::vec(at.x, at.y, me.z), 2.5f, -1, place, label, tap, ""});
+    }
     if (g_carrying < 0)  // your pets (pets.cpp): E pets one, hold sends it home or takes it along
         for (const pets::PetSpot& ps : pets::spots()) {
             Spot sp{Use::Pet, ps.at, 1.8f, -1, ps.index, ps.label, ps.tap, ps.hold};
@@ -2548,6 +2559,7 @@ void act(const Spot& sp, bool hold) {
         case Use::DoorOut: leave(sp.home); break;
         case Use::Safe: g_safeAmount = 5; safeMove(sp.home, !hold); break;
         case Use::Pet: pets::useSpot(sp.arg, hold); break;  // all of it: in up to your pocket, out up to $20,000
+        case Use::BizDoor: if (!hold) doors::toggleBiz(sp.arg); break;
         case Use::Bed:
             if (hold && sp.piece >= 0) { g_selPiece = sp.piece; pickUp(sp.piece); g_bedsAt = 0; break; }
             if (sp.arg < 0) { if (game::exists(sp.e)) sleepInBed({game::coords(sp.e), game::heading(sp.e), -1}); }  // the house's own
@@ -3348,8 +3360,8 @@ void draw() {
         }
     }
     if (g_busy) line = "One moment...";
-    else if (g_shop && g_held >= 0 && now_ - g_noRoomAt < 0.4) line = "No room there      Left / Right: piece      Up / Down: category      B / Esc: close";
-    else if (g_shop) line = "A / Enter: buy it and put it here      LB RB / Z X: turn      Left / Right: piece      Up / Down: category      Y / Tab: sort      B / Esc: close";
+    else if (g_shop && g_held >= 0 && now_ - g_noRoomAt < 0.4) line = "No room there      " + K("D-pad left / right", "Left / Right") + ": piece      " + K("D-pad up / down", "Up / Down") + ": category      " + K("B", "Esc") + ": close";
+    else if (g_shop) line = K("A", "Enter") + ": buy it and put it here      " + K("LB RB", "Z X") + ": turn      " + K("D-pad left / right", "Left / Right") + ": piece      " + K("D-pad up / down", "Up / Down") + ": category      " + K("Y", "Tab") + ": sort      " + K("B", "Esc") + ": close";
     else if (g_tray) {
         const std::vector<int> st = stored();
         const int sel = std::clamp(g_traySel, 0, std::max(0, int(st.size()) - 1));
@@ -3365,26 +3377,26 @@ void draw() {
         }
         if (!st.empty()) {
             const Piece& p = g_pieces[size_t(st[size_t(sel)])];
-            line = std::string("Left / Right: choose      A / Enter: place it      ") +
-                   (util::now() < g_discardArmed ? (p.house ? "X / Delete again: throw it away" : "X / Delete again: sell for " + money(p.price / 2))
-                                                 : (p.house ? "X / Delete: throw away" : "X / Delete: sell")) + "      B / Esc: close";
+            line = K("D-pad left / right", "Left / Right") + ": choose      " + K("A", "Enter") + ": place it      " +
+                   (util::now() < g_discardArmed ? (p.house ? K("X", "Delete") + " again: throw it away" : K("X", "Delete") + " again: sell for " + money(p.price / 2))
+                                                 : (p.house ? K("X", "Delete") + ": throw away" : K("X", "Delete") + ": sell")) + "      " + K("B", "Esc") + ": close";
         }
-    } else if (g_held >= 0 && now_ - g_noRoomAt < 0.4 && !g_noRoomWhy.empty()) line = "Not there: " + g_noRoomWhy + "      B / Esc: put it back";
-    else if (g_held >= 0 && now_ - g_noRoomAt < 0.4) line = "No room there: it stays where it last fit      Z X / LB RB: turn it      B / Esc: put it back";
+    } else if (g_held >= 0 && now_ - g_noRoomAt < 0.4 && !g_noRoomWhy.empty()) line = "Not there: " + g_noRoomWhy + "      " + K("B", "Esc") + ": put it back";
+    else if (g_held >= 0 && now_ - g_noRoomAt < 0.4) line = "No room there: it stays where it last fit      " + K("LB RB", "Z X") + ": turn it      " + K("B", "Esc") + ": put it back";
     else if (g_held >= 0 && g_aim.ok && std::fabs(g_aim.normal.z) < 0.3f && hangable(g_pieces[size_t(g_held)]))
-        line = "A / Enter / Click: hang it here      LB RB / Z X: flip it      X / Delete: to storage      B / Esc: put it back";
-    else if (g_held >= 0) line = "A / Enter / Click: put it here      LB RB / Z X: turn      V / D-pad left: colour      Ctrl: don't snap      X / Delete: to storage      B / Esc: put it back";
+        line = K("A", "Enter / Click") + ": hang it here      " + K("LB RB", "Z X") + ": flip it      " + K("X", "Delete") + ": to storage      " + K("B", "Esc") + ": put it back";
+    else if (g_held >= 0) line = K("A", "Enter / Click") + ": put it here      " + K("LB RB", "Z X") + ": turn      " + K("D-pad left", "V") + ": colour      " + (padInUse() ? std::string() : std::string("Ctrl: don't snap      ")) + K("X", "Delete") + ": to storage      " + K("B", "Esc") + ": put it back";
     else {
         const int n = int(stored().size());
-        line = (game::exists(g_hover) ? "A / Enter / Click: move it      V / D-pad left: colour      G / R3: buy another      X / Delete: put it in storage      " : "") +
-               util::fmt("F / D-pad right: buy      Y / Tab: storage (%d)      ", n) + (g_undo.empty() ? "" : "Backspace / D-pad down: undo      ") +
-               (util::now() < g_resetArmed ? "Home / D-pad up AGAIN: put the house's things back      " : houseMoved() > 0 ? "Home / D-pad up: the house's things back      " : "") + "B / Esc: done";
+        line = (game::exists(g_hover) ? K("A", "Enter / Click") + ": move it      " + K("D-pad left", "V") + ": colour      " + K("R3", "G") + ": buy another      " + K("X", "Delete") + ": put it in storage      " : std::string()) +
+               K("D-pad right", "F") + ": buy      " + K("Y", "Tab") + util::fmt(": storage (%d)      ", n) + (g_undo.empty() ? std::string() : K("D-pad down", "Backspace") + ": undo      ") +
+               (util::now() < g_resetArmed ? K("D-pad up", "Home") + " AGAIN: put the house's things back      " : houseMoved() > 0 ? K("D-pad up", "Home") + ": the house's things back      " : std::string()) + K("B", "Esc") + ": done";
     }
     if (!line.empty()) {
         drawRect(0.10f, 0.80f, 0.80f, 0.045f, 0x000000A0);
         drawText(line.c_str(), 0.5f, 0.809f, 0.019f, 0xFFFFFFFF, 1);
     }
-    drawText("Fly: WASD / left stick    Up / down: Space, Q / RT, LT    Look: mouse / right stick    Shift: faster", 0.5f, 0.86f, 0.014f, 0xFFFFFF90, 1);
+    drawText((padInUse() ? padNames("Fly: left stick    Up / down: RT, LT    Look: right stick") : std::string("Fly: WASD    Up / down: Space, Q    Look: mouse    Shift: faster")).c_str(), 0.5f, 0.86f, 0.014f, 0xFFFFFF90, 1);
     if (util::now() < g_msgUntil) {
         drawRect(0.30f, 0.08f, 0.40f, 0.04f, 0x000000A0);
         drawText(g_msg.c_str(), 0.5f, 0.088f, 0.018f, 0xFFFFFFFF, 1);
@@ -3560,8 +3572,41 @@ bool key(DWORD k, BOOL wasDown, BOOL isUp) {
 }
 }  // namespace build
 
+// ---- which keys the prompts name (v1.16, issue #9): the device you used last. A pad's buttons, in its own labels
+// (Cross, Circle, L1... on a PlayStation pad), or the keyboard's keys; they change as soon as you touch the other. ----
+std::atomic<bool> g_padLast{false};
+void notePad() {  // every frame: a button, a trigger or a stick well off centre
+    util::Pad p{};
+    if (!util::padState(&p)) return;
+    const auto off = [](SHORT v) { return v > 16000 || v < -16000; };
+    if (p.buttons || p.leftTrigger > 80 || p.rightTrigger > 80 || off(p.lx) || off(p.ly) || off(p.rx) || off(p.ry)) g_padLast = true;
+}
+bool padInUse() { return g_padLast; }
+// "A", "LB RB", "D-pad right"...: Xbox names, given as the pad in use labels them.
+std::string padNames(const std::string& xbox) {
+    if (util::padFamily() != 1) return xbox;
+    static const std::pair<const char*, const char*> kPs[] = {{"A", "Cross"}, {"B", "Circle"}, {"X", "Square"}, {"Y", "Triangle"}, {"LB", "L1"},
+                                                              {"RB", "R1"}, {"LT", "L2"}, {"RT", "R2"}};
+    std::string out, word;
+    auto flush = [&] {
+        std::string w = word;
+        for (const auto& m : kPs)
+            if (w == m.first) w = m.second;
+        out += w, word.clear();
+    };
+    for (char c : xbox) {
+        if (c == ' ' || c == '/' || c == ',') { flush(); out += c; } else word += c;
+    }
+    flush();
+    return out;
+}
+// The key for the device in use: K("A", "Enter") is "A" (or "Cross") on a pad, "Enter" on the keyboard.
+std::string K(const char* pad, const char* keyboard) { return padInUse() ? padNames(pad) : std::string(keyboard); }
+std::string useKey() { return K("D-pad right", "E"); }
+
 // ViceHook's key events (pad buttons come as VK_GAMEPAD_*): E or D-pad right, not with LB/RB (the menus' combos).
 void onKey(DWORD key, BOOL wasDown, BOOL isUp) {
+    if (!isUp) g_padLast = key >= VK_GAMEPAD_A && key <= VK_GAMEPAD_RIGHT_THUMBSTICK_LEFT;  // a key, or a pad button
     if (build::key(key, wasDown, isUp)) return;  // Rearrange House has them
     if (key == 0xC7 || key == 0xC8) { g_shoulder = !isUp; return; }  // RB, LB
     if (key != 'E' && key != 0xCE) return;
@@ -3586,6 +3631,7 @@ void homeWanted(double now) {
     bool here = false;
     for (const Home& h : g_homes)
         if (owned(h) && game::dist(me, h.origin) < 40.f && (insideHome(h, me) || game::dist(me, h.origin) < 25.f)) { here = true; break; }
+    if (!here && biz::atYourPlace(me)) here = true;  // a business of yours, staff-only rooms too (v1.16, issue #9)
     const int lv = vh::invoke<int>(0xF6740262543ACD06ull, game::player());  // GET_PLAYER_WANTED_LEVEL: the player's index, not the ped
     if (here && !atHome) arrived = lv;
     atHome = here;
@@ -3599,8 +3645,10 @@ void homeWanted(double now) {
     }
 }
 void frame(double now) {
+    notePad();
     if (!g_loaded) return;
     homeWanted(now);
+    doors::tick(now);  // your homes' and businesses' real doors: open for you
     static double goneAt = 0;
     if (now - goneAt > 0.5) goneAt = now, build::keepGone(now);
     if (build::frame(now)) return;
@@ -3695,8 +3743,8 @@ void frame(double now) {
         drawText(best->label.c_str(), bx, by + 0.008f, 0.017f, 0xFFFFFFE0, 1);
     }
     if (best) {
-        std::string line = "E / D-pad right:  " + best->tap;
-        if (!best->hold.empty()) line += "      Hold:  " + best->hold;
+        std::string line = useKey() + ":  " + best->tap;
+        if (!best->hold.empty()) line += "      Hold " + useKey() + ":  " + best->hold;
         // as wide as the line: a long outfit name ran out of the box (2026-12-20)
         const float w = std::clamp(float(line.size()) * 0.0056f + 0.04f, 0.40f, 0.96f);
         drawRect(0.5f - w / 2, 0.76f, w, 0.045f, 0x000000A0);  // above the game's own prompts (bottom centre)
@@ -3721,6 +3769,7 @@ void wardrobeBought(bool male, uint32_t id) {
 
 // lab: homes list|enter ID|buy ID|leave|sign ID
 std::string lab(const std::string& sub, const std::string& arg) {
+    if (sub == "pad") { g_padLast = arg == "1"; return padInUse() ? "prompts name the pad's buttons (" + padNames("A B X Y LB RB") + ")" : "prompts name the keyboard's keys"; }  // tests: pad 1|0
     if (!g_loaded) load();
     auto find = [&](const std::string& id) { for (int i = 0; i < int(g_homes.size()); ++i) if (g_homes[size_t(i)].id == id || g_homes[size_t(i)].label == id) return i; return -1; };
     if (sub == "enter") { const int i = find(arg); enter(i, false); return i < 0 ? "no such home" : "entering " + g_homes[size_t(i)].label; }
@@ -4016,6 +4065,32 @@ std::string lab(const std::string& sub, const std::string& arg) {
         for (int n : savedOutfits(lead)) sl += util::fmt("%s%d", sl.empty() ? "" : ",", n);
         return util::fmt("wardrobe state: %s outfits [%s] last %d new %zu", lead.c_str(), sl.c_str(), wd().geti(lead + ".last", 0), newPieces(lead).size());
     }
+    if (sub == "nocoll") {  // nocoll [R]: objects round you that a ray only meets when it doesn't skip things without collision (testing #9's clothes)
+        const float r = arg.empty() ? 8.f : float(atof(arg.c_str()));
+        jobs::post("nocoll", [r] {
+            const Vector3 me = game::coords(game::me());
+            std::vector<Entity> with4, with0;
+            auto add = [](std::vector<Entity>& v, const Entity& e) { for (const Entity& f : v) if (f == e) return; v.push_back(e); };
+            for (float dx = -r; dx <= r; dx += 0.35f)
+                for (float dy = -r; dy <= r; dy += 0.35f)
+                    for (int opt : {4, 0}) {
+                        const build::Hit a = build::probe(game::vec(me.x + dx, me.y + dy, me.z + 1.2f), game::vec(me.x + dx, me.y + dy, me.z - 1.5f), 16, game::me(), opt);
+                        if (a.ok && game::exists(a.e) && ENTITY::IS_ENTITY_AN_OBJECT(a.e)) add(opt ? with4 : with0, a.e);
+                    }
+            std::string o;
+            int only = 0;
+            for (const Entity& e : with0) {
+                bool seen = false;
+                for (const Entity& f : with4) seen = seen || f == e;
+                if (seen) continue;
+                ++only;
+                const Vector3 c = game::coords(e);
+                o += util::fmt("%s %016llX at %.1f %.1f %.1f; ", build::houseName(game::modelOf(e)).c_str(), (unsigned long long)game::modelOf(e), c.x, c.y, c.z);
+            }
+            util::log("homes: nocoll: %zu objects with option 4, %zu without; only without: %d: %s", with4.size(), with0.size(), only, o.c_str());
+        });
+        return "looking";
+    }
     if (sub == "findseat" || sub == "findwardrobe") {  // findseat|findwardrobe [R]: the house's own seats / wardrobes within R m (8), for testing
         const float r = arg.empty() ? 8.f : float(atof(arg.c_str()));
         const bool wardrobes = sub == "findwardrobe";
@@ -4299,6 +4374,16 @@ void refundTo(int64_t amount) { refund(amount); }
 int phoneRealEstate() { return g_phoneRE; }
 int phoneFurniture() { return g_shop; }
 int count() { if (!g_loaded) load(); return int(g_homes.size()); }
+bool ownedNear(const Vector3& p, float r) {  // doors.cpp: a home of yours within r m
+    for (const Home& h : g_homes) if (owned(h) && game::dist(p, h.origin) < r) return true;
+    return false;
+}
+// doors.cpp: a door on the lot of a home you own (its footprint, 2 m round it)
+bool doorIsYours(const Vector3& p) {
+    for (const Home& h : g_homes)
+        if (owned(h) && game::dist(p, h.origin) < 80.f && onFootprint(h, p, 2.0f)) return true;
+    return false;
+}
 bool ownsHome(const std::string& id) {
     if (!g_loaded) load();
     for (const Home& h : g_homes) if (h.id == id) return owned(h);

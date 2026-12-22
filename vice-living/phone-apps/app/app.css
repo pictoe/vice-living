@@ -10,6 +10,7 @@ body { margin: 0; }
 .row .grow { flex: 1; }
 .row .r { opacity: .6; font-size: 14px; }
 .row .chev { opacity: .4; font-size: 18px; }
+button.row { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .card { padding: 7px; position: relative; }
 .row:focus, .card:focus, .row.sv-focus, .card.sv-focus { border-color: var(--sv-primary, #3dd68c); background: rgba(255,255,255,.12); }
 .ph { width: 120px; height: 68px; border-radius: 9px; overflow: hidden; flex: none; background: rgba(255,255,255,.08);
