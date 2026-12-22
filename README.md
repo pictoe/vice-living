@@ -88,6 +88,7 @@ Everything else happens in the world, with no menu. Look at something and its na
 
 - **Your keys:** the real doors of a home you own unlock as you come near and lock again when you've gone, so you walk in and out through the front door like the owner: no kicking it in, and no police. A wanted level that starts at your own home is cleared.
 - **Front door:** go outside. Outside your home, looking at the house offers **Go inside**. The first time, the place you stand becomes the front door.
+- **Wake up here:** hold the button at the front door inside one of your homes, or at one of the house's own beds. You then start in that home when the game starts and after you die. Hold it again to stop. One home at a time. When you die during a mission, the game's own respawn is kept.
 - **Safe:** stands against a wall near the way in. Tap to put all your cash in; hold to take it out. Selling the home pays out what's in it.
 - **Beds**, yours and the house's own (look at one): sleep until 07:00 at night, or take a 3-hour nap by day. Either one heals you, and you get up beside the bed. Hold to move a bed you bought.
 - **Wardrobes and chests of drawers** (ones you bought, and the house's own): change clothes. Tap to put on your next saved outfit; hold to save what you're wearing as an outfit. A piece you bought in the Boutique and haven't worn yet is offered first. Jason and Lucia have 8 outfits each; when all 8 are used, saving goes over the one worn last. An outfit is clothes, shoes and accessories only: hair, face and makeup stay as they are, so the Character Creator's look is kept. Move a wardrobe of yours in Rearrange House. Outfits are kept in `ViceLiving\wardrobe.ini`.
@@ -121,7 +122,9 @@ Buy a garage in **Real Estate > Garages**. They're listed by area, cheapest firs
 - **Take out:** on foot at the door (or inside), press **E** or **D-pad right**. With more than one car inside, hold the button to pick the next one. The car comes out inside the garage, facing the open door, with you in it; where the garage is too full of boxes for it, it comes out on the driveway.
 - **Sell:** from the garage's page, for 70% of what you paid. Take the cars out first. A home's garage goes when you sell the home, and any cars in it go back to your car list, where **Bring It Here** fetches them.
 
-Owned garages have a car marker on the map.
+Owned garages have a car marker on the map. A garage, home or business for sale has **Show on the Map** on its page in the phone, and Real Estate's first page puts every home for sale on the map at once.
+
+- **Any car:** a car you take off the street, or one of the story's own, parks the same as one from the Cars app, and is yours from then on.
 
 ## Boats and aircraft
 
@@ -166,11 +169,14 @@ A free camera over the home you're in, as in The Sims. Open the app and choose *
 | Buy: open the catalogue, then d-pad to browse, A to buy | D-pad right | F, then arrows, Enter |
 | Colour: the next colour of what you hold or point at | D-pad left | V |
 | Copy: buy another of what you point at | R3 (right stick pressed in) | G |
+| Tidy up, or the mess back | View (Create on a PlayStation pad) | T |
 | Storage: choose, then A / Enter to place | Y, then d-pad | Tab, then arrows |
 | Put back what you hold, close storage, or finish | B | Esc or right click |
 
 - **Buy:** D-pad right (F) opens the whole furniture catalogue here, as The Sims' buy mode, with a photo of each piece and your cash and BuckMe. The piece you choose appears at the crosshair, the real thing, and follows it as anything you hold (room check, snapping, turning). Left / Right change the piece, Up / Down the category, Y / Tab sorts (by name, cheapest first, dearest first), A / Enter pays and puts it there, then shows the same piece again to place another. B / Esc closes the catalogue; nothing is paid for what you didn't place.
 - **Copy:** point at any piece, yours or the house's, and press R3 (G): Buy opens on that same piece, to place another.
+- **Tidy up:** many homes come lived-in, with clothes and shoes on the floor, litter, party leftovers or drugs lying about. That mess is part of the house itself and can't be picked up. T (View on a controller) clears it away, and it stays gone every time you come back. Press it again to bring it back. The help line shows the key only in a home that has mess to clear (11 of the game's home designs). A few small things the house keeps with its furniture stay.
+- **Other keyboards:** the letter keys work by where they sit on the keyboard. On a French AZERTY keyboard you fly with ZQSD, go down with A and turn with W X, and the help line names your keys.
 - **Colour:** D-pad left (V) steps what you hold or point at through the game's own colours for that piece: often white, greys, black, creams and browns. It's saved with the piece. On one of the house's own things, a copy in its place becomes yours, in the next colour.
 - **The house's own furniture works too**, as long as the game made it a separate object; walls and built-in pieces can't be moved. A moved house item is hidden where it stood and a copy goes where you put it. Hidden items are found and hidden again whenever the game reloads the house.
 - **Only where it fits:** what you hold goes where it has room, indoors in this home. It slides up to 60 cm clear of walls, glass and other furniture. Where it can't fit, it stays where it last fit and the line at the bottom says "No room there". Rugs can go anywhere. It also keeps clear of where you come in, the safe and a fixer-upper's tools.
