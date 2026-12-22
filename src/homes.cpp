@@ -4030,9 +4030,13 @@ std::string lab(const std::string& sub, const std::string& arg) {
                     if (view) {
                         const Vector3 me = game::coords(game::me()), d = camDir();
                         const float l = std::max(0.1f, std::hypot(d.x, d.y));
-                        Vector3 at = game::vec(me.x + d.x / l * 2.f, me.y + d.y / l * 2.f, me.z);
-                        float z = 0;
-                        at.z = game::groundZ(at, &z) && std::fabs(z - me.z) < 2.f ? z : me.z - 1.f;
+                        // open floor: the first of these distances where a line down meets the floor at your feet, not a counter
+                        Vector3 at = game::vec(me.x + d.x / l * 2.f, me.y + d.y / l * 2.f, me.z - 1.f);
+                        for (const float out : {2.f, 1.6f, 2.4f, 1.3f, 2.8f}) {
+                            const Vector3 q = game::vec(me.x + d.x / l * out, me.y + d.y / l * out, me.z);
+                            const build::Hit h = build::probe(game::vec(q.x, q.y, me.z + 1.0f), game::vec(q.x, q.y, me.z - 2.f), 17, game::me());
+                            if (h.ok && std::fabs(h.at.z - (me.z - 1.f)) < 0.25f) { at = h.at; break; }
+                        }
                         p.at = at, p.heading = std::atan2(d.x / l, -d.y / l);  // facing back at you (radians)
                     }
                     std::string why;
