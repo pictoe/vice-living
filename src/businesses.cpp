@@ -687,7 +687,7 @@ void shiftToggle(int i) {
 bool deliverySpot(const Vector3& me, Vector3* at, std::string* label, std::string* tap) {
     if (g_shift.place < 0 || g_shift.stage != 1) return false;
     if (std::hypot(me.x - g_shift.to.x, me.y - g_shift.to.y) > 5.f || std::fabs(me.z - g_shift.to.z) > 4.f) return false;
-    *at = game::vec(g_shift.to.x, g_shift.to.y, me.z);
+    *at = me;  // where you stand: the prompt shows wherever you look (the marker is often under your car)
     *label = util::fmt("Customer: order %d of %d", g_shift.order, kOrders);
     *tap = "Hand over the " + goodsOf(g_all[size_t(g_shift.place)]);
     return true;
@@ -701,7 +701,10 @@ std::string lab(const std::string& sub, const std::string& arg) {
         for (size_t k = 0; k < g_all.size(); ++k) if (g_all[k].id == arg) i = int(k);
         if (i < 0) return "no such id";
         g_ini.set("own." + g_all[size_t(i)].id, sub == "test" ? "1" : "");
-        if (sub == "untest") g_ini.set("locked." + g_all[size_t(i)].id, "");
+        if (sub == "untest") {
+            if (g_shift.place == i) endShift(nullptr);
+            for (const char* k : {"locked.", "rep.", "price.", "mgr.", "boost.", "lvl."}) g_ini.set(std::string(k) + g_all[size_t(i)].id, "");
+        }
         saveIni();
         return (sub == "test" ? "owned for testing: " : "not yours now: ") + g_all[size_t(i)].name;
     }
