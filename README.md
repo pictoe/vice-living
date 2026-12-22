@@ -63,7 +63,7 @@ You **don't** need phone-kit or Kerosene: everything Vice Living uses from them 
 **Everything else happens in the world.** Look at something and a prompt shows what you can do. Press **E** (or **D-pad right**) to use it, and hold it for the second action. Prompts show your controller's buttons when you play on a pad.
 
 - **Your home:** the doors unlock for you (no kicking them in, no police), plus a safe, beds, chairs, wardrobes for your saved outfits, and repair jobs on fixer-uppers.
-- **Life at home:** a drink or a snack from the fridge, a meal at the cooker, a shower or a bath, a workout on the gym equipment, a look in the mirror, TV from the sofa.
+- **Life at home:** a drink or a snack from the fridge, a meal at the cooker, a shower or a bath, a workout on the gym equipment, a look in the mirror.
 - **Your garage:** its real door opens as you drive up. Drive in and press E to park; on foot, E takes a car out.
 - **Your businesses:** staff-only doors open for you, and E at any door locks the place up or opens it again. Hold E there to work a **delivery shift**: take orders to customers' houses for pay and tips.
 
