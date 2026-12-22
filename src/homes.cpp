@@ -2338,7 +2338,7 @@ void standUpNow() {
 // an animation on the player, and the game's scenarios for these (prop_sink_wash_hands, prop_treadmill...) only run for
 // people the world places (tried 2026-12-22: none starts on the player). So, as with sleeping: the screen goes dark, a
 // little time passes, and it's done: a drink heals a quarter, a snack or a meal all of it, a shower, bath or wash takes off
-// blood and dirt, a workout brings your stamina back. A mirror turns the camera round to look at you (E or 8 s ends it).
+// blood and dirt, a workout brings your stamina back. A mirror turns the camera round to look at you (E or 15 s ends it).
 // Sitting on the house's sofa or chair with a TV in front, hold E to watch it (the game's player TV pose). The kinds come
 // from living.txt (names from the public object list of ragetools/vi-data, made by homes\make_living.py). ----
 struct LifeUse { const char* kind; const char* label; const char* tap; const char* hold; float dark; int minutes, holdMinutes; };
@@ -2424,7 +2424,7 @@ void lifeStart(const std::string& kind, bool hold, const Entity& e) {
             const Vector3 o = game::coords(e);
             ENTITY::SET_ENTITY_HEADING(me, std::atan2(-(o.x - at.x), o.y - at.y));  // (headings are radians in this build)
         }
-        g_life = LifeNow{kind, held, util::now(), util::now() + (u->dark > 0 ? u->dark : 8.0), at};
+        g_life = LifeNow{kind, held, util::now(), util::now() + (u->dark > 0 ? u->dark : 15.0), at};  // the mirror: 15 s
         util::log("homes: life: %s (%s) at %.2f %.2f %.2f", kind.c_str(), held ? u->hold : u->tap, at.x, at.y, at.z);
         if (kind == "mirror") {  // the camera turned round, a metre and a bit in front of your face, looking at it
             const float h = game::heading(me);
@@ -4304,13 +4304,15 @@ std::string lab(const std::string& sub, const std::string& arg) {
         if (in < 0) return "not inside a home";
         float bd = 30.f; Vector3 best{}; bool any = false;
         for (const auto& o : doors::poolObjects()) {  // inside: the prompts are only offered in the home
-            if (lifeKind(o.model) != arg || std::fabs(o.at.z - me.z) > 2.5f || !insideHome(g_homes[size_t(in)], o.at)) continue;
+            if (lifeKind(o.model) != arg || std::fabs(o.at.z - me.z) > 9.f || !insideHome(g_homes[size_t(in)], o.at)) continue;  // any floor
             const float d = game::dist(o.at, me);
             if (d < bd) bd = d, best = o.at, any = true;
         }
-        if (!any) return "no " + arg + " within 30 m on this floor";
+        if (!any) return "no " + arg + " within 30 m in this home";
         const float dx = me.x - best.x, dy = me.y - best.y, l = std::max(0.1f, std::hypot(dx, dy));
-        const Vector3 to = game::vec(best.x + dx / l * 1.1f, best.y + dy / l * 1.1f, me.z);
+        Vector3 to = game::vec(best.x + dx / l * 1.1f, best.y + dy / l * 1.1f, best.z + 0.5f);
+        float gz = 0;
+        to.z = game::groundZ(to, &gz) && gz < best.z + 0.5f && gz > best.z - 3.f ? gz + 0.05f : me.z;  // its floor
         jobs::post("lifego", [to, best] {
             ENTITY::SET_ENTITY_COORDS_NO_OFFSET(game::me(), to, FALSE, FALSE, FALSE, -1.0f);
             ENTITY::SET_ENTITY_HEADING(game::me(), std::atan2(-(best.x - to.x), best.y - to.y));
