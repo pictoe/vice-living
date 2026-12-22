@@ -1840,7 +1840,7 @@ namespace build { void forgetHome(const std::string& id); std::string houseName(
 // ---- living in a home (2026-12-15): things in the house are used where they are, with D-pad right (E on a keyboard,
 // which the game's own bindings give D-pad right). The phone apps only shop. Tap to use; some things also take a hold.
 namespace {
-enum class Use { DoorIn, DoorOut, Safe, Bed, Job, Piece, PutDown, HouseSeat, Wardrobe, Pet, BizDoor, Deliver };
+enum class Use { DoorIn, DoorOut, Safe, Bed, Job, Piece, PutDown, HouseSeat, Wardrobe, Pet, BizDoor, Deliver, Activity };
 struct Spot { Use kind; Vector3 at; float radius; int home, arg; std::string label, tap, hold; float heading = 0; bool seen = true; int piece = -1; Entity e{}; };
 std::vector<Spot> g_spots;
 double g_spotsAt = 0;
@@ -2332,6 +2332,126 @@ void standUpNow() {
     util::log("homes: standing up to carry the seat, at %.2f %.2f %.2f", g_sitFrom.x, g_sitFrom.y, g_sitFrom.z);
 }
 
+
+// ---- Life at home (v1.17): the house's own things to use. Look at a fridge, sink, shower, bath, mirror, cooker, gym
+// equipment or stereo in your home and press E (some take a hold too): the game's own scenario plays for a while, and some
+// do something. A drink heals a quarter, a snack or a cooked meal all of it, a shower or bath washes off blood and dirt.
+// Sitting on a sofa or chair of the house with a TV in front, hold E to watch it. The kinds come from living.txt (names
+// from the public object list of ragetools/vi-data, made by homes\make_living.py). E again stops; walking off ends it. ----
+struct LifeUse { const char* kind; const char* label; const char* tap; const char* tapScen; const char* hold; const char* holdScen; float secs; bool atObject; };
+const LifeUse kLife[] = {
+    {"fridge", "Fridge", "Grab a drink", "stand_drink", "Grab a snack", "stand_eat_handheldfood", 10.f, false},
+    {"stove", "Cooker", "Cook a meal", "stand_clean_counter", "", "", 15.f, false},
+    {"sink", "Sink", "Wash up", "prop_sink_wash_hands", "", "", 8.f, false},
+    {"shower", "Shower", "Take a shower", "prop_beachshower_wash", "", "", 12.f, false},
+    {"bath", "Bath", "Wash up", "prop_sink_wash_hands", "", "", 10.f, false},
+    {"mirror", "Mirror", "Check yourself out", "stand_mirror_tall", "Selfie", "stand_mirror_selfie", 8.f, false},
+    {"treadmill", "Treadmill", "Work out", "prop_treadmill", "", "", 25.f, true},
+    {"benchpress", "Weight bench", "Work out", "prop_benchpress_lift", "", "", 25.f, true},
+    {"bike", "Exercise bike", "Work out", "prop_exercisebike", "", "", 25.f, true},
+    {"dumbbell", "Dumbbells", "Lift weights", "stand_dumbbell_frontraises", "", "", 20.f, false},
+    {"stereo", "Stereo", "Dance", "stand_dance_latin_med", "Dance (hip hop)", "stand_dance_hiphop_med", 0.f, false},
+};
+const LifeUse* lifeUse(const std::string& kind) {
+    for (const LifeUse& u : kLife) if (kind == u.kind) return &u;
+    return nullptr;
+}
+const std::map<uint64_t, std::string>& lifeKinds() {
+    static std::map<uint64_t, std::string> m;
+    static bool made = false;
+    if (made) return m;
+    made = true;
+    for (const std::string& raw : util::readLines(util::dataDir() + L"living.txt")) {
+        if (raw.empty() || raw[0] == '#') continue;
+        const auto f = util::split(raw, '|');
+        if (f.size() >= 2) m[util::modelKey(util::trim(f[1]))] = util::trim(f[0]);
+    }
+    util::log("homes: %zu things to use at home known (living.txt)", m.size());
+    return m;
+}
+std::string lifeKind(uint64_t key) {
+    const auto& m = lifeKinds();
+    const auto it = m.find(key);
+    return it == m.end() ? std::string() : it->second;
+}
+struct LifeNow { std::string kind; bool hold = false; double started = 0, until = 0; Vector3 at{}; };
+LifeNow g_life;
+bool lifeActive() { return !g_life.kind.empty(); }
+void lifeDone(bool finished) {
+    if (!lifeActive()) return;
+    const std::string kind = g_life.kind;
+    const bool held = g_life.hold;
+    g_life = LifeNow{};
+    const Ped me = game::me();
+    TASK::CLEAR_PED_TASKS(me, TRUE, FALSE);
+    if (!finished) { util::log("homes: life: %s stopped", kind.c_str()); return; }
+    const int mx = ENTITY::GET_ENTITY_MAX_HEALTH(me, FALSE), hp = ENTITY::GET_ENTITY_HEALTH(me);
+    auto heal = [&](int add) { if (mx > 0 && hp < mx) ENTITY::SET_ENTITY_HEALTH(me, std::min(mx, hp + add), Entity{}, FALSE, FALSE); };
+    std::string what;
+    if (kind == "fridge") { heal(held ? mx : mx / 4); what = held ? "That hit the spot" : "Refreshing"; }
+    else if (kind == "stove") { heal(mx); what = "A good meal: fully healed"; }
+    else if (kind == "shower" || kind == "bath" || kind == "sink") {
+        PED::CLEAR_PED_BLOOD_DAMAGE(me);
+        PED::CLEAR_PED_ENV_DIRT(me);
+        if (kind != "sink") PED::CLEAR_PED_WETNESS(me);
+        what = kind == "sink" ? "Washed up" : "Clean again";
+    } else if (kind == "treadmill" || kind == "benchpress" || kind == "bike" || kind == "dumbbell") { heal(mx / 10); what = "Good workout"; }
+    if (!what.empty()) util::notify("%s", what.c_str());
+    util::log("homes: life: %s done (%s), health %d -> %d of %d", kind.c_str(), held ? "hold" : "tap", hp, ENTITY::GET_ENTITY_HEALTH(me), mx);
+}
+void lifeStart(const std::string& kind, bool hold, const Entity& e) {
+    const LifeUse* u = lifeUse(kind);
+    if (!u) return;
+    const char* scen = hold && *u->holdScen ? u->holdScen : u->tapScen;
+    jobs::post("life", [kind, hold, e, scen, u] {
+        const Ped me = game::me();
+        Vector3 at = game::coords(me);
+        float hd = game::heading(me);
+        if (game::exists(e)) {
+            const Vector3 o = game::coords(e);
+            if (u->atObject) at = o, hd = game::heading(e);
+            else hd = std::atan2(-(o.x - at.x), o.y - at.y) * 57.29578f;  // face it
+        }
+        TASK::CLEAR_PED_TASKS_IMMEDIATELY(me, FALSE, TRUE);
+        WAIT(100);
+        TASK::TASK_START_SCENARIO_AT_POSITION(me, util::joaat(scen), at, hd, -1, FALSE, u->atObject ? TRUE : FALSE, 0, -1.0f, FALSE);
+        g_life = LifeNow{kind, hold, util::now(), u->secs > 0 ? util::now() + u->secs : 0, at};
+        util::log("homes: life: %s (%s) at %.2f %.2f %.2f facing %.0f", kind.c_str(), scen, at.x, at.y, at.z, hd);
+    });
+}
+// UI fiber: the time is up, or you walked off
+void lifeTick(double now) {
+    if (!lifeActive() || now - g_life.started < 1.5) return;
+    if (g_life.until > 0 && now >= g_life.until) { const double u = g_life.until; g_life.until = 0; (void)u; jobs::post("life done", [] { lifeDone(true); }); return; }
+    if (game::dist(game::coords(game::me()), g_life.at) > 2.0f) g_life = LifeNow{}, util::log("homes: life: walked off");
+}
+// A TV in front of the seat you're on: the object list within 7 m, in the half you face
+double g_tvAt = 0;
+bool g_tvNear = false;
+bool tvInFront(double now) {
+    if (now - g_tvAt < 2.0) return g_tvNear;
+    g_tvAt = now, g_tvNear = false;
+    const Vector3 me = game::coords(game::me());
+    const float h = game::heading(game::me()) * 0.0174533f, fx = -std::sin(h), fy = std::cos(h);
+    for (const auto& o : doors::poolObjects()) {
+        const float dx = o.at.x - me.x, dy = o.at.y - me.y, d = std::hypot(dx, dy);
+        if (d > 7.f || d < 0.8f || std::fabs(o.at.z - me.z) > 3.f || (dx * fx + dy * fy) / d < 0.4f) continue;
+        if (lifeKind(o.model) == "tv") { g_tvNear = true; break; }
+    }
+    return g_tvNear;
+}
+void watchTv() {
+    jobs::post("watch tv", [] {
+        const Ped me = game::me();
+        const Vector3 at = g_seatSpot;
+        const float hd = game::heading(me);
+        TASK::CLEAR_PED_TASKS_IMMEDIATELY(me, FALSE, TRUE);
+        WAIT(100);
+        TASK::TASK_START_SCENARIO_AT_POSITION(me, util::joaat("sit_sofa_middle_watchtv"), at, hd, -1, TRUE, TRUE, 0, -1.0f, FALSE);
+        g_seatedAt = util::now();
+        util::log("homes: life: watching TV from %.2f %.2f %.2f", at.x, at.y, at.z);
+    });
+}
 void putAwayItems(const std::string& prefix) {
     for (auto it = g_jobItems.begin(); it != g_jobItems.end();) {
         if (prefix.empty() || it->first.rfind(prefix, 0) == 0) { game::deleteEntity(it->second); it = g_jobItems.erase(it); }
@@ -2388,6 +2508,11 @@ void rebuildSpots(double now) {
     // got up some other way (IS_PED_USING_ANY_SCENARIO says no while sitting like this, so: a metre from the seat)
     if (game::exists(g_seatedEnt) && now - g_seatedAt > 3.0 && game::dist(me, g_seatSpot) > 1.0f) g_seatedEnt = Entity{};
     if (game::vehicle().valid()) return;
+    if (lifeActive()) {  // doing something at home: E stops it
+        const LifeUse* u = lifeUse(g_life.kind);
+        g_spots.push_back({Use::Activity, me, 3.f, -1, -1, u ? u->label : "", "Stop", ""});
+        return;
+    }
     const int in = homeYouAreIn();
     for (int i = 0; i < int(g_homes.size()); ++i) {
         Home& h = g_homes[size_t(i)];
@@ -2476,7 +2601,7 @@ void rebuildSpots(double now) {
                 bool seatMine = false;
                 for (const Piece& pc : g_pieces) seatMine = seatMine || (game::exists(pc.e) && pc.e == g_seatedEnt);
                 if (game::exists(g_seatedEnt) && !seatMine) {  // sitting on one of the house's seats: getting up is always on offer
-                    Spot sp{Use::HouseSeat, me, 1.6f, i, -1, build::houseName(game::modelOf(g_seatedEnt)), "Stand up", ""};
+                    Spot sp{Use::HouseSeat, me, 1.6f, i, -1, build::houseName(game::modelOf(g_seatedEnt)), "Stand up", tvInFront(now) ? "Watch TV" : ""};
                     if (sp.label == "The house's own") sp.label = "Seat";
                     sp.e = g_seatedEnt;
                     g_spots.push_back(sp);
@@ -2502,6 +2627,11 @@ void rebuildSpots(double now) {
                         Spot sp{Use::HouseSeat, game::vec(end[0], end[1], end[2]), 1.6f, i, -1, nm == "The house's own" ? "Seat" : nm, seatedOn(se) ? "Stand up" : "Sit down", ""};
                         sp.e = se;
                         g_spots.push_back(sp);
+                    } else if (!mine && game::exists(se) && ENTITY::IS_ENTITY_AN_OBJECT(se) && ENTITY::IS_ENTITY_VISIBLE(se) && lifeUse(lifeKind(game::modelOf(se)))) {
+                        const LifeUse* u = lifeUse(lifeKind(game::modelOf(se)));  // something of the house's to use (v1.17)
+                        Spot sp{Use::Activity, game::vec(end[0], end[1], end[2]), 2.2f, i, -1, u->label, u->tap, u->hold};
+                        sp.e = se;
+                        g_spots.push_back(sp);
                     } else if (!mine && game::exists(se) && ENTITY::IS_ENTITY_AN_OBJECT(se) && ENTITY::IS_ENTITY_VISIBLE(se) && bedKeys().count(game::modelOf(se))) {
                         // the house's own bed (2026-12-18: only beds you bought could be slept in, though the house's chairs could be sat on)
                         Spot sp{Use::Bed, game::vec(end[0], end[1], end[2]), 2.2f, i, -1, "Bed",
@@ -2519,7 +2649,11 @@ void rebuildSpots(double now) {
                         else if (isSeat(g_pieces[size_t(k)]))  // a chair or sofa: sit on it; hold to move it
                             g_spots.push_back({Use::Piece, seatedOn(g_pieces[size_t(k)].e) ? me : g_pieces[size_t(k)].at, 1.6f, i, k, g_pieces[size_t(k)].label,  // sitting: on you
                                                seatedOn(g_pieces[size_t(k)].e) ? "Stand up" : "Sit down", "Pick up and move"});
-                        else
+                        else if (const LifeUse* u = lifeUse(lifeKind(g_pieces[size_t(k)].key))) {  // yours to use (v1.17); hold moves it
+                            Spot sp{Use::Activity, g_pieces[size_t(k)].at, 1.8f, i, -1, g_pieces[size_t(k)].label, u->tap, "Pick up and move"};
+                            sp.e = g_pieces[size_t(k)].e, sp.piece = k;
+                            g_spots.push_back(sp);
+                        } else
                             g_spots.push_back({Use::Piece, g_pieces[size_t(k)].at, 1.6f, i, k, g_pieces[size_t(k)].label, "Pick up and move",
                                                hangable(g_pieces[size_t(k)]) ? "Turn it round" : ""});  // a frame may hang back to front
         } else if (in < 0 && !rented(h)) {
@@ -2577,7 +2711,13 @@ void act(const Spot& sp, bool hold) {
             jobs::post("job end", [] { g_working = false; });  // after the job (jobs run one at a time)
             break;
         }
+        case Use::Activity:
+            if (lifeActive()) { jobs::post("life stop", [] { lifeDone(false); }); break; }
+            if (hold && sp.piece >= 0) { g_selPiece = sp.piece; pickUp(sp.piece); break; }
+            lifeStart(lifeKind(game::modelOf(sp.e)), hold, sp.e);
+            break;
         case Use::HouseSeat:
+            if (seatedOn(sp.e) && hold) { watchTv(); break; }
             if (seatedOn(sp.e)) standUp();
             else sitOnSeat(sp.e, sp.label);
             break;
@@ -3652,6 +3792,7 @@ void frame(double now) {
     notePad();
     if (!g_loaded) return;
     homeWanted(now);
+    lifeTick(now);
     doors::tick(now);  // your homes' and businesses' real doors: open for you
     static double goneAt = 0;
     if (now - goneAt > 0.5) goneAt = now, build::keepGone(now);
@@ -4089,7 +4230,8 @@ std::string lab(const std::string& sub, const std::string& arg) {
             ++n;
             if (game::dist(o.at, me) > r) continue;
             const auto it = names.find(o.model);
-            const std::string nm = it != names.end() ? it->second : util::fmt("%016llX", (unsigned long long)o.model);
+            std::string nm = it != names.end() ? it->second : util::fmt("%016llX", (unsigned long long)o.model);
+            if (!lifeKind(o.model).empty()) nm = "[" + lifeKind(o.model) + "] " + nm;  // something to use at home (v1.17)
             if (filt[0] && util::lower(nm).find(util::lower(filt)) == std::string::npos) continue;
             ++count[nm];
         }
@@ -4097,6 +4239,39 @@ std::string lab(const std::string& sub, const std::string& arg) {
         for (const auto& c : count) out += c.second > 1 ? util::fmt("%s x%d, ", c.first.c_str(), c.second) : c.first + ", ";
         return out;
     }
+    if (sub == "lifego") {  // lifego KIND: next to the nearest thing of that kind on your floor within 30 m, facing it (tests, v1.17)
+        const Vector3 me = game::coords(game::me());
+        float bd = 30.f; Vector3 best{}; bool any = false;
+        for (const auto& o : doors::poolObjects()) {
+            if (lifeKind(o.model) != arg || std::fabs(o.at.z - me.z) > 2.5f) continue;
+            const float d = game::dist(o.at, me);
+            if (d < bd) bd = d, best = o.at, any = true;
+        }
+        if (!any) return "no " + arg + " within 30 m on this floor";
+        const float dx = me.x - best.x, dy = me.y - best.y, l = std::max(0.1f, std::hypot(dx, dy));
+        const Vector3 to = game::vec(best.x + dx / l * 1.1f, best.y + dy / l * 1.1f, me.z);
+        jobs::post("lifego", [to, best] {
+            ENTITY::SET_ENTITY_COORDS_NO_OFFSET(game::me(), to, FALSE, FALSE, FALSE, -1.0f);
+            ENTITY::SET_ENTITY_HEADING(game::me(), std::atan2(-(best.x - to.x), best.y - to.y) * 57.29578f);
+        });
+        return util::fmt("going to the %s at %.1f %.1f %.1f (%.1f m)", arg.c_str(), best.x, best.y, best.z, bd);
+    }
+    if (sub == "lifeuse") {  // lifeuse KIND [hold]: use the nearest thing of that kind within 4 m, as its prompt does (tests)
+        const auto a = util::split(arg, ' ');
+        const Vector3 me = game::coords(game::me());
+        float bd = 4.f; Vector3 best{}; bool any = false;
+        for (const auto& o : doors::poolObjects())
+            if (lifeKind(o.model) == a[0] && game::dist(o.at, me) < bd) bd = game::dist(o.at, me), best = o.at, any = true;
+        if (!any) return "no " + a[0] + " within 4 m";
+        const LifeUse* u = lifeUse(a[0]);
+        if (!u) return "nothing to do with a " + a[0];
+        const bool hold = a.size() > 1 && a[1] == "hold";
+        // no entity handle from the object list: face the point, and for things used in place, stand where it is
+        jobs::post("lifeuse", [best] { ENTITY::SET_ENTITY_HEADING(game::me(), std::atan2(-(best.x - game::coords(game::me()).x), best.y - game::coords(game::me()).y) * 57.29578f); });
+        lifeStart(a[0], hold, Entity{});
+        return util::fmt("using the %s %.1f m away (%s)", a[0].c_str(), bd, hold ? u->hold : u->tap);
+    }
+    if (sub == "life") return lifeActive() ? util::fmt("doing: %s", g_life.kind.c_str()) : std::string("doing nothing");
     if (sub == "nocoll") {  // nocoll [R]: objects round you that a ray only meets when it doesn't skip things without collision (testing #9's clothes)
         const float r = arg.empty() ? 8.f : float(atof(arg.c_str()));
         jobs::post("nocoll", [r] {

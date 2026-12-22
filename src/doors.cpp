@@ -275,6 +275,20 @@ std::string lab(const std::string& sub, const std::string& arg) {
             }
         return "no such door";
     }
+    if (sub == "stepto") {  // stepto: to the nearest door of a business of yours within 40 m, a metre out, facing it (tests)
+        const Vector3 me = game::coords(game::me());
+        for (const Door& d : around(me, 40.f)) {
+            if ((!lockable(d) && !g_changed.count(d.id)) || biz::placeOfDoor(d.at) < 0 || homes::doorIsYours(d.at)) continue;
+            const float dx = me.x - d.at.x, dy = me.y - d.at.y, l = std::max(0.1f, std::hypot(dx, dy));
+            const Vector3 to = game::vec(d.at.x + dx / l * 1.0f, d.at.y + dy / l * 1.0f, d.at.z);
+            jobs::post("stepto", [to, d] {
+                ENTITY::SET_ENTITY_COORDS_NO_OFFSET(game::me(), to, FALSE, FALSE, FALSE, -1.0f);
+                ENTITY::SET_ENTITY_HEADING(game::me(), std::atan2(-(d.at.x - to.x), d.at.y - to.y) * 57.29578f);
+            });
+            return util::fmt("stepping to door %016llX at %.1f %.1f %.1f", (unsigned long long)d.id, d.at.x, d.at.y, d.at.z);
+        }
+        return "no door of a business of yours within 40 m";
+    }
     if (sub == "togglehere") {  // the business you're at: locked or unlocked, as its door's prompt does it
         const int p = biz::placeOfDoor(game::coords(game::me()));
         if (p < 0) return "not at a business of yours";
