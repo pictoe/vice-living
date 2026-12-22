@@ -47,6 +47,7 @@ struct Home {
     bool mission = false;  // a story mission takes place here: not sold (kMissionPlaces)
     std::vector<Room> roomList;
     int blip = 0;
+    bool blipMine = false;  // the blip drawn is the owned kind
 };
 // A piece of furniture in one of your homes. stored: in the home's storage (bought, not placed yet, or put away), not in the
 // world. house: one of the house's own things you moved or put away (its model is "0x<key>"; it can't be sold).
@@ -728,10 +729,12 @@ void refund(int64_t amount) {
 void updateBlips() {
     if (!engine::blips::available()) return;
     for (Home& h : g_homes) {
-        const bool want = owned(h) || g_showForSale;
+        const bool want = owned(h) || g_showForSale || g_ini.geti("map." + h.id, 0) == 1;  // (v1.18, #9: one home for sale shown from the phone)
         if (!want) { if (h.blip) engine::blips::remove(h.blip); continue; }
         const bool mine = owned(h);
         if (h.blip && !engine::blips::exists(h.blip)) h.blip = 0;
+        if (h.blip && mine != h.blipMine) engine::blips::remove(h.blip);  // bought or sold: the other kind of blip
+        if (!h.blip) h.blipMine = mine;
         if (!h.blip) {
             h.blip = engine::blips::addAt(toVec3(centre(h)), util::joaat(mine ? "blip_style_safehouse" : "blip_style_store"));
             engine::blips::setIcon(h.blip, util::joaat(mine ? "blip_safehouse" : "blip_app_property"));
@@ -5155,13 +5158,13 @@ std::string phoneJson() {
         const Home& h = g_homes[i];
         if (h.mission && !owned(h)) continue;
         s += util::fmt("%s{\"id\":%s,\"name\":%s,\"kind\":%s,\"area\":%s,\"region\":%s,\"rooms\":%d,\"m2\":%.0f,\"price\":%lld,\"fixer\":%lld,\"owned\":%s,\"repair\":%d,\"sells\":%lld,"
-                       "\"rent\":%lld,\"rented\":%s,\"story\":%s}",
+                       "\"rent\":%lld,\"rented\":%s,\"story\":%s,\"map\":%s}",
                        n++ ? "," : "", phone::js(h.id).c_str(), phone::js(h.label).c_str(), phone::js(h.kind).c_str(), phone::js(h.district).c_str(),
                        phone::js(h.region).c_str(), h.rooms, h.area, (long long)h.price, (long long)(h.price * 60 / 100), owned(h) ? "true" : "false",
                        owned(h) ? condition(h) : 100, (long long)(owned(h) ? sellsFor(h) : 0), (long long)rentOf(h), rented(h) ? "true" : "false",
-                       h.mission ? "true" : "false");
+                       h.mission ? "true" : "false", g_ini.geti("map." + h.id, 0) == 1 ? "true" : "false");
     }
-    s += "],\"furniture\":[";
+    s += util::fmt("],\"saleMap\":%s,\"furniture\":[", g_showForSale ? "true" : "false");
     for (size_t i = 0; i < g_furn.size(); ++i)
         s += util::fmt("%s{\"id\":%s,\"name\":%s,\"cat\":%s,\"price\":%d}", i ? "," : "", phone::js(g_furn[i].model).c_str(),
                        phone::js(g_furn[i].label).c_str(), phone::js(g_furn[i].cat).c_str(), g_furn[i].price);
@@ -5183,6 +5186,10 @@ void dropRearrangeWait() {
 }
 std::string phoneAct(const std::string& act, const std::string& id) {
     if (!g_loaded) load();
+    if (act == "salemap") {  // (v1.18, issue #9) every home for sale on the map, or none
+        g_showForSale = !g_showForSale, g_ini.seti("show_for_sale", g_showForSale ? 1 : 0), saveIni(), updateBlips();
+        return g_showForSale ? "Homes for sale are on the map" : "Homes for sale are off the map";
+    }
     if (act == "rearrange") {
         const int in = homeYouAreIn();
         if (in < 0 || !owned(g_homes[size_t(in)])) return "Go inside one of your homes first";
@@ -5207,6 +5214,11 @@ std::string phoneAct(const std::string& act, const std::string& id) {
     if (act == "fixer") { buy(i, true); return "Buying " + h.label + " as a fixer-upper"; }
     if (act == "look" || act == "enter") { enter(i, false); return "Going inside " + h.label; }
     if (act == "go") { leave(i); return "Going to " + h.label; }
+    if (act == "map") {  // (v1.18, issue #9) this one on the map, or off it
+        const bool on = g_ini.geti("map." + h.id, 0) != 1;
+        g_ini.seti("map." + h.id, on ? 1 : 0), saveIni(), updateBlips();
+        return on ? h.label + " is on the map" : h.label + " is off the map";
+    }
     if (act == "sell") { sell(i); return "Selling " + h.label; }
     if (act == "rent" || act == "unrent") {
         if (!owned(h)) return "It isn't yours";

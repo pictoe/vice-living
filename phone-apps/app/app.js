@@ -284,6 +284,7 @@ function garagesView(h) {
       b += `<div class="price">${money(x.price)}</div>` +
         btn('Buy · ' + money(x.price), `confirm2(this, () => ask('garages','buy',${id},'Buying'), 'Press again to buy')`) +
         btn('Go There', `ask('garages','go',${id},'Going there')`, 'sv-outline') +
+        btn(x.map ? 'Take Off the Map' : 'Show on the Map', `ask('garages','map',${id},'Marking')`, 'sv-outline') +
         '<div class="note">Cars you park in it are kept with their paint and parts, out of the world, till you take them out.</div>';
     }
     return page(x.name, b, bank());
@@ -327,7 +328,8 @@ const VIEWS = {
           btn('Buy · ' + money(x.price), `confirm2(this, () => ask('homes','buy',${id},'Buying'), 'Press again to buy')`) +
           btn('Buy as a fixer-upper · ' + money(x.fixer), `confirm2(this, () => ask('homes','fixer',${id},'Buying'), 'Press again to buy')`, 'sv-outline') +
           btn('Look Inside', `ask('homes','look',${id},'Going inside')`, 'sv-outline') +
-          btn('Go There', `ask('homes','go',${id},'Going there')`, 'sv-outline');
+          btn('Go There', `ask('homes','go',${id},'Going there')`, 'sv-outline') +
+          btn(x.map ? 'Take Off the Map' : 'Show on the Map', `ask('homes','map',${id},'Marking')`, 'sv-outline');
       }
       return page(x.name, b, bank());
     }
@@ -341,6 +343,7 @@ const VIEWS = {
     let b = row('#mine', 'My Homes', mine) + row('#area/*', 'All Listings', homes.length - mine) +
       row('#garages', 'Garages', (C.garages || []).filter((g) => !g.owned && !g.home).length);
     b += '<div class="sec">By Area</div>' + [...reg].map(([k, v]) => row('#area/' + encodeURIComponent(k), k, v.length)).join('');
+    b += btn(C.saleMap ? 'Take Homes For Sale Off the Map' : 'Show All Homes For Sale on the Map', `ask('homes','salemap','','Marking')`, 'sv-outline');
     page('Real Estate', b, bank());
   },
 
@@ -469,7 +472,8 @@ const VIEWS = {
         if (x.up) b += btn('Upgrade · ' + money(x.up) + ' · +20%', `confirm2(this, () => ask('biz','upgrade',${id},'Upgrading'), 'Press again to upgrade')`, 'sv-outline');
         b += btn('Sell for 70%', `confirm2(this, () => ask('biz','sell',${id},'Selling'))`, 'sv-destructive');
       } else {
-        b += btn('Buy · ' + money(x.price), `confirm2(this, () => ask('biz','buy',${id},'Buying'), 'Press again to buy')`) + btn('Go There', `ask('biz','go',${id},'Going there')`, 'sv-outline');
+        b += btn('Buy · ' + money(x.price), `confirm2(this, () => ask('biz','buy',${id},'Buying'), 'Press again to buy')`) + btn('Go There', `ask('biz','go',${id},'Going there')`, 'sv-outline') +
+          btn(x.map ? 'Take Off the Map' : 'Show on the Map', `ask('biz','map',${id},'Marking')`, 'sv-outline');
       }
       return page(x.name, b, bank());
     }

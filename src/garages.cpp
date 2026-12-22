@@ -46,6 +46,7 @@ struct Garage {
     std::string home;  // the home whose lot it's on (homes.txt id): it comes with that home, never sold on its own
     int side = -1;     // the side its design has the roller door on (from the survey): preferred when it's open
     int blip = 0;
+    bool blipMine = false;  // the blip drawn is the owned kind
 };
 std::vector<Garage> g_all;
 util::Ini g_ini;
@@ -219,11 +220,15 @@ void rememberDoor(const Garage& g, Vector3 at, float hd) {
 void updateBlips() {
     if (!engine::blips::available()) return;
     for (Garage& g : g_all) {
-        if (!owned(g)) { if (g.blip) engine::blips::remove(g.blip); continue; }
+        const bool mine = owned(g);
+        if (!mine && g_ini.geti("map." + g.id, 0) != 1) { if (g.blip) engine::blips::remove(g.blip); continue; }  // (v1.18, #9: one for sale shown from the phone)
         if (g.blip && !engine::blips::exists(g.blip)) g.blip = 0;
+        if (g.blip && mine != g.blipMine) engine::blips::remove(g.blip);  // bought or sold: the other kind
         if (!g.blip) {
-            g.blip = engine::blips::addAt(toVec3(centre(g)), util::joaat("blip_style_safehouse"));
+            g.blipMine = mine;
+            g.blip = engine::blips::addAt(toVec3(centre(g)), util::joaat(mine ? "blip_style_safehouse" : "blip_style_store"));
             engine::blips::setIcon(g.blip, util::joaat("blip_car"));
+            if (!mine) engine::blips::setScale(g.blip, 0.7f);
         }
     }
 }
@@ -539,6 +544,7 @@ std::string phoneJson() {
         s += util::fmt("%s{\"id\":%s,\"name\":%s,\"area\":%s,\"region\":%s,\"spaces\":%d,\"price\":%lld,\"owned\":%s,\"sells\":%lld,",
                        i ? "," : "", phone::js(g.id).c_str(), phone::js(g.label).c_str(), phone::js(g.district).c_str(), phone::js(g.region).c_str(),
                        g.spaces, (long long)g.price, mine ? "true" : "false", (long long)(mine && g.home.empty() ? sellsFor(g) : 0));
+        if (g_ini.geti("map." + g.id, 0) == 1) s += "\"map\":true,";
         s += "\"home\":" + phone::js(g.home) + ",\"with\":" + phone::js(g.home.empty() ? std::string() : homes::homeLabel(g.home)) + ",\"cars\":[" + names + "]}";
     }
     return s + "]";
@@ -555,6 +561,11 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         return "Buying " + label;
     }
     if (act == "go") { goTo(i); return "Going to " + label; }
+    if (act == "map") {  // (v1.18, issue #9) this one on the map, or off it
+        const bool on = g_ini.geti("map." + g_all[size_t(i)].id, 0) != 1;
+        g_ini.seti("map." + g_all[size_t(i)].id, on ? 1 : 0), saveIni(), updateBlips();
+        return label + (on ? " is on the map" : " is off the map");
+    }
     if (act == "sell") { sell(i); return "Selling " + label; }
     return "Unknown request";
 }

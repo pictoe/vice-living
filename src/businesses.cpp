@@ -28,6 +28,7 @@ struct Place {
     Vector3 at{};
     int64_t price = 0, income = 0;
     int blip = 0;
+    bool blipMine = false;  // the blip drawn is the owned kind
 };
 std::vector<Place> g_all;
 std::vector<std::string> g_cats;
@@ -256,14 +257,16 @@ float groundUnder(const Place& p) {
 void updateBlips() {
     if (!engine::blips::available()) return;
     for (Place& p : g_all) {
-        const bool want = owned(p);
+        const bool want = owned(p) || g_ini.geti("map." + p.id, 0) == 1;  // (v1.18, #9: one for sale shown from the phone)
+        if (p.blip && engine::blips::exists(p.blip) && owned(p) != p.blipMine) engine::blips::remove(p.blip);  // bought or sold: the other size
+        if (!p.blip || !engine::blips::exists(p.blip)) p.blipMine = owned(p);
         if (p.blip && !engine::blips::exists(p.blip)) p.blip = 0;
         if (!want) { if (p.blip) engine::blips::remove(p.blip), p.blip = 0; continue; }
         if (knownZ(p) == 0.f) learnZ(p, groundUnder(p));
         if (!p.blip && knownZ(p) != 0.f) {
             p.blip = engine::blips::addAt(engine::Vec3{p.at.x, p.at.y, knownZ(p)}, util::joaat("blip_style_store"));
             engine::blips::setIcon(p.blip, util::joaat("blip_app_property"));
-            engine::blips::setScale(p.blip, 0.8f);
+            engine::blips::setScale(p.blip, owned(p) ? 0.8f : 0.6f);
         }
     }
 }
@@ -820,6 +823,7 @@ std::string phoneJson() {
         s += util::fmt("%s{\"id\":%s,\"name\":%s,\"cat\":%s,\"area\":%s,\"price\":%lld,\"income\":%lld,\"owned\":%s", i ? "," : "",
                        phone::js(p.id).c_str(), phone::js(p.name).c_str(), phone::js(shownCat(p.category)).c_str(), phone::js(p.district).c_str(),
                        (long long)p.price, (long long)(owned(p) ? incomeOf(p) : p.income), owned(p) ? "true" : "false");
+        if (g_ini.geti("map." + p.id, 0) == 1) s += ",\"map\":true";
         if (owned(p))  // level, the next upgrade's cost (0: top level), restocked days left, the run under way for it
             s += util::fmt(",\"lvl\":%d,\"up\":%lld,\"boost\":%d,\"rep\":%d,\"prices\":%d,\"mgr\":%s,\"shift\":%s,\"run\":%s", levelOf(p), (long long)upgradeCost(p), boostOf(p), repOf(p), priceOf(p), hasManager(p) ? "true" : "false",
                            phone::js(g_shift.place == int(i) ? (g_shift.stage == 1 ? util::fmt("Order %d of %d: take it to the house in %s", g_shift.order, kOrders, g_shift.area.c_str())
@@ -843,6 +847,11 @@ std::string phoneAct(const std::string& act, const std::string& id) {
     }
     if (act == "sell") { if (g_run.place == i) endRun("sold"); if (g_shift.place == i) endShift("sold"); sell(i); return "Selling " + g_all[size_t(i)].name; }
     if (act == "go") { goTo(i); return "Going to " + g_all[size_t(i)].name; }
+    if (act == "map") {  // (v1.18, issue #9) this one on the map, or off it
+        const bool on = g_ini.geti("map." + id, 0) != 1;
+        g_ini.seti("map." + id, on ? 1 : 0), saveIni(), updateBlips();
+        return g_all[size_t(i)].name + (on ? " is on the map" : " is off the map");
+    }
     if (act == "upgrade") {
         const Place& p = g_all[size_t(i)];
         if (!owned(p)) return "You don't own it";
