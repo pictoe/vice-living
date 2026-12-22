@@ -10,6 +10,7 @@
 // own work animations (hammering, drilling, mopping, sweeping, cleaning windows); furniture from the game's own furniture models, moved
 // by picking it up and carrying it. Your partner (the other lead) can come home and help.
 #include "kerosene.h"
+#include "doors.h"
 // bank.cpp: the link to Leonida Account
 namespace bank { bool linked(); int64_t balance(); int64_t take(int64_t, const std::string&, std::string*); bool add(int64_t, const std::string&); }
 #include "keys.h"
@@ -4064,6 +4065,34 @@ std::string lab(const std::string& sub, const std::string& arg) {
         std::string sl;
         for (int n : savedOutfits(lead)) sl += util::fmt("%s%d", sl.empty() ? "" : ",", n);
         return util::fmt("wardrobe state: %s outfits [%s] last %d new %zu", lead.c_str(), sl.c_str(), wd().geti(lead + ".last", 0), newPieces(lead).size());
+    }
+    if (sub == "objs") {  // objs [R] [FILTER]: every object in the game's object pool within R m, named from our lists (issue #9d)
+        float r = 6.f;
+        char filt[64] = {};
+        sscanf(arg.c_str(), "%f %63s", &r, filt);
+        static std::map<uint64_t, std::string> names;
+        if (names.empty()) {
+            for (const std::string& raw : util::readLines(util::dataDir() + L"objects.txt")) {
+                if (raw.empty() || raw[0] == '#') continue;
+                const auto f = util::split(raw, '|');
+                if (f.size() >= 2) names[f.size() >= 3 && f[2].rfind("0x", 0) == 0 ? strtoull(f[2].c_str(), nullptr, 16) : util::modelKey(f[1])] = f[1];
+            }
+            for (const Furn& f : g_furn) names[util::modelKey(f.model)] = f.model;
+        }
+        const Vector3 me = game::coords(game::me());
+        std::map<std::string, int> count;
+        int n = 0;
+        for (const auto& o : doors::poolObjects()) {
+            ++n;
+            if (game::dist(o.at, me) > r) continue;
+            const auto it = names.find(o.model);
+            const std::string nm = it != names.end() ? it->second : util::fmt("%016llX", (unsigned long long)o.model);
+            if (filt[0] && util::lower(nm).find(util::lower(filt)) == std::string::npos) continue;
+            ++count[nm];
+        }
+        std::string out = util::fmt("%d objects; ", n);
+        for (const auto& c : count) out += c.second > 1 ? util::fmt("%s x%d, ", c.first.c_str(), c.second) : c.first + ", ";
+        return out;
     }
     if (sub == "nocoll") {  // nocoll [R]: objects round you that a ray only meets when it doesn't skip things without collision (testing #9's clothes)
         const float r = arg.empty() ? 8.f : float(atof(arg.c_str()));
