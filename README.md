@@ -1,10 +1,10 @@
 # Vice Living
 
-Two mods for GTA VI on PC: **Vice Living**, which puts seven shopping apps on the game's own phone and lets you live in what you buy, and the **Character Creator**, a menu that gives Jason and Lucia a new face, skin, eyes and body parts.
+**Live in Vice City.** Buy homes, furniture, garages, businesses, cars, boats, aircraft, clothes and pets from the game's own phone, then live in them: rearrange your home Sims-style, park in your own garage, lock up your own shop.
 
-They're separate: install either one, or both.
+A mod for GTA VI on PC. Optional extra in the same release: the **Character Creator** (new faces, skin, eyes and body parts for Jason and Lucia).
 
-**[Download](../../releases/latest)** · [Install](#install) · [What's in it](#vice-living) · [Character Creator](#character-creator) · [Problems?](#problems) · [Changelog](CHANGELOG.md)
+**[⬇ Download the latest release](../../releases/latest)** · [Quick start](#quick-start) · [What you need](#what-you-need) · [How to play](#how-to-play) · [Troubleshooting](#troubleshooting) · [Changelog](CHANGELOG.md) · [Full manual](vice-living/README.md)
 
 <p align="center">
   <img src="docs/img/realestate.jpg" width="19%" alt="Real Estate app on the in-game phone">
@@ -14,104 +14,106 @@ They're separate: install either one, or both.
   <img src="docs/img/boutique.jpg" width="19%" alt="Boutique app">
 </p>
 
-## Download
+## Quick start
 
-Get the zips from the [latest release](../../releases/latest):
+1. Close the game.
+2. Download **ViceLiving.zip** from the [latest release](../../releases/latest) and unzip it anywhere.
+3. Double-click **Install.cmd** and give it your runner's folder: the one with `vodka.exe` (or your runner) and a `mods` folder in it. You can also drag that folder onto `Install.cmd`.
+4. Start the game, open the phone (**D-pad up** or the **Up arrow**) and find the seven Vice Living apps on its last home page (with VISE 0.6 to 0.8: behind VISE's **Next Page** tile).
 
-| Zip | What's in it |
+That's it. The installer works out where everything goes, checks every file, and keeps your homes, cars and furniture when you update. It never touches the game's own files.
+
+<details><summary><b>Rather drag and drop?</b></summary>
+
+The zip is laid out like your runner's folder. Copy its `mods`, `plugins` and `scripts` folders into the runner's folder (where `vodka.exe` is) and say yes to merging.
+
+| Your setup | Where `ViceLiving.asi` and the `ViceLiving` folder go |
 |---|---|
-| **ViceLiving.zip** | The mod, its data, every photo the phone apps show, and `Install.cmd`. |
-| **CharacterCreator.zip** | The mod and its parts catalogue. |
-| **ViceLiving-ReVIve-loader.zip** | Only for [Project ReVIve](https://github.com/VictoryX-dev/Revive): the loader it needs. |
+| `ViceHook.dll` is in your `mods` folder | `mods\` (as in the zip) |
+| No `ViceHook.dll` in `mods` (VISE's own ViceHook bridge, VISE 0.8 and newer) | `plugins\`: move them there from `mods\` |
+
+Copied only `mods`? That works too: on the first start Vice Living puts its two small helper files in place itself and asks you to restart the game once.
+</details>
 
 ## What you need
 
-- The game running on PC through VODKA (or another runner) with **ViceHook** 0.3.2 or newer (tested up to 0.14.2), which loads `.asi` mods from the runner's `mods\` folder.
-- VISE's installer (0.8.0) asks you to move `mods\ViceHook.dll` out. Either way works: with ViceHook 0.14.2 in `mods\`, or without it, when VISE's own bridge runs Vice Living from `plugins\` (`Install.cmd` sees this and picks the folder). The whole mod was tested both ways.
-- For Vice Living's phone apps: VISE 0.5.2 or newer (tested up to 0.8.0) and [phone-kit](https://github.com/dazacode/phone-kit) 0.3.0.
+| | Needed for | Tested with |
+|---|---|---|
+| **A runner** that loads `.asi` mods, such as [VODKA](https://github.com/skuza-oss/vodka) | everything | VODKA 0.7.7 |
+| **ViceHook** in `mods\`, *or* VISE's own ViceHook bridge | loading Vice Living | ViceHook 0.3.2 (Kerosene's) and 0.14.2; VISE 0.8 and 0.9.5's bridge |
+| **[VISE](https://github.com/letilav0/VISE)** 0.6 or newer | the phone apps | VISE 0.6.0, 0.8.0 and 0.9.5 |
+| **Microsoft Edge WebView2** | drawing the apps | built into Windows 10 and 11 |
 
-Kerosene doesn't need to be installed: the parts of it the mods use are built into them.
+You **don't** need phone-kit or Kerosene: everything Vice Living uses from them is built in. If you have them installed for other mods, leave them; they run side by side.
 
-## Install
+## How to play
 
-**Vice Living**
+**The phone is the shop.** Open it (**D-pad up** / **Up arrow**). In an app: **D-pad** / **arrow keys** to move, **A** / **Enter** to choose, **B** / **R** to go back.
 
-1. Close the game and unzip **ViceLiving.zip**.
-2. Drag your runner folder (the one with `mods\` in it, such as `vodka-win64`) onto **Install.cmd**, or double-click it and type the folder.
-
-It copies the mod, checks every file, and puts the seven apps on the phone (on the home screen's next page with VISE 0.9.5 or newer; behind its **Next Page** tile with an older VISE). Updating works the same way and keeps your homes, furniture, cars and garages.
-
-<details><summary>Installing by hand</summary>
-
-1. Copy what's in the zip's `mods` folder (`ViceLiving.asi` and the `ViceLiving` folder) into the runner's `mods\` folder, or into `plugins\` when only VISE's bridge is there (no `ViceHook.dll` in `mods\`).
-2. Install the apps with Python 3: `python phone-apps\install.py <runner folder>`. It writes them to `scripts\phone_kit\apps\living-*`, with their photos.
-3. Python skips the phone-kit fixes `Install.cmd` makes (see [Problems](#problems)).
-</details>
-
-**Character Creator:** unzip **CharacterCreator.zip** and copy what's in its `mods` folder into the runner's `mods\` folder.
-
-## Vice Living
-
-Six apps on the iFruit phone. The phone is the shop: you buy, sell and travel there. Everything else happens in the world: look at something and press **E** or **D-pad right** (hold for the second action).
-
-| App | What you do with it |
+| App | What you can do |
 |---|---|
-| **Real Estate** | Buy a home outright or as a cheaper fixer-upper, look inside first, go there, rent it out for daily rent, sell for 70%. **Garages:** about 140 house garages no mission uses, with photos. A garage on a home's lot comes with the home. |
-| **Cars** | Buy any car; it's delivered beside you and kept with its paint and parts. Bring any of your cars to you, or go to the garage it's parked in. Each has a marker on the map. Sell it for 60% of what you paid. A wrecked car comes back through an insurance claim. |
-| **Furniture** | Over 1,800 pieces, by room. They go into your home's storage. |
-| **Rearrange House** | A free camera over your home, as in The Sims. Move, turn, colour and put away anything, the house's own furniture too. Buy mode puts the real piece at the crosshair. |
-| **Businesses** | Each pays its income into BuckMe every in-game day. Upgrade one three times (+20% each), or do a restock run to a supplier and back for +50% over three days. |
-| **Boutique** | Every piece of the wardrobe (about 4,800, the ones no store sells too), Jason's and Lucia's, each with a photo of it worn. Put it on at a wardrobe at home. |
-| **Pets** | 56 animals, from 31 dog breeds to cats, parrots, iguanas, tortoises and farm animals. Name it, and rename it any time. It lives at your home, or up to three follow you and ride in your car. Pet it with E. The bigger dogs and the bull fight on your side; pets can't be hurt. |
+| **Real Estate** | Buy homes outright or as cheaper fixer-uppers, look inside first, rent them out, sell for 70%. Also about 140 garages. |
+| **Cars** | Buy any car, bike, boat, helicopter or plane, delivered near you. Bring your vehicles to you, go to them, sell them, claim insurance, and open the **Mod Shop**. |
+| **Furniture** | Over 1,800 pieces, delivered to your home's storage. |
+| **Rearrange House** | A free camera over your home, as in The Sims: buy, move, turn, recolour or store anything, the house's own furniture too. |
+| **Businesses** | Shops, bars, clubs, motels and more that pay you every in-game day. Upgrade them and do restock runs. |
+| **Boutique** | Every piece of clothing in the game (about 4,800), with a photo of each worn. |
+| **Pets** | 56 animals to keep at home or take with you; the big dogs fight on your side. |
 
-**At home:** the front door, a wall safe for your cash, beds to sleep in (the house's own too), a repair tool for each fixer-upper job, every chair and sofa to sit on, and wardrobes: tap to change into your next saved outfit, hold to save what you wear (8 outfits each for Jason and Lucia; hair and face stay as they are).
+**Everything else happens in the world.** Look at something and a prompt shows what you can do. Press **E** (or **D-pad right**) to use it, and hold it for the second action. Prompts show your controller's buttons when you play on a pad.
 
-**Garages:** drive up to the door and press E / D-pad right to park. On foot at the door, E takes a car out (hold for the next one).
+- **Your home:** the doors unlock for you (no kicking them in, no police), plus a safe, beds, chairs, wardrobes for your saved outfits, and repair jobs on fixer-uppers.
+- **Your garage:** its real door opens as you drive up. Drive in and press E to park; on foot, E takes a car out.
+- **Your businesses:** staff-only doors open for you, and E at any door locks the place up or opens it again.
 
-**Rearrange House keys:** Backspace / D-pad down undoes; Home / D-pad up twice puts the house's own things back; F / D-pad right opens Buy mode; V / D-pad left changes colour; G / R3 copies the piece you point at.
+The [full manual](vice-living/README.md) has every key, every feature and how each one works.
 
-**Leonida Account:** with the [Leonida Account](https://github.com/wnonymoux-rgb/leonida-account) bank mod installed (VISE 0.8.0+), its account pays what cash and BuckMe can't, and takes the income BuckMe can't hold.
+## Updating
 
-How each part works: [vice-living/README.md](vice-living/README.md).
+Run the new **Install.cmd** the same way (or drag and drop over the old files). Your homes, furniture, cars, garages, businesses, pets and outfits are kept.
 
-## Character Creator
+## Troubleshooting
 
-Pick a face, skin tone, eyes, lashes, teeth and body parts from any adult character in the game, for Jason or Lucia. The look stays on through cutscenes, respawns and loads. Clothes can be worn in your own colours, and looks can be saved.
-
-**End** opens the menu (on a controller, **RB + D-pad right**).
-
-Your picks and saved looks are written to `mods\CharacterCreator\creator.ini`.
-
-More: [character-creator/README.md](character-creator/README.md).
-
-## Problems?
+About 40 seconds after the game starts, Vice Living checks its own setup and puts a message on screen if anything is missing.
 
 | What happens | What to do |
 |---|---|
-| The phone stays blank or grey after switching apps | Fixed in v1.9 ([#1](../../issues/1)). Run the new `Install.cmd`. |
-| The apps don't show on the phone | VISE and phone-kit must be installed first; then run `Install.cmd` again. With VISE 0.9.5 or newer they're on the home screen's next page (press Down past the last row); with an older VISE, behind its **Next Page** tile. |
-| An app opens but its lists stay empty | Update to v1.11.5 or newer if your game folder is right on a drive (like `E:\VODKA`): phone-kit can't hand the apps their files there ([#3](../../issues/3)). Otherwise run `Install.cmd` again from the runner folder you play from: the apps point at that folder by name. |
-| Nothing happens in game | Check `mods\ViceHook.log` (or `vise.log` on VISE's bridge) for a "Vice Living ready" line. ViceHook 0.3.2 or newer is needed. If VISE's installer moved `mods\ViceHook.dll` away, run `Install.cmd` again: it puts the mod in `plugins\`. |
-| Esc in Rearrange House opens the pause menu, or V the map | Update to v1.11.5 or newer: older versions on VISE's own ViceHook bridge let those keys through to the game. |
-| Nothing goes back a page in a phone app on a keyboard | Update to v1.12 and run `Install.cmd` again: R is the apps' Back (Backspace never was, and Esc opens the pause menu). B does it on a pad. |
+| **No Vice Living apps on the phone** | With VISE 0.9 or newer they're on the last home page: press **Down** past the last row. With VISE 0.6 to 0.8, use the **Next Page** tile. Still none? Run `Install.cmd` again and check that VISE itself loads (a `vise.log` appears in the runner folder). |
+| **The apps open but can't buy anything ("ViceLiving.asi isn't running")** | `ViceLiving.asi` is in the wrong folder for your setup: see the table under [Quick start](#quick-start). Running `Install.cmd` again fixes it. |
+| **An app stays dark** | WebView2 is missing, or an antivirus stopped `ViceLivingPhone.exe`. Pressing the app again restarts it. |
+| **Nothing from Vice Living happens in game** | Look for a `Vice Living ready` line in `mods\ViceHook.log` (or in `vise.log` with VISE's bridge). If it isn't there, the mod isn't loaded: check the folder as above. |
+| **Esc opens the pause menu in Rearrange House, or V opens the map** | Update to the latest release: older versions let those keys through to the game on VISE's own bridge. |
 
-**phone-kit fixes:** `Install.cmd` changes three lines in your own `scripts\phone_kit_runtime.luau` (phone-kit 0.3.0), keeping the old file as `phone_kit_runtime.luau.before-vice-living`. An app's frames are let go when you switch apps, and the handset gets 8 seconds instead of 1.5 to show a slow first frame, and R on a keyboard works as the apps' Back (v1.12), as B does on a pad. To leave phone-kit as it is, run `powershell -ExecutionPolicy Bypass -File install.ps1 -NoPhoneKitFix` instead.
+**Found a bug?** [Open an issue](../../issues/new/choose) and include:
+1. what you did, and what happened instead,
+2. your versions: Vice Living, runner (e.g. VODKA 0.8.1), VISE, and whether `ViceHook.dll` is in `mods\`,
+3. the end of `mods\ViceHook.log` (or `vise.log`), and `mods\ViceLiving\ViceLivingPhone.log` if the phone is involved.
 
-Found a bug? [Open an issue](../../issues/new) with what you did and the end of `mods\ViceHook.log`.
+## Character Creator (optional)
+
+Pick a face, skin tone, eyes, lashes, teeth and body parts from any adult character in the game, for Jason or Lucia. The look stays through cutscenes, respawns and loads, and you can save looks. **End** opens the menu (on a pad, **RB + D-pad right**).
+
+It's a separate download, **CharacterCreator.zip**, in the same release, and it now has its own repository too: [pictoe/character-creator](https://github.com/pictoe/character-creator). Vice Living doesn't need it. To install it, copy what's in the zip's `mods` folder into your runner's `mods\` folder. More: [character-creator/README.md](character-creator/README.md).
+
+## Downloads in each release
+
+| Zip | What it is |
+|---|---|
+| **ViceLiving.zip** | The mod, its data, every photo the apps show, and `Install.cmd`. |
+| **CharacterCreator.zip** | Optional: the Character Creator. |
+| **ViceLiving-ReVIve-loader.zip** | Only for [Project ReVIve](https://github.com/VictoryX-dev/Revive): the loader it needs. |
 
 ## Building from source
 
 Everything needed is in this repository. You need Visual Studio's C++ tools (the "Desktop development with C++" workload).
 
 1. Download or clone the repository.
-2. Run `vice-living\build.bat` and `character-creator\build.bat`.
+2. Run `vice-living\build.bat` (and `character-creator\build.bat` for the Character Creator).
 3. Each writes its mod to its own `build\` folder.
-
-Both mods compile in parts of [Kerosene](https://github.com/ACDevkit/Kerosene) (shared helpers, the menu, the clothing engine), which are in the `kerosene` folder. Kerosene doesn't need to be installed to play.
 
 ## Credits and licence
 
-Both mods use Kerosene's code with its developer's permission, under the MIT License, © ACDevkit and the Kerosene contributors (see `kerosene/LICENSE`). Taking money out the game's way uses the removal step and record that the [viper](https://github.com/viper-community/viper) project's bank-balance-editor found; the code is our own. The ViceHook SDK is MIT, © Ethan Aldrich; its native list comes from the GTA VI NativeDB (CC BY 4.0). See `kerosene/README.md`. The phone apps run on VISE and phone-kit.
+Vice Living builds in parts of [Kerosene](https://github.com/ACDevkit/Kerosene) with its developer's permission (MIT License, © ACDevkit and the Kerosene contributors; see `kerosene/LICENSE`). Its phone is a fork of [phone-kit](https://github.com/dazacode/phone-kit) 0.3.0 by dazacode (MIT or Apache-2.0). [Real Garages VI](https://portwatch-vi.xyz/mods/#real-garages-vi) (korpsicle, MIT) showed how to place a delivered boat and where its marina and airfield spots are. Taking money out the game's way uses the removal step that the [viper](https://github.com/viper-community/viper) project's bank-balance-editor found; the code is our own. The ViceHook SDK is MIT, © Ethan Aldrich; its native list comes from the GTA VI NativeDB (CC BY 4.0). The Leonida Account link uses VISE's SDK header (MIT). Full details: [vice-living/README.md#credits](vice-living/README.md#credits).
 
 The photos in ViceLiving.zip are screenshots taken in the game by the mod's own photo studio.
 

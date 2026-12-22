@@ -2,6 +2,23 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.16.1: parked cars stay parked (#10, for real)
+
+### Fixed
+
+- **A car you park comes back (#10).** v1.16 fixed the mod losing track of the car, but the real cause was the game itself. When a mod deletes a car you've driven, the game makes it again 10 to 20 seconds later, where you last left it, as a car nobody owns: that's the copy that showed up with its map marker. It happened here too, every time, once the car had been driven into the garage. Vice Living no longer deletes the car. It moves it out of sight and hands it back to the game, whose own clean-up removes it within a minute, and nothing comes back. The same goes for every other time Vice Living takes one of your cars out of the world: when you go far from it, Bring It Here, insurance and selling.
+
+### For modders
+
+- `garage pool [R]`: every vehicle in the game's own vehicle list within R m. The script's nearby-vehicle list misses some, including the copies from #10.
+- `homes objs [R] [FILTER]`: every object within R m from the game's object list, named where Vice Living knows the model.
+
+### Tested
+
+- #10 with real keys: a car driven into Garage 19 and parked with E made a copy every time on v1.16 (6 of 6), and none with this fix (also after leaving the area and coming back). The test suite now drives the car with real keys, parks it, and checks the game's own vehicle list 25 s later: it fails on v1.16 and passes on v1.16.1.
+- Driving into a garage under your own control works (steered in, E parked it inside).
+- A car you drove, left 900 m away and come back to: one car, not two.
+
 ## v1.16: its own phone, keys to your places, real garage doors, boats, aircraft and a Mod Shop
 - **New: Vice Living has its own phone now.** The apps used to run through phone-kit, and most "the apps don't work" reports (#3, #7, #8) came from how phone-kit was set up or where it looked for files. Vice Living now carries its own copy of that code (a fork of phone-kit, MIT / Apache-2.0, see Credits), so nothing depends on phone-kit's version or setup. phone-kit can stay installed for other mods: the two run side by side.
 - **Drag and drop:** the release zip is laid out like the game folder (`mods\`, `plugins\`, `scripts\`). Copy those folders in and you're done. Copied only `mods\`? `ViceLiving.asi` puts the other two pieces in place itself on the first start and asks for one restart. About 40 seconds in, it checks that everything is in place and says on screen what's missing, if anything. The README's new **Setup** section lists what goes where and what to check.

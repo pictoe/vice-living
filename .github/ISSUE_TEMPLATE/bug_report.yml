@@ -18,8 +18,18 @@ body:
     id: runner
     attributes:
       label: Runner and loader
-      description: e.g. VODKA 0.7.7 with ViceHook 0.3.2, or Project ReVIve dev-2026.12.13-99. For the phone apps, the VISE and phone-kit versions too.
+      description: e.g. VODKA 0.8.1 with VISE 0.9.5, or Project ReVIve dev-2026.12.13-99. Include the VISE version for anything about the phone.
     validations: { required: true }
+  - type: dropdown
+    id: setup
+    attributes:
+      label: Where is ViceLiving.asi?
+      description: Look in your runner folder (where vodka.exe is).
+      options:
+        - "mods\\ (and ViceHook.dll is in mods\\ too)"
+        - "plugins\\ (no ViceHook.dll in mods\\: VISE's own bridge)"
+        - "I don't know / I used Install.cmd"
+    validations: { required: false }
   - type: textarea
     id: what
     attributes:
@@ -30,5 +40,5 @@ body:
     id: log
     attributes:
       label: The end of the log
-      description: The last 50 lines or so of `mods\ViceHook.log` in your runner folder, right after it happened. For phone app problems, `phone_kit_host.log` too.
+      description: The last 50 lines or so of `mods\ViceHook.log` in your runner folder (or `vise.log` if there's no ViceHook.log), right after it happened. For phone app problems, also any lines with `ViceLiving` from `vise.log`, and `mods\ViceLiving\ViceLivingPhone.log` if it exists.
       render: text
