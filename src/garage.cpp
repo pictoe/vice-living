@@ -873,7 +873,16 @@ bool takeOut(int i, Vector3 at, float heading) {
                 }
         return true;
     };
-    bool found = false;
+    // room to drive off: 5.5 m clear ahead of the car's middle, along its middle and both sides (v1.18, issue #10: at Garage 1,
+    // Southside the spot down the driveway had a fence a metre past the bonnet). Else the other way round, if that's clear.
+    auto driveRoom = [&](Vector3 p, float gz, float dx, float dy) {
+        for (const float w : {0.f, 0.85f, -0.85f}) {
+            const Vector3 a = game::vec(p.x + sx * w, p.y + sy * w, gz + 0.6f);
+            if (blocked(a, game::vec(a.x + dx * 5.5f, a.y + dy * 5.5f, a.z))) return false;
+        }
+        return true;
+    };
+    bool found = false, flip = false;
     for (float k : {0.f, 3.5f, 7.0f})
         for (float side : {0.f, 3.2f, -3.2f}) {
             if (found) break;
@@ -883,12 +892,18 @@ bool takeOut(int i, Vector3 at, float heading) {
             if (k > 0.f || side != 0.f) {
                 if (!game::groundZ(game::vec(p.x, p.y, p.z + 2.f), &gz) || std::fabs(gz - at.z) > 1.0f || !clearTo(p)) continue;
                 if (!roomAt(p, gz)) { util::log("garage: take out: no room for the car at (%.1f, %.1f)", p.x, p.y); continue; }
+                if (!driveRoom(p, gz, fx, fy)) {
+                    if (!driveRoom(p, gz, -fx, -fy)) { util::log("garage: take out: no way to drive off from (%.1f, %.1f)", p.x, p.y); continue; }
+                    flip = true;
+                    util::log("garage: take out: facing the other way at (%.1f, %.1f): blocked ahead", p.x, p.y);
+                }
             } else {  // the spot itself too (v1.18, issue #10): Garage 1, Southside has scaffolding in the middle of the room
                 if (!game::groundZ(game::vec(p.x, p.y, p.z + 1.5f), &gz) || std::fabs(gz - at.z) > 1.0f) gz = at.z - 0.3f;
                 if (!roomAt(p, gz)) { util::log("garage: take out: something in the way at the spot itself (%.1f, %.1f)", p.x, p.y); continue; }
             }
             at = p, found = true;
         }
+    if (found && flip) heading += 3.14159265f;
     if (!found && !vehicles::spotFor(g_cars[size_t(i)].key, &at, &heading)) return false;
     if (!make(i, at, heading)) return false;
     Car& c = g_cars[size_t(i)];

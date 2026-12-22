@@ -2789,7 +2789,7 @@ void act(const Spot& sp, bool hold) {
 // the game's own, in interior entity sets: switched on or off as a whole, never one by one (the clothes have no collision and
 // the game hands none of them to a script). ViceLiving\mess-sets.txt names the sets that are mess, per interior (found by
 // switching each set of every home design the other way and naming what came and went: tools\make_mess_sets.py). Rearrange
-// House's T (L3) tidies the home you're in: those sets go off and stay off; again, the mess is back.
+// House's T (View on a pad) tidies the home you're in: those sets go off and stay off; again, the mess is back.
 namespace {
 const std::map<std::string, std::vector<uint32_t>>& messSets() {
     static std::map<std::string, std::vector<uint32_t>> m;
@@ -3600,7 +3600,7 @@ void act(int vk) {
     if (vk == 'F' || vk == VK_GAMEPAD_DPAD_RIGHT) return g_resetArmed = 0, shopOpen();
     if (vk == 'V' || vk == VK_GAMEPAD_DPAD_LEFT) return g_resetArmed = 0, recolour();
     if (vk == 'G' || vk == VK_GAMEPAD_RIGHT_THUMBSTICK_BUTTON) return g_resetArmed = 0, shopCopy();
-    if (vk == 'T' || vk == VK_GAMEPAD_LEFT_THUMBSTICK_BUTTON) {  // tidy up (v1.18, issue #9d), or the mess back
+    if (vk == 'T' || vk == VK_GAMEPAD_VIEW) {  // tidy up (v1.18, issue #9d), or the mess back (not L3: held, it flies faster)
         g_resetArmed = 0;
         const int hi = g_home;
         jobs::post("tidy", [hi] { say(tidyToggle(hi)); g_tidyAt = 0; });
@@ -3730,7 +3730,7 @@ void draw() {
         const int n = int(stored().size());
         line = (game::exists(g_hover) ? K("A", "Enter / Click") + ": move it      " + K("D-pad left", build::keyName('V')) + ": colour      " + K("R3", build::keyName('G')) + ": buy another      " + K("X", "Delete") + ": put it in storage      " : std::string()) +
                K("D-pad right", build::keyName('F')) + ": buy      " + K("Y", "Tab") + util::fmt(": storage (%d)      ", n) + (g_undo.empty() ? std::string() : K("D-pad down", "Backspace") + ": undo      ") +
-               (g_tidyState == 1 ? K("L3", keyName('T')) + ": tidy up      " : g_tidyState == 2 ? K("L3", keyName('T')) + ": the mess back      " : std::string()) +
+               (g_tidyState == 1 ? K("View", keyName('T')) + ": tidy up      " : g_tidyState == 2 ? K("View", keyName('T')) + ": the mess back      " : std::string()) +
                (util::now() < g_resetArmed ? K("D-pad up", "Home") + " AGAIN: put the house's things back      " : houseMoved() > 0 ? K("D-pad up", "Home") + ": the house's things back      " : std::string()) + K("B", "Esc") + ": done";
     }
     if (!line.empty()) {
@@ -3928,7 +3928,7 @@ bool padInUse() { return g_padLast; }
 std::string padNames(const std::string& xbox) {
     if (util::padFamily() != 1) return xbox;
     static const std::pair<const char*, const char*> kPs[] = {{"A", "Cross"}, {"B", "Circle"}, {"X", "Square"}, {"Y", "Triangle"}, {"LB", "L1"},
-                                                              {"RB", "R1"}, {"LT", "L2"}, {"RT", "R2"}};
+                                                              {"RB", "R1"}, {"LT", "L2"}, {"RT", "R2"}, {"View", "Create"}};
     std::string out, word;
     auto flush = [&] {
         std::string w = word;
