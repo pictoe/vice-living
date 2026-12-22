@@ -1884,6 +1884,7 @@ bool g_working = false;                         // a job is under way: its item 
 bool g_useWas = false;
 double g_useSince = 0;
 bool g_holdFired = false;
+std::atomic<bool> g_freshPress{false};  // a press onKey saw begin (the frame lets its hold fire again)
 double g_fadeUntil = 0, g_fadeStart = 0;
 const char* kSafeName = "prop_am_rob_safe_reinforced_medium_01a";
 
@@ -3953,9 +3954,20 @@ void onKey(DWORD key, BOOL wasDown, BOOL isUp) {
     if (build::key(key, wasDown, isUp)) return;  // Rearrange House has them
     if (key == 0xC7 || key == 0xC8) { g_shoulder = !isUp; return; }  // RB, LB
     if (key != 'E' && key != 0xCE) return;
-    if (!isUp && (!g_keyDown || util::now() - g_keyDownAt > 10.0)) {  // (a lost key-up clears after 10 s) not the event's was-down flag: it sometimes calls a fresh press a repeat
-        if (g_shoulder || GetAsyncKeyState(VK_CONTROL) < 0 || GetAsyncKeyState(VK_MENU) < 0) return;
-        g_keyDownAt = util::now(), g_keyDown = true;
+    static double lastDown = 0;  // the last down event, repeats too
+    const double now = util::now();
+    // A press while we still think it's held: a fresh one when no down came for 1.2 s (a lost key-up; v1.18: the sink and the
+    // shift door sometimes ignored E and hold E though the prompt was on screen). Not the event's was-down flag: it sometimes
+    // calls a fresh press a repeat. Key repeat comes every ~30 ms after a first delay of up to 1 s.
+    const bool stale = g_keyDown && now - lastDown > 1.2;
+    if (!isUp) lastDown = now;
+    if (!isUp && (!g_keyDown || stale || now - g_keyDownAt > 10.0)) {
+        if (stale) util::log("homes: %s pressed while it was still down from %.1f s ago (a lost key-up): a fresh press", key == 'E' ? "E" : "D-pad right", now - g_keyDownAt);
+        if (g_shoulder || GetAsyncKeyState(VK_CONTROL) < 0 || GetAsyncKeyState(VK_MENU) < 0) {
+            util::log("homes: %s ignored: %s held", key == 'E' ? "E" : "D-pad right", g_shoulder ? "LB or RB" : "Ctrl or Alt");
+            return;
+        }
+        g_keyDownAt = now, g_keyDown = true, g_freshPress = true;
     } else if (isUp && g_keyDown) {
         g_keyDown = false;
         if (util::now() - g_keyDownAt < 0.7) g_tapQueued = true;
@@ -4112,7 +4124,7 @@ void frame(double now) {
     }  // at work: nothing to offer until it's done
     if (garages::frame(now)) {  // at your garage's door: E / D-pad right is the garage's
         const bool gtap = g_tapQueued.exchange(false);
-        if (g_keyDown && !g_useWas) g_holdFired = false;
+        if ((g_keyDown && !g_useWas) || g_freshPress.exchange(false)) g_holdFired = false;
         bool ghold = false;
         if (g_keyDown && !g_holdFired && now - g_keyDownAt > 0.7) g_holdFired = true, ghold = true;
         garages::use(gtap && !g_holdFired, ghold);
@@ -4160,6 +4172,8 @@ void frame(double now) {
     }
     if (g_carrying >= 0)
         for (const Spot& sp : g_spots) if (sp.kind == Use::PutDown) best = &sp;
+    for (const Spot& sp : g_spots)  // at the customer's door on a shift: Hand over, wherever the camera looks (the idle camera too)
+        if (sp.kind == Use::Deliver && g_carrying < 0) { best = &sp; bx = 0.5f, by = 0.55f; break; }
     if (lifeActive())  // at the mirror (the camera turned round) or the like: Stop, wherever the camera looks
         for (const Spot& sp : g_spots)
             if (sp.kind == Use::Activity) { best = &sp; bx = 0.5f, by = 0.55f; break; }
@@ -4171,7 +4185,29 @@ void frame(double now) {
                 if (!game::worldToScreen(game::vec(me.x, me.y, me.z + 0.4f), &bx, &by) || bx < 0.1f || bx > 0.9f || by < 0.1f || by > 0.9f) bx = 0.5f, by = 0.55f;
                 break;
             }
-    if (best && best->kind != Use::PutDown) {
+    // The game's idle camera (it comes on when you stand still a while) hides what you look at: the prompt you had before it
+    // stays while you haven't moved, so E and hold E still do it (v1.18: E at a door, a sink, did nothing under it). Only a
+    // spot that's still there: its own fresh text (a shift's "End the shift").
+    static Spot idleKeep{};
+    static bool idleKeepOk = false;
+    static Vector3 idleKeepMe{};
+    bool idleKept = false;
+    // a press often ends the idle camera, and the camera comes back somewhere else: the kept prompt holds on 1.5 s after it
+    // ends, and while a press that began by then is held (for hold E)
+    static bool wasCinematic = false;
+    static double cinematicEnd = -100;
+    if (wasCinematic && !cinematic) cinematicEnd = now;
+    wasCinematic = cinematic;
+    const bool grace = !cinematic && !best && (now - cinematicEnd < 1.5 || (g_keyDown && g_keyDownAt < cinematicEnd + 1.5 && g_keyDownAt > cinematicEnd - 600));
+    if (!cinematic && !grace) {
+        idleKeepOk = best != nullptr;
+        if (best) idleKeep = *best, idleKeepMe = me;
+    } else if (!best && idleKeepOk && std::hypot(me.x - idleKeepMe.x, me.y - idleKeepMe.y) < 0.6f && std::fabs(me.z - idleKeepMe.z) < 1.f) {
+        for (const Spot& sp : g_spots)
+            if (sp.kind == idleKeep.kind && sp.home == idleKeep.home && sp.arg == idleKeep.arg && sp.piece == idleKeep.piece &&
+                sp.e == idleKeep.e && sp.label == idleKeep.label) { best = &sp; idleKept = true; break; }
+    } else if (!best) idleKeepOk = false;
+    if (best && best->kind != Use::PutDown && !idleKept) {
         drawRect(bx - 0.003f, by - 0.005f, 0.006f, 0.010f, 0xFFFFFFC0);
         drawText(best->label.c_str(), bx, by + 0.008f, 0.017f, 0xFFFFFFE0, 1);
     }
@@ -4185,9 +4221,15 @@ void frame(double now) {
         drawText(line.c_str(), 0.5f, 0.769f, 0.022f, 0xFFFFFFFF, 1);
     }
     const bool tap = g_tapQueued.exchange(false);
-    if (g_keyDown && !g_useWas) g_holdFired = false;
+    static bool heldNothing = false;  // logged once a press: held with nothing to hold for
+    if ((g_keyDown && !g_useWas) || g_freshPress.exchange(false)) g_holdFired = false, heldNothing = false;
     if (best && g_keyDown && !best->hold.empty() && !g_holdFired && now - g_keyDownAt > 0.7) g_holdFired = true, act(*best, true);
+    else if (g_keyDown && !g_holdFired && !heldNothing && now - g_keyDownAt > 0.7) {
+        heldNothing = true;
+        util::log("homes: %s held: %s%s", useKey().c_str(), best ? "no hold here, at " : "nothing on offer", best ? best->label.c_str() : (cinematic ? " (the idle camera shows)" : ""));
+    }
     if (best && tap && !g_holdFired) act(*best, false);
+    else if (tap && !best) util::log("homes: %s tapped: nothing on offer%s", useKey().c_str(), cinematic ? " (the idle camera shows)" : "");
     g_useWas = g_keyDown;
 }
 
@@ -4726,7 +4768,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
         lifeStart(a[0], hold, Entity{});
         return util::fmt("using the %s %.1f m away (%s)", a[0].c_str(), bd, hold ? u->hold : u->tap);
     }
-    if (sub == "prompt") return g_promptNow.empty() ? std::string(CAM::IS_CINEMATIC_CAM_RENDERING() ? "no prompt (the idle camera is showing)" : "no prompt") : "on screen: " + g_promptNow;  // tests: what E would do now
+    if (sub == "prompt") return g_promptNow.empty() ? std::string(CAM::IS_CINEMATIC_CAM_RENDERING() ? "no prompt (the idle camera is showing)" : "no prompt") : "on screen: " + g_promptNow + (CAM::IS_CINEMATIC_CAM_RENDERING() ? " (kept under the idle camera)" : "");  // tests: what E would do now
     if (sub == "scene") {  // scene NAME [place]: play a scenario where you stand (at position, or "place": in place); 2.5 s on, log if it runs
         const auto a = util::split(arg, ' ');
         const std::string name = a.empty() ? "" : a[0];
