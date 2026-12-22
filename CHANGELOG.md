@@ -2,6 +2,39 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.17: run your businesses, live in your home
+
+### New: running a business
+
+- **Delivery shifts.** At a door of a business you own, hold **E** / **D-pad right** to work a shift. You start with the first order: a red marker shows the customer's house, 0.3 to 1.5 km away. Get out at the driveway and press **E** to hand it over, then go back for the next one, five in a shift. Each order pays into the business's takings, with a 30% tip if you're early. Late orders pay half, and a customer gives up 5 minutes after the time. The food place delivers food, the gas station a can of fuel, the shop its shopping.
+- **A rating for every business**, 0 to 5 stars, 3 to start. It moves the business's income from 30% less to 20% more. Orders on time, restocks, upgrades and good reviews raise it; late or dropped orders, bad reviews and break-ins lower it. The app shows it on the business's page.
+- **Prices:** low, normal or high, on the business's page. Low makes 15% less and customers like it; high makes 20% more and they grumble. The rating moves a little every day either way.
+- **Managers.** Hire one on the business's page: they restock it whenever its stock runs out, for a quarter of its income.
+- **Something happens** about one day in four: a glowing or a bad review, a break-in that takes half the day's takings (none at a place you've locked up at its door), or a health inspection at a restaurant or bar (pass it with an upgrade or a manager).
+
+### New: life at home
+
+- **The home's own things work.** Look at one and press **E**: the **fridge** for a drink (hold at the house's own fridge for a snack), the **cooker** to cook a meal, the **sink** to wash up, the **shower** or **bath** to wash off blood and dirt, a **treadmill**, **weight bench**, **exercise bike** or **dumbbells** to work out. Drinks, snacks and meals heal you; a workout brings your stamina back. The screen goes dark for a moment and a little time passes, as when you sleep: this version of the game can't play those animations on the player yet.
+- **Mirrors:** the camera turns round so you can see yourself for 15 seconds. **E** again, or walking off, puts it back sooner.
+- A fridge, cooker, sink, shower, bath or mirror you buy in the Furniture app works the same way; holding the button moves it.
+
+### Fixed
+
+- At a business's door, the **lock** prompt could flicker or not show while you looked at the middle of the door: it only counted when you looked near the hinge. It now shows wherever on the door you look.
+
+### Changed
+
+- The Character Creator's code has its own repository now, [pictoe/character-creator](https://github.com/pictoe/character-creator). **CharacterCreator.zip** is still in every Vice Living release, as an optional download.
+
+### For modders
+
+- `living.txt`: the things you can use at home, by kind (`fridge|mint_fridge_com_01a`). Made by `homes\make_living.py` from the public object list of [ragetools/vi-data](https://github.com/ragetools/vi-data).
+- `biz shift ID`, `biz shift`, `biz shift end`, `biz deliver`, `biz rep ID`, `biz event KIND`; `homes lifego KIND`, `homes lifeuse KIND [hold]`, `homes life`, `homes prompt` (what E would do now), `homes scene NAME [place]`; `doors stepto`. `homes objs` marks things you can use with their kind.
+
+### Thanks
+
+The ideas for shifts, managers and events came from other mods on [Portwatch](https://portwatch-vi.xyz/mods/): Blue Collar Jobs by kingofkfcjamal (delivery jobs with an early bonus), tcat's AIO (running a business at its counter) and Dirty Money (break-ins). Their code isn't used: Vice Living's is its own.
+
 ## v1.16.1: parked cars stay parked (#10, for real)
 
 ### Fixed
