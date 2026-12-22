@@ -115,10 +115,14 @@ int boostOf(const Place& p) { return std::max(0, g_ini.geti("boost." + p.id, 0))
 constexpr int kRepStart = 30;
 int repOf(const Place& p) { return std::min(50, std::max(0, g_ini.geti("rep." + p.id, kRepStart))); }
 void addRep(const Place& p, int d) { g_ini.seti("rep." + p.id, std::min(50, std::max(0, repOf(p) + d))); }
+// Prices (v1.17), as The Sims' markup: low makes 15% less but customers like it (+0.1 star each payday), high makes 20% more
+// and they grumble (-0.1 star each payday). 0 low, 1 normal, 2 high.
+int priceOf(const Place& p) { return std::min(2, std::max(0, g_ini.geti("price." + p.id, 1))); }
+const char* priceName(int k) { return k == 0 ? "Low" : k == 2 ? "High" : "Normal"; }
 std::string starsText(int rep) { return util::fmt("%d.%d stars", rep / 10, rep % 10); }
 int64_t upgradeCost(const Place& p) { return levelOf(p) >= kMaxLevel ? 0 : (p.price / 4 * (levelOf(p) + 1) + 2500) / 5000 * 5000; }
 int64_t incomeOf(const Place& p) {
-    const int64_t base = p.income * (100 + 20 * levelOf(p)) / 100 * (70 + repOf(p)) / 100;
+    const int64_t base = p.income * (100 + 20 * levelOf(p)) / 100 * (70 + repOf(p)) / 100 * (priceOf(p) == 0 ? 85 : priceOf(p) == 2 ? 120 : 100) / 100;
     return (boostOf(p) > 0 ? base * 3 / 2 : base) / 100 * 100;
 }
 int64_t dailyTotal() {
@@ -156,6 +160,7 @@ void payday() {
     for (Place& p : g_all) {
         if (!owned(p)) continue;
         ++n;
+        if (priceOf(p) != 1) addRep(p, priceOf(p) == 0 ? 1 : -1);  // how the customers take its prices
         if (boostOf(p) > 0) {  // a restock lasts kBoostDays paydays
             g_ini.seti("boost." + p.id, boostOf(p) - 1);
             if (boostOf(p) == 0) util::notify("%s needs restocking: its extra income has run out", p.name.c_str());
@@ -222,7 +227,7 @@ void sell(int i) {
         Place& p = g_all[size_t(i)];
         if (!owned(p)) return;
         const int64_t back = _atoi64(g_ini.get("paid." + p.id, std::to_string(p.price)).c_str()) * 70 / 100;
-        for (const char* k : {"own.", "paid.", "lvl.", "boost.", "rep."}) g_ini.set(std::string(k) + p.id, "");
+        for (const char* k : {"own.", "paid.", "lvl.", "boost.", "rep.", "price."}) g_ini.set(std::string(k) + p.id, "");
         saveIni();
         if (bank::linked()) homes::refundBank(back);  // a sale isn't income: BuckMe, what it can't take into the bank account
         else deposit(back);
@@ -754,7 +759,7 @@ std::string phoneJson() {
                        phone::js(p.id).c_str(), phone::js(p.name).c_str(), phone::js(shownCat(p.category)).c_str(), phone::js(p.district).c_str(),
                        (long long)p.price, (long long)(owned(p) ? incomeOf(p) : p.income), owned(p) ? "true" : "false");
         if (owned(p))  // level, the next upgrade's cost (0: top level), restocked days left, the run under way for it
-            s += util::fmt(",\"lvl\":%d,\"up\":%lld,\"boost\":%d,\"rep\":%d,\"shift\":%s,\"run\":%s", levelOf(p), (long long)upgradeCost(p), boostOf(p), repOf(p),
+            s += util::fmt(",\"lvl\":%d,\"up\":%lld,\"boost\":%d,\"rep\":%d,\"prices\":%d,\"shift\":%s,\"run\":%s", levelOf(p), (long long)upgradeCost(p), boostOf(p), repOf(p), priceOf(p),
                            phone::js(g_shift.place == int(i) ? (g_shift.stage == 1 ? util::fmt("Order %d of %d: take it to the house in %s", g_shift.order, kOrders, g_shift.area.c_str())
                                                                                      : util::fmt("Order %d of %d done: back here for the next", g_shift.order, kOrders)) : std::string()).c_str(),
                            phone::js(g_run.place == int(i) ? (g_run.stage == 1 ? "Pick up the supplies at " + g_run.supName : "Bring the supplies back here") : std::string()).c_str());
@@ -784,6 +789,14 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         if (!no.empty()) return no;
         upgrade(i);
         return "Upgrading " + p.name;
+    }
+    if (act == "price0" || act == "price1" || act == "price2") {
+        const Place& p = g_all[size_t(i)];
+        if (!owned(p)) return "You don't own it";
+        g_ini.seti("price." + p.id, act[5] - '0'), saveIni();
+        util::log("businesses: %s prices set to %s", p.name.c_str(), priceName(priceOf(p)));
+        ui::refresh();
+        return util::fmt("%s prices: %s. It makes %s a day now.", p.name.c_str(), priceName(priceOf(p)), homes::moneyText(incomeOf(p)).c_str());
     }
     if (act == "restock") return g_shift.place >= 0 ? "Finish your delivery shift first" : startRun(i);
     if (act == "cancelrun") { if (g_run.place != i) return "No run under way for it"; endRun("cancelled"); return "Restock run cancelled"; }

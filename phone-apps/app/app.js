@@ -455,12 +455,15 @@ const VIEWS = {
         // v1.17: rating and delivery shifts (worked at the business's door, not here)
         const rep = x.rep == null ? 30 : x.rep, pct = rep - 30;
         b += `<div class="line">Rating ${'★'.repeat(Math.floor(rep / 10))}${rep % 10 >= 5 ? '½' : ''} ${(rep / 10).toFixed(1)} of 5 · income ${pct >= 0 ? '+' : ''}${pct}%</div>`;
+        const pr = x.prices == null ? 1 : x.prices;
+        b += `<div class="line">Prices: ${['Low', 'Normal', 'High'][pr]}${pr === 0 ? ' · 15% less, customers like it (+0.1 star a day)' : pr === 2 ? ' · 20% more, customers grumble (-0.1 star a day)' : ''}</div>`;
         if (x.shift) b += `<div class="note">Delivery shift: ${esc(x.shift)}. Follow the marker on the map.</div>`;
         else b += `<div class="note">Work a delivery shift: hold E (D-pad right on a pad) at one of its doors. Orders on time raise its rating, and its income with it.</div>`;
         if (x.run) b += `<div class="note">Restock run: ${esc(x.run)}. Follow the pink van on the map.</div>`;
         b += btn('Go There', `ask('biz','go',${id},'Going there')`);
         if (x.run) b += btn('Cancel the run', `confirm2(this, () => ask('biz','cancelrun',${id},'Cancelling'), 'Press again to cancel')`, 'sv-outline');
         else if (!x.boost) b += btn('Restock run · +50% for 3 days', `ask('biz','restock',${id},'Starting')`, 'sv-outline');
+        b += [0, 1, 2].filter((k) => k !== pr).map((k) => btn(`Set prices ${['low', 'normal', 'high'][k]}`, `ask('biz','price${k}',${id},'Setting prices')`, 'sv-outline')).join('');
         if (x.up) b += btn('Upgrade · ' + money(x.up) + ' · +20%', `confirm2(this, () => ask('biz','upgrade',${id},'Upgrading'), 'Press again to upgrade')`, 'sv-outline');
         b += btn('Sell for 70%', `confirm2(this, () => ask('biz','sell',${id},'Selling'))`, 'sv-destructive');
       } else {
