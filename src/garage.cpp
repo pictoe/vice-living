@@ -640,6 +640,29 @@ std::string lab(const std::string& sub, const std::string& arg) {
         PED::SET_PED_INTO_VEHICLE(game::me(), g_cars[size_t(i)].v, -1);
         return "in";
     }
+    if (sub == "steal") {  // steal [R]: into the nearest car off the street within R m (60), as a player taking one (tests, issue #10)
+        const float r = arg.empty() ? 60.f : float(atof(arg.c_str()));
+        const Vector3 me = game::coords(game::me());
+        Vehicle best{};
+        float bd = r;
+        for (const Vehicle& o : game::nearbyVehicles(r, 60)) {
+            if (!game::exists(o) || indexOf(o) >= 0 || game::spawnedByKerosene(o) || ENTITY::IS_ENTITY_DEAD(o) || vehicles::kindOf(game::modelOf(o)) != 0) continue;
+            const float d = game::dist(game::coords(o), me);
+            if (d < bd) bd = d, best = o;
+        }
+        if (!best.valid()) return "no car off the street within " + util::fmt("%.0f m", r);
+        const uint32_t before = uint32_t(ENTITY::GET_ENTITY_POPULATION_TYPE(best));
+        const int mission = ENTITY::IS_ENTITY_A_MISSION_ENTITY(best) ? 1 : 0;
+        jobs::post("steal", [best, before, mission] {
+            const Ped driver = VEHICLE::GET_PED_IN_VEHICLE_SEAT(best, -1);
+            if (game::exists(driver) && driver != game::me()) TASK::CLEAR_PED_TASKS_IMMEDIATELY(driver, FALSE, FALSE);  // out of the way
+            PED::SET_PED_INTO_VEHICLE(game::me(), best, -1);
+            WAIT(2000);
+            util::log("garage: steal: %s, type %u mission %d before; now type %u mission %d", modelName(game::modelOf(best)).c_str(), before, mission,
+                      uint32_t(ENTITY::GET_ENTITY_POPULATION_TYPE(best)), ENTITY::IS_ENTITY_A_MISSION_ENTITY(best) ? 1 : 0);
+        });
+        return "taking a " + modelName(game::modelOf(best)) + util::fmt(" %.0f m away", bd);
+    }
     if (sub == "away") {  // away R: your cars parked within R m of you go off the street (Bring It Here brings them): the tests' driveway
         const float r = arg.empty() ? 30.f : float(atof(arg.c_str()));
         const Vector3 me = game::coords(game::me());
@@ -771,7 +794,10 @@ std::string park(const std::string& gid, Vector3 standAt, float standHeading) {
     if (!g_loaded) load();
     Vehicle v = game::vehicle();
     if (!v.valid() || !game::exists(v)) return "Drive a car up to the door";
-    if (ENTITY::GET_ENTITY_POPULATION_TYPE(v) == 8u && !game::spawnedByKerosene(v) && indexOf(v) < 0) return "That's the game's own car for you: it parks at your safehouse";
+    // (v1.18, issue #10) a car you took off the street, and the story's own cars for you, park too: the game counts any
+    // car you've driven as its own (population type 8), so only cars from the shop could be parked before
+    if (ENTITY::GET_ENTITY_POPULATION_TYPE(v) == 8u && !game::spawnedByKerosene(v) && indexOf(v) < 0)
+        util::log("garage: park: a car the game holds (type 8, mission %d, script %08X): it's yours now", ENTITY::IS_ENTITY_A_MISSION_ENTITY(v) ? 1 : 0, uint32_t(ENTITY::GET_ENTITY_SCRIPT(v)));
     if (!(VEHICLE::GET_PED_IN_VEHICLE_SEAT(v, -1) == game::me())) return "Get in the driver's seat";
     if (ENTITY::IS_ENTITY_DEAD(v)) return "It's wrecked: claim it on insurance in the Cars app";
     if (vehicles::kindOf(game::modelOf(v)) != 0) return "Boats and aircraft don't go in a garage: they stay where you leave them";
@@ -857,6 +883,9 @@ bool takeOut(int i, Vector3 at, float heading) {
             if (k > 0.f || side != 0.f) {
                 if (!game::groundZ(game::vec(p.x, p.y, p.z + 2.f), &gz) || std::fabs(gz - at.z) > 1.0f || !clearTo(p)) continue;
                 if (!roomAt(p, gz)) { util::log("garage: take out: no room for the car at (%.1f, %.1f)", p.x, p.y); continue; }
+            } else {  // the spot itself too (v1.18, issue #10): Garage 1, Southside has scaffolding in the middle of the room
+                if (!game::groundZ(game::vec(p.x, p.y, p.z + 1.5f), &gz) || std::fabs(gz - at.z) > 1.0f) gz = at.z - 0.3f;
+                if (!roomAt(p, gz)) { util::log("garage: take out: something in the way at the spot itself (%.1f, %.1f)", p.x, p.y); continue; }
             }
             at = p, found = true;
         }
