@@ -462,8 +462,10 @@ const VIEWS = {
         if (x.run) b += `<div class="note">Restock run: ${esc(x.run)}. Follow the pink van on the map.</div>`;
         b += btn('Go There', `ask('biz','go',${id},'Going there')`);
         if (x.run) b += btn('Cancel the run', `confirm2(this, () => ask('biz','cancelrun',${id},'Cancelling'), 'Press again to cancel')`, 'sv-outline');
-        else if (!x.boost) b += btn('Restock run · +50% for 3 days', `ask('biz','restock',${id},'Starting')`, 'sv-outline');
+        else if (!x.boost && !x.mgr) b += btn('Restock run · +50% for 3 days', `ask('biz','restock',${id},'Starting')`, 'sv-outline');
         b += [0, 1, 2].filter((k) => k !== pr).map((k) => btn(`Set prices ${['low', 'normal', 'high'][k]}`, `ask('biz','price${k}',${id},'Setting prices')`, 'sv-outline')).join('');
+        b += x.mgr ? `<div class="line">Manager: keeps it stocked, takes 25% of its income</div>` + btn('Let the manager go', `confirm2(this, () => ask('biz','fire',${id},'Letting go'), 'Press again to let go')`, 'sv-outline')
+                   : btn('Hire a manager · keeps it stocked · 25%', `confirm2(this, () => ask('biz','hire',${id},'Hiring'), 'Press again to hire')`, 'sv-outline');
         if (x.up) b += btn('Upgrade · ' + money(x.up) + ' · +20%', `confirm2(this, () => ask('biz','upgrade',${id},'Upgrading'), 'Press again to upgrade')`, 'sv-outline');
         b += btn('Sell for 70%', `confirm2(this, () => ask('biz','sell',${id},'Selling'))`, 'sv-destructive');
       } else {
