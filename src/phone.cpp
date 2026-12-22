@@ -10,6 +10,8 @@
 // furniture is made in front of a scripted camera, every home is seen from a drone's height, every business from the
 // street out front. Pictures go to Kerosene\phone\<cars|furniture|homes|biz>\ as JPEGs (the middle of the game window).
 
+#include <fstream>
+#include <iterator>
 #include "kerosene.h"
 
 #include <algorithm>
@@ -811,7 +813,7 @@ void shootBiz(int most) {
     end();
 }
 
-// ---- the game's own phone (phone-kit apps, scripts\phone_kit\apps\kero-*): files they read and append to ----
+// ---- the game's own phone (Vice Living's phone host, v1.16; ViceLivingPhone.exe reads and appends): its files ----
 // catalog.json: every home, piece of furniture, car and business with its price and whether you own it.
 // requests.txt: lines "<seq>|<homes|garage|biz>|<action>|<id>" the apps append; carried out here, on the UI fiber, the
 // way the menu rows do it. results.json: the last request's answer.
@@ -819,76 +821,45 @@ double g_nextCatalog = 3.0, g_nextRequests = 0;
 std::string g_lastCatalog;
 long long g_lastSeq = 0;
 
-// When phone-kit can't give the apps their files (issue #3): phone-kit 0.3.0 finds {mods} and {game} by going up from its
-// own scripts\phone_kit folder, and with the runner right on a drive (E:\VODKA) there's no folder above E:\, so it drops
-// every file an app names ("no file catalog in app.json"). The apps then read copies of catalog.json, clothes.json and
-// results.json from scripts\phone_kit\vice-living\ (phone-kit serves that folder to them as web pages), and send their
-// requests as lines in phone_kit_host.log ("[living-...] VL-REQ <seq>|<what>|<act>|<id>", their phone.log), read below.
-// The runner is the folder above mods\ (or plugins\), where VISE keeps vise.log and phone-kit its log.
-std::wstring runnerDir() {
-    std::wstring d = util::dataDir();   // <runner>\mods\ViceLiving\ (or plugins)
-    for (int up = 0; up < 2; ++up) {
-        if (!d.empty() && (d.back() == L'\\' || d.back() == L'/')) d.pop_back();
-        const size_t k = d.find_last_of(L"\\/");
-        if (k == std::wstring::npos) return std::wstring();
-        d.resize(k);
-    }
-    return d + L"\\";
-}
-std::wstring kitDir() {   // empty: no phone-kit apps of ours in this runner
-    static std::wstring s_dir;
-    static double s_checked = -100.0;
-    const double t = GetTickCount64() / 1000.0;
-    if (t - s_checked < 30.0) return s_dir;
-    s_checked = t;
-    const std::wstring r = runnerDir();
-    s_dir.clear();
-    if (r.empty() || GetFileAttributesW((r + L"scripts\\phone_kit\\apps\\living-realestate").c_str()) == INVALID_FILE_ATTRIBUTES) return s_dir;
-    s_dir = r + L"scripts\\phone_kit\\vice-living\\";
-    CreateDirectoryW(s_dir.c_str(), nullptr);
-    return s_dir;
-}
-void mirrorText(const char* name, const std::string& text) {
-    const std::wstring k = kitDir();
-    if (!k.empty()) util::writeFile(k + util::toWide(name), text);
-}
-void mirrorFile(const char* name) {   // a copy of phone\<name> when it's newer than the one there
-    const std::wstring k = kitDir();
-    if (k.empty()) return;
-    const std::wstring from = file(std::string("phone\\") + name), to = k + util::toWide(name);
-    WIN32_FILE_ATTRIBUTE_DATA a{}, b{};
-    if (!GetFileAttributesExW(from.c_str(), GetFileExInfoStandard, &a)) return;
-    if (GetFileAttributesExW(to.c_str(), GetFileExInfoStandard, &b) && CompareFileTime(&b.ftLastWriteTime, &a.ftLastWriteTime) >= 0) return;
-    const std::wstring tmp = to + L".tmp";
-    if (CopyFileW(from.c_str(), tmp.c_str(), FALSE)) MoveFileExW(tmp.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING);
-}
-
 void writeCatalog() {
     int64_t b[4] = {};
     const bool money = wallet::balances(b) == wallet::Result::Ok;
     const std::string s = "{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() + "," + garages::phoneJson() + "," + pets::phoneJson() +
                           util::fmt(",\"cash\":%lld,\"bank\":%lld,\"leonida\":%lld}", money ? (long long)b[0] : -1LL, money ? (long long)b[1] : -1LL,
                                     (long long)bank::balance());  // Leonida Account's balance, -1 without it (bank.cpp)
-    mirrorFile("clothes.json");
-    mirrorFile("pets.json");
+    static bool s_shopFile = false;  // the Mod Shop's list (v1.16) is there from the start: written when it opens
+    if (!s_shopFile) {
+        s_shopFile = true;
+        dirs();
+        if (!util::fileExists(file("phone\\modshop.json"))) util::writeFile(file("phone\\modshop.json"), "{\"seq\":0,\"kinds\":[]}");
+    }
     if (s == g_lastCatalog) return;
     g_lastCatalog = s;
     dirs();
     util::writeFile(file("phone\\catalog.json"), s);
-    mirrorText("catalog.json", s);
 }
 // Going somewhere waits until the phone is put away (issue #2, v1.11.1): a teleport with the phone in your hand takes it out
-// of the hand, phone-kit closes its app ("the phone is not in the player's hand") and the game's phone stays on screen and
+// of the hand, the phone closes its app ("the phone is not in the player's hand") and the game's phone stays on screen and
 // won't put away. So Look Inside / Go There are held and run once the phone has been away for a moment.
 struct Trip { std::string what, act, id; double at = 0, awaySince = 0; };
 Trip g_trip;
 bool travels(const std::string& what, const std::string& act) {
-    return (what == "homes" && (act == "look" || act == "enter" || act == "go")) || ((what == "biz" || what == "garages") && act == "go");
+    return (what == "homes" && (act == "look" || act == "enter" || act == "go")) || ((what == "biz" || what == "garages" || what == "garage") && act == "go");
 }
+}  // namespace
+}  // namespace phone
+namespace modshop {  // modshop.cpp (v1.16): the Mod Shop in the Cars app
+std::string phoneAct(const std::string& act, const std::string& id);
+void tick(double now, bool phoneOut);
+bool open();
+}
+namespace phone {
+namespace {
 std::string dispatch(const std::string& what, const std::string& act, const std::string& id) {
     return what == "homes" ? homes::phoneAct(act, id) : what == "garage" ? garage::phoneAct(act, id)
          : what == "biz" ? biz::phoneAct(act, id) : what == "clothes" ? clothes::phoneAct(act, id)
-         : what == "garages" ? garages::phoneAct(act, id) : what == "pets" ? pets::phoneAct(act, id) : std::string("Unknown request");
+         : what == "garages" ? garages::phoneAct(act, id) : what == "pets" ? pets::phoneAct(act, id)
+         : what == "shop" ? modshop::phoneAct(act, id) : std::string("Unknown request");
 }
 bool phoneOut() { return PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(game::me(), FALSE) != FALSE; }
 void tripTick(double now) {
@@ -932,7 +903,6 @@ bool handleRequest(const std::string& raw, double now) {
     util::log("phone app: %s %s %s: %s", what.c_str(), act.c_str(), id.c_str(), r.c_str());
     const std::string res = util::fmt("{\"seq\":%lld,\"text\":%s}", seq, js(r).c_str());
     util::writeFile(file("phone\\results.json"), res);
-    mirrorText("results.json", res);
     return true;
 }
 
@@ -948,49 +918,15 @@ void readRequests(double now) {
     }
 }
 
-// The apps' requests when phone-kit gave them no files (see kitDir): new lines of phone_kit_host.log. phone-kit starts the
-// log afresh with each phone-kit-host (it shrinks: read from the start again); lines already there when Vice Living first
-// looks are old (a reload of Vice Living mustn't buy things twice).
-long long g_logAt = -1;
-std::string g_logPart;
-std::wstring g_logTest;   // dev command "phone kitlog FILE": a file of the test's in place of phone-kit's log (which phone-kit holds)
-void readHostLog(double now) {
-    if (kitDir().empty()) return;
-    const std::wstring path = g_logTest.empty() ? runnerDir() + L"phone_kit_host.log" : g_logTest;
-    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (h == INVALID_HANDLE_VALUE) { if (g_logAt < 0) g_logAt = 0; return; }
-    LARGE_INTEGER size{};
-    GetFileSizeEx(h, &size);
-    if (g_logAt < 0) g_logAt = size.QuadPart;
-    if (size.QuadPart < g_logAt) g_logAt = 0, g_logPart.clear();
-    std::string text;
-    if (size.QuadPart > g_logAt) {
-        LARGE_INTEGER at{};
-        at.QuadPart = g_logAt;
-        SetFilePointerEx(h, at, nullptr, FILE_BEGIN);
-        text.resize(size_t(std::min<long long>(size.QuadPart - g_logAt, 1 << 20)));
-        DWORD got = 0;
-        if (!ReadFile(h, text.data(), DWORD(text.size()), &got, nullptr)) got = 0;
-        text.resize(got);
-        g_logAt += got;
-    }
-    CloseHandle(h);
-    if (text.empty()) return;
-    g_logPart += text;
-    bool any = false;
-    for (size_t nl; (nl = g_logPart.find('\n')) != std::string::npos; g_logPart.erase(0, nl + 1)) {
-        const std::string line = g_logPart.substr(0, nl);
-        const size_t tag = line.find("] VL-REQ ");
-        if (line.rfind("[living-", 0) != 0 || tag == std::string::npos) continue;
-        any = handleRequest(line.substr(tag + 9), now) || any;
-    }
-    if (g_logPart.size() > 4096) g_logPart.clear();
-    if (any) g_nextCatalog = now + 2.5;
-}
-
 }  // namespace
 
 bool tripWaiting() { return !g_trip.what.empty(); }
+
+// The Mod Shop's list for the vehicle it's open for (modshop.cpp): phone\modshop.json.
+void writeShop(const std::string& json) {
+    dirs();
+    util::writeFile(file("phone\\modshop.json"), json);
+}
 
 std::string js(const std::string& s) {
     std::string o = "\"";
@@ -1015,16 +951,92 @@ int buildMenu() {
     return g_root;
 }
 
+// The phone's two pieces outside Vice Living's folder (v1.16): scripts\vice_living_phone.luau, which VISE runs, and
+// plugins\ViceLivingLink.asi, the VISE plugin that starts ViceLivingPhone.exe and carries the apps' messages. The release
+// keeps a copy of each in ViceLiving\phone\, so dropping just the mods folder in is enough: at the start they're put in
+// place when missing or older. VISE picks the script up at once; a new plugin loads at the next start.
+static std::string readBytes(const std::wstring& path) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return std::string();
+    return std::string(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+}
+
+// Copies src over dst when dst is missing or different. A loaded dst (the plugin) can't be written, but it can be renamed:
+// it goes to <dst>.old (deleted at the next start) and the new one takes its name. "" when nothing changed.
+static std::string placeCopy(const std::wstring& src, const std::wstring& dst) {
+    const std::string want = readBytes(src);
+    if (want.empty()) return std::string();
+    if (util::fileExists(dst) && readBytes(dst) == want) return std::string();
+    if (CopyFileW(src.c_str(), dst.c_str(), FALSE)) return "copied";
+    const std::wstring old = dst + L".old";
+    DeleteFileW(old.c_str());
+    if (MoveFileExW(dst.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING) && CopyFileW(src.c_str(), dst.c_str(), FALSE)) return "replaced";
+    util::log("phone apps: could not put %s in place (error %lu)", util::toUtf8(dst).c_str(), GetLastError());
+    return "failed";
+}
+
+static std::wstring parentDir(std::wstring p) {
+    while (!p.empty() && (p.back() == L'\\' || p.back() == L'/')) p.pop_back();
+    const size_t k = p.find_last_of(L"\\/");
+    return k == std::wstring::npos ? std::wstring() : p.substr(0, k);
+}
+
+// Once, just after the game starts: puts the pieces in place, then (40 s in) says what still keeps the apps from working.
+void checkSetup(double now) {
+    static double s_at = -1;
+    static bool s_restart = false;
+    if (s_at < 0) {
+        s_at = now + 40.0;
+        const std::wstring runner = parentDir(parentDir(util::dataDir()));   // <runner>\mods\ViceLiving\ (or plugins\)
+        if (runner.empty()) return;
+        DeleteFileW((runner + L"\\plugins\\ViceLivingLink.asi.old").c_str());
+        if (CreateDirectoryW((runner + L"\\scripts").c_str(), nullptr) || GetLastError() == ERROR_ALREADY_EXISTS) {
+            const std::string r = placeCopy(file("phone\\vice_living_phone.luau"), runner + L"\\scripts\\vice_living_phone.luau");
+            if (!r.empty()) util::log("phone apps: scripts\\vice_living_phone.luau %s from ViceLiving\\phone", r.c_str());
+        }
+        const DWORD pa = GetFileAttributesW((runner + L"\\plugins").c_str());
+        if (GetModuleHandleW(L"vise_core.dll") && pa != INVALID_FILE_ATTRIBUTES && (pa & FILE_ATTRIBUTE_DIRECTORY)) {
+            const std::string r = placeCopy(file("phone\\ViceLivingLink.asi"), runner + L"\\plugins\\ViceLivingLink.asi");
+            if (!r.empty()) util::log("phone apps: plugins\\ViceLivingLink.asi %s from ViceLiving\\phone", r.c_str());
+            s_restart = r == "copied" || r == "replaced";
+        }
+        return;
+    }
+    if (s_at == 0 || now < s_at) return;
+    s_at = 0;
+    const std::wstring runner = parentDir(parentDir(util::dataDir()));
+    std::vector<std::string> miss;
+    HMODULE link = GetModuleHandleW(L"ViceLivingLink.asi");
+    if (!GetModuleHandleW(L"vise_core.dll")) miss.push_back("VISE (the phone apps run on it: install VISE 0.6 or newer)");
+    else if (s_restart) {
+        util::log("phone apps: ViceLivingLink.asi was put into plugins\\ just now: they work from the next start of the game");
+        util::notify("Vice Living: the phone apps were set up just now. Restart the game once to use them.");
+        return;
+    } else if (!link) miss.push_back("plugins\\ViceLivingLink.asi");
+    else if (!GetProcAddress(link, "VLL_PhoneUp")) miss.push_back("the new plugins\\ViceLivingLink.asi (an older one is there)");
+    if (!runner.empty() && !util::fileExists(runner + L"\\scripts\\vice_living_phone.luau")) miss.push_back("scripts\\vice_living_phone.luau");
+    if (!util::fileExists(file("phone\\ViceLivingPhone.exe"))) miss.push_back("ViceLiving\\phone\\ViceLivingPhone.exe");
+    if (!util::fileExists(file("phone\\app\\index.html"))) miss.push_back("ViceLiving\\phone\\app\\");
+    if (miss.empty()) { util::log("phone apps: everything they need is in place"); return; }
+    std::string list;
+    for (const std::string& m : miss) list += (list.empty() ? "" : ", ") + m;
+    util::log("phone apps: missing %s. Copy the release's mods folder into the game folder (or run Install.cmd); README: Setup", list.c_str());
+    util::notify("Vice Living: the phone apps are missing %s. See Setup in Vice Living's README.", list.c_str());
+}
+
 // UI fiber, every frame: the status bar's clock and money; while the studio works, no one walks into the picture.
 void tick(double now) {
+    checkSetup(now);
     if (g_on) {
         PED::SET_PED_DENSITY_MULTIPLIER_THIS_FRAME(0.f);
         VEHICLE::SET_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(0.f);
         VEHICLE::SET_RANDOM_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(0.f);
         VEHICLE::SET_PARKED_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(0.f);
     }
-    if (now >= g_nextRequests) g_nextRequests = now + 0.4, readRequests(now), readHostLog(now);
+    // the Mod Shop answers a highlighted part quicker: it goes on the vehicle as you scroll (v1.16)
+    if (now >= g_nextRequests) g_nextRequests = now + (modshop::open() ? 0.12 : 0.4), readRequests(now);
     tripTick(now);
+    modshop::tick(now, phoneOut());
     if (now >= g_nextCatalog) {
         g_nextCatalog = now + 15.0;
         writeCatalog();
@@ -1059,11 +1071,6 @@ std::string lab(const std::string& sub, const std::string& arg) {
             camOff();
         });
         return "looking";
-    }
-    if (sub == "kitlog") {   // kitlog FILE | off: read the apps' requests from FILE (tests the way they come when phone-kit gives no files)
-        g_logTest = arg == "off" ? std::wstring() : util::toWide(arg);
-        g_logAt = -1, g_logPart.clear();
-        return "kitlog: reading " + (arg == "off" ? std::string("phone_kit_host.log") : arg) + (kitDir().empty() ? " (no phone apps in scripts\\phone_kit: nothing is read)" : "");
     }
     if (sub == "stop") { g_stop = true; return "stopping"; }
     if (sub == "status")

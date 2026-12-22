@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vice Living</title>
+<script>
+// Which app this is: ?app=<id>, described in apps.json (the phone host reads the same list for the home screen tiles).
+const APP = (() => {
+  const id = new URLSearchParams(location.search).get('app') || 'realestate';
+  let list = [];
+  try { const x = new XMLHttpRequest(); x.open('GET', 'apps.json', false); x.send(); list = JSON.parse(x.responseText); } catch (e) {}
+  const a = list.find((x) => x.id === id) || { id, label: 'Vice Living', theme: 'green', photos: '' };
+  return { id: a.id, title: a.label, theme: a.theme, photos: '/' + (a.photos || 'none') + '/' };
+})();
+document.documentElement.dataset.theme = APP.theme;
+document.title = APP.title;
+</script>
+<link rel="stylesheet" href="/sdk/shadcn-vi/shadcn-vi.css">
+<script src="/sdk/shadcn-vi/shadcn-vi.js"></script>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main id="app" class="sv-screen"></main>
+<div id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

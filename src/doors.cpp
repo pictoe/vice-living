@@ -1,0 +1,259 @@
+// Real doors (v1.16, issue #9): the game's own door list, read with safe memory reads, so your own home's and
+// business's doors open for you, and your garage's door lifts, instead of a teleport.
+//
+// The registry (research/vise-src/docs/re-deep/world-doors-1.0.2.1.md, build 1.0.2.1): a Swiss table at image +0x7C22880
+// (u32 group count, u32 door count), its groups at +0x7C22888; a group is 16 control bytes then 16 (id, record) pairs.
+// A record has the id at +0x10, the door object's pool handle at +0x2C (0x1FFFF: not streamed in), flags at +0x34
+// (bit 0: locked; 0x01000001: never opens). Door natives are only ever called on ids read here, one door at a time:
+// _GET_DOOR_FROM_HASH in bulk faulted the game's scripts, and _GET_DOOR_FROM_ENTITY faults on a non-door.
+#include "doors.h"
+#include "engine.h"
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <vector>
+
+namespace homes { bool doorIsYours(const Vector3& p); bool ownedNear(const Vector3& p, float r); }
+namespace biz { bool ownedNear(const Vector3& p, float r); int placeOfDoor(const Vector3& p); bool lockedByYou(int i); void setLocked(int i, bool on); std::string placeName(int i); }
+
+namespace doors {
+namespace {
+constexpr uint64_t kTable = 0x7C22880, kObjPool = 0xABBE2E8;
+constexpr uint64_t REQUEST_DOOR_FLAGS = 0x395269F19E3F424Eull, SET_DOOR_OPEN_RATIO = 0xD86113579EC79365ull;
+
+template <class T> bool rd(uint64_t p, T* out) {
+    if (p < 0x10000) return false;
+    SIZE_T got = 0;
+    return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(p), out, sizeof(T), &got) && got == sizeof(T);
+}
+uint64_t base() { return reinterpret_cast<uint64_t>(getGameBase()); }
+
+float half(uint16_t h) {  // IEEE binary16
+    const uint32_t s = (h >> 15) & 1, e = (h >> 10) & 0x1F, m = h & 0x3FF;
+    float v = e == 0 ? std::ldexp(float(m), -24) : e == 31 ? NAN : std::ldexp(float(m | 0x400), int(e) - 25);
+    return s ? -v : v;
+}
+}  // namespace
+
+
+// The object a pool handle names, or 0 (the pool's own validity test).
+uint64_t objectOf(uint32_t h) {
+    uint64_t pool = 0, items = 0, flagsPtr = 0;
+    uint32_t size = 0, cap = 0, mask = 0;
+    if (!rd(base() + kObjPool, &pool) || !rd(pool, &items) || !rd(pool + 8, &size) || !rd(pool + 12, &cap) || !rd(pool + 40, &flagsPtr) ||
+        !rd(pool + 48, &mask))
+        return 0;
+    const uint32_t idx = h & 0x1FFFF;
+    uint32_t f = 0;
+    if (idx >= cap || !rd(flagsPtr + uint64_t(idx) * 4, &f)) return 0;
+    if ((f & 0x7FE0000) != (h & 0xFFFE0000) || (~f & mask) != 0) return 0;
+    return items + uint64_t(idx) * size;
+}
+
+// Every door in the registry (about 1,250; a millisecond). Only loaded ones when loadedOnly.
+std::vector<Door> all(bool loadedOnly) {
+    std::vector<Door> out;
+    if (!getGameBase()) return out;
+    uint32_t groups = 0;
+    uint64_t g = 0;
+    if (!rd(base() + kTable, &groups) || !rd(base() + kTable + 8, &g) || groups == 0 || groups > 4096 || (groups & (groups - 1))) return out;
+    for (uint32_t i = 0; i < groups; ++i) {
+        uint8_t ctrl[16];
+        const uint64_t grp = g + uint64_t(i) * 0x110;
+        if (!rd(grp, &ctrl)) return out;
+        for (int s = 0; s < 16; ++s) {
+            if (ctrl[s] & 0x80) continue;
+            Door d;
+            if (!rd(grp + 16 + uint64_t(s) * 16, &d.id) || !rd(grp + 24 + uint64_t(s) * 16, &d.rec)) continue;
+            uint64_t idAt = 0;
+            if (!rd(d.rec + 0x10, &idAt) || idAt != d.id) continue;
+            rd(d.rec + 0x2C, &d.handle), rd(d.rec + 0x34, &d.flags);
+            uint16_t r = 0;
+            if (rd(d.rec + 0xEA, &r)) d.ratio = half(r);
+            if (d.handle != 0x1FFFF) d.obj = objectOf(d.handle);
+            uint64_t m = 0;  // the object's transform: a pointer at +0x38, its position at +0x90 (found by scanning, 2026-12-21)
+            float v[3];
+            if (d.obj && rd(d.obj + 0x38, &m) && rd(m + 0x90, &v) && std::isfinite(v[0]) && std::fabs(v[0]) < 20000.f && std::fabs(v[1]) < 20000.f)
+                d.at = game::vec(v[0], v[1], v[2]), d.placed = true;
+            if (loadedOnly && !d.obj) continue;
+            out.push_back(d);
+        }
+    }
+    return out;
+}
+
+void request(uint64_t id, bool locked) { vh::invoke<void>(REQUEST_DOOR_FLAGS, id, TRUE, 1, locked ? 1 : 0, 0); }
+void setOpen(uint64_t id, float ratio) { vh::invoke<void>(SET_DOOR_OPEN_RATIO, id, ratio, FALSE, 2); }
+// A door a script may unlock: a map door with a lock (0x01000000 set), not one of the doors that never open (0x01000001).
+bool lockable(const Door& d) { return (d.flags & 0x01000000u) && d.flags != 0x01000001u; }
+
+// Loaded doors within r m of p, nearest first.
+std::vector<Door> around(const Vector3& p, float r) {
+    std::vector<Door> v;
+    for (const Door& d : all(true))
+        if (d.placed && game::dist(d.at, p) < r) v.push_back(d);
+    std::sort(v.begin(), v.end(), [&](const Door& a, const Door& b) { return game::dist(a.at, p) < game::dist(b.at, p); });
+    return v;
+}
+
+// ---- the keys (UI fiber, every frame): the doors of your homes and businesses ----
+namespace {
+struct Changed { uint32_t flags; Vector3 at; };
+std::map<uint64_t, Changed> g_changed;  // doors we unlocked or locked: how they were, where they are
+std::string g_lastKeys;
+double g_next = 0;
+}  // namespace
+void tick(double now) {
+    if (now < g_next || !getGameBase() || !game::exists(game::me())) return;
+    g_next = now + 0.75;
+    const Vector3 me = game::coords(game::me());
+    std::map<uint64_t, bool> seen;
+    // the door list is read only near a home or business of yours (or to put back doors we changed)
+    const bool mineNear = homes::ownedNear(me, 80.f) || biz::ownedNear(me, 70.f);
+    if (!mineNear && g_changed.empty()) return;
+    if (mineNear)
+    for (const Door& d : around(me, 45.f)) {
+        if (!lockable(d) && !g_changed.count(d.id)) continue;  // (one we locked reads as 0x01000001, the never-opening kind)
+        const bool home = homes::doorIsYours(d.at);
+        const int place = home ? -1 : biz::placeOfDoor(d.at);
+        if (!home && place < 0) continue;
+        seen[d.id] = true;
+        const bool want = place >= 0 && biz::lockedByYou(place);  // locked: only when you locked your business
+        if (bool(d.flags & 1u) == want) continue;
+        if (!g_changed.count(d.id)) g_changed[d.id] = {d.flags, d.at};
+        request(d.id, want);
+        g_lastKeys = util::fmt("%s %016llX (%s)", want ? "locked" : "unlocked", (unsigned long long)d.id, home ? "your home" : biz::placeName(place).c_str());
+        util::log("doors: %s", g_lastKeys.c_str());
+    }
+    // the ones you've walked away from (60 m), or that are no longer yours: as they were
+    for (auto it = g_changed.begin(); it != g_changed.end();) {
+        if (seen.count(it->first) || game::dist(me, it->second.at) < 60.f && homes::doorIsYours(it->second.at)) { ++it; continue; }
+        if (seen.count(it->first) == 0 && game::dist(me, it->second.at) < 60.f && biz::placeOfDoor(it->second.at) >= 0) { ++it; continue; }
+        request(it->first, (it->second.flags & 1u) != 0);
+        util::log("doors: %016llX back as it was (%s)", (unsigned long long)it->first, (it->second.flags & 1u) ? "locked" : "unlocked");
+        it = g_changed.erase(it);
+    }
+}
+
+// A business door you stand at: tap locks or unlocks the whole place.
+bool bizDoorSpot(const Vector3& me, Vector3* at, std::string* label, std::string* tap, int* place) {
+    for (const Door& d : around(me, 2.5f)) {
+        if (!lockable(d) && !g_changed.count(d.id)) continue;
+        const int p = biz::placeOfDoor(d.at);
+        if (p < 0 || homes::doorIsYours(d.at)) continue;
+        *at = d.at, *place = p;
+        *label = biz::placeName(p) + (biz::lockedByYou(p) ? ": locked" : ": open");
+        *tap = biz::lockedByYou(p) ? "Unlock the doors" : "Lock the doors";
+        return true;
+    }
+    return false;
+}
+void toggleBiz(int place) {
+    const bool on = !biz::lockedByYou(place);
+    biz::setLocked(place, on);
+    util::notify(on ? "%s: locked up" : "%s: unlocked", biz::placeName(place).c_str());
+    g_next = 0;  // at once
+}
+
+std::string lab(const std::string& sub, const std::string& arg) {
+    if (sub == "count") {
+        const auto a = all(false), l = all(true);
+        return util::fmt("%zu doors, %zu loaded", a.size(), l.size());
+    }
+    if (sub == "loaded") {  // the loaded doors: id, flags, ratio, object pointer and the object's first floats
+        std::string o;
+        for (const Door& d : all(true)) {
+            o += util::fmt("%016llX f %08X r %.2f obj %llX; ", (unsigned long long)d.id, d.flags, d.ratio, (unsigned long long)d.obj);
+        }
+        return o;
+    }
+    if (sub == "near") {  // near [R]: loaded doors within R m (30), nearest first
+        const float r = arg.empty() ? 30.f : float(atof(arg.c_str()));
+        const Vector3 me = game::coords(game::me());
+        std::vector<Door> v;
+        for (const Door& d : all(true)) if (d.placed && game::dist(d.at, me) < r) v.push_back(d);
+        std::sort(v.begin(), v.end(), [&](const Door& a, const Door& b) { return game::dist(a.at, me) < game::dist(b.at, me); });
+        std::string o = util::fmt("%zu: ", v.size());
+        for (const Door& d : v) o += util::fmt("%016llX %.1f m (%.1f %.1f %.1f) f %08X r %.2f; ", (unsigned long long)d.id, game::dist(d.at, me), d.at.x, d.at.y, d.at.z, d.flags, d.ratio);
+        return o;
+    }
+    if (sub == "scan") {  // offsets in the loaded doors' objects holding a point within 150 m of you (finding where the position is)
+        const Vector3 me = game::coords(game::me());
+        std::map<uint64_t, int> hits;
+        int n = 0;
+        for (const Door& d : all(true)) {
+            ++n;
+            for (uint64_t off = 0; off < 0x110; off += 4) {
+                float v[3];
+                if (rd(d.obj + off, &v) && std::isfinite(v[0]) && std::fabs(v[0] - me.x) < 150.f && std::fabs(v[1] - me.y) < 150.f && std::fabs(v[2] - me.z) < 60.f) ++hits[off];
+            }
+        }
+        std::map<uint64_t, int> deep;  // through a pointer in the item: (pointer offset << 16) | offset
+        for (const Door& d : all(true))
+            for (uint64_t po = 0; po < 0x110; po += 8) {
+                uint64_t q = 0;
+                if (!rd(d.obj + po, &q) || q < 0x10000) continue;
+                for (uint64_t off = 0; off < 0x200; off += 4) {
+                    float v[3];
+                    if (rd(q + off, &v) && std::isfinite(v[0]) && std::fabs(v[0] - me.x) < 150.f && std::fabs(v[1] - me.y) < 150.f && std::fabs(v[2] - me.z) < 60.f) ++deep[(po << 16) | off];
+                }
+            }
+        std::string o = util::fmt("%d loaded doors; offsets:", n);
+        for (const auto& kv : deep) if (kv.second * 2 >= n) o += util::fmt(" [+%llX]+%llX x%d", (unsigned long long)(kv.first >> 16), (unsigned long long)(kv.first & 0xFFFF), kv.second);
+        o += ";";
+        for (const auto& kv : hits) o += util::fmt(" +%llX x%d", (unsigned long long)kv.first, kv.second);
+        uint64_t pool = 0; uint32_t size = 0;
+        rd(base() + kObjPool, &pool), rd(pool + 8, &size);
+        return o + util::fmt(" (item size %X)", size);
+    }
+    if (sub == "look") {  // what the view's middle rests on, and the door record whose object it is
+        const Vector3 cam = CAM::GET_FINAL_RENDERED_CAM_COORD(), rot = CAM::GET_FINAL_RENDERED_CAM_ROT(2);
+        const float p = rot.x * 3.14159265f / 180.f, y = rot.z * 3.14159265f / 180.f;
+        const Vector3 dir = game::vec(-std::sin(y) * std::cos(p), std::cos(y) * std::cos(p), std::sin(p));
+        const int h = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(cam, game::vec(cam.x + dir.x * 20.f, cam.y + dir.y * 20.f, cam.z + dir.z * 20.f), -1, game::me(), 7);
+        alignas(16) uint64_t hit[2] = {}, normal[2] = {}, ent[2] = {};
+        alignas(16) float end[4] = {};
+        vh::invoke<uint32_t>(0xAEF704E212175383ull, h, hit, end, normal, ent, FALSE);
+        Entity e;
+        e.a = ent[0], e.b = ent[1];
+        std::string o = util::fmt("hit %d at %.2f %.2f %.2f ent %llX:%llX", int(hit[0] & 0xFF), end[0], end[1], end[2], (unsigned long long)e.a, (unsigned long long)e.b);
+        if (!game::exists(e)) return o + " (none)";
+        const Vector3 c = game::coords(e);
+        o += util::fmt(" model %08X at %.2f %.2f %.2f obj %d", uint32_t(ENTITY::GET_ENTITY_MODEL(e)), c.x, c.y, c.z, ENTITY::IS_ENTITY_AN_OBJECT(e) ? 1 : 0);
+        for (const Door& d : all(true))
+            if (d.obj == e.a || d.obj == e.b) o += util::fmt(" = door %016llX flags %08X ratio %.2f", (unsigned long long)d.id, d.flags, d.ratio);
+        // where the position sits in the object (for reading loaded doors' places without a handle)
+        for (const Door& d : all(true))
+            if (d.obj == e.a || d.obj == e.b)
+                for (uint64_t off = 0; off < 0x200; off += 4) {
+                    float v[3];
+                    if (rd(d.obj + off, &v) && std::fabs(v[0] - c.x) < 0.05f && std::fabs(v[1] - c.y) < 0.05f && std::fabs(v[2] - c.z) < 0.05f)
+                        o += util::fmt(" pos at +%llX", (unsigned long long)off);
+                }
+        return o;
+    }
+    if (sub == "open" || sub == "shut" || sub == "unlock") {  // open|shut|unlock ID (hex)
+        const uint64_t id = std::strtoull(arg.c_str(), nullptr, 16);
+        for (const Door& d : all(false))
+            if (d.id == id) {
+                if (sub == "unlock") { vh::invoke<void>(REQUEST_DOOR_FLAGS, id, TRUE, 1, 0, 0); return util::fmt("asked to unlock (flags were %08X)", d.flags); }
+                vh::invoke<void>(SET_DOOR_OPEN_RATIO, id, sub == "open" ? 1.0f : 0.0f, FALSE, 2);
+                return util::fmt("asked to %s (flags %08X ratio %.2f)", sub.c_str(), d.flags, d.ratio);
+            }
+        return "no such door";
+    }
+    if (sub == "togglehere") {  // the business you're at: locked or unlocked, as its door's prompt does it
+        const int p = biz::placeOfDoor(game::coords(game::me()));
+        if (p < 0) return "not at a business of yours";
+        toggleBiz(p);
+        return biz::placeName(p) + (biz::lockedByYou(p) ? ": locked" : ": unlocked");
+    }
+    if (sub == "spot") {  // the door prompt you'd get here
+        Vector3 at; std::string label, tap; int place = -1;
+        return bizDoorSpot(game::coords(game::me()), &at, &label, &tap, &place) ? label + " | " + tap : std::string("no business door within 2.5 m");
+    }
+    if (sub == "keys") return g_lastKeys.empty() ? std::string("nothing changed yet") : g_lastKeys + util::fmt("; %zu doors changed", g_changed.size());
+    if (sub == "lock") { const uint64_t id = std::strtoull(arg.c_str(), nullptr, 16); request(id, true); return "asked to lock"; }
+    return "doors: count | loaded | near [R] | look | keys | open|shut|unlock|lock ID";
+}
+}  // namespace doors

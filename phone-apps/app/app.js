@@ -1,4 +1,5 @@
-// Vice Living's apps for the game's own phone (phone-kit). One script for the four apps; APP (index.html) says which.
+// Vice Living's apps for the game's own phone (Vice Living's own phone host, v1.16). One script for the seven apps; APP
+// (index.html, from apps.json and the page's ?app=) says which.
 // Vice Living writes {game}/mods/ViceLiving/phone/catalog.json; a purchase is a line appended to requests.txt, which Vice Living
 // carries out in the game the way its menus do, and answers in results.json.
 const $ = (s) => document.querySelector(s);
@@ -10,32 +11,15 @@ let catText = '';       // its text as last read: a change of any kind redraws (
 let busy = false;
 let lastErr = '';
 
-// Files. phone-kit gives an app the files its app.json names, but with the game folder right on a drive (E:\VODKA) it
-// finds none of them (issue #3: "no file catalog in app.json"). Then the app reads the copies Vice Living keeps in
-// scripts\phone_kit\vice-living\ (served to the page like the app itself) and sends its requests as a line in phone-kit's
-// own log, which Vice Living reads.
-let viaKit = false;
-const noFiles = (e) => /no file|folder does not exist/.test(String(e && (e.message || e)));
+// Files (v1.16): Vice Living's own phone host reads and appends to the files in Vice Living's phone folder itself
+// (catalog, results, clothes, pets, modshop; requests to append to). No phone-kit, no copies, no other way round.
 async function readData(name) {
-  if (!viaKit) {
-    try { return await phone.call('file.read', name); } catch (e) {
-      if (!noFiles(e)) throw e;
-      viaKit = true;
-      phone.log('phone-kit gave no files (' + String(e && (e.message || e)) + '): reading scripts/phone_kit/vice-living/ instead');
-    }
-  }
-  const r = await fetch('/vice-living/' + name + '.json?' + Date.now(), { cache: 'no-store' });
-  if (!r.ok) throw new Error(name + '.json not there yet: is ViceLiving.asi running? (' + r.status + ')');
-  return r.text();
+  const t = await phone.call('file.read', name);
+  if (t == null) throw new Error(name + '.json is not there yet');
+  return t;
 }
 async function sendRequest(line) {
-  if (!viaKit) {
-    try { await phone.call('file.append', 'requests', line + '\n'); return; } catch (e) {
-      if (!noFiles(e)) throw e;
-      viaKit = true;
-    }
-  }
-  phone.log('VL-REQ ' + line);
+  await phone.call('file.append', 'requests', line + '\n');
 }
 
 async function load() {
@@ -54,10 +38,10 @@ async function load() {
 async function ask(what, act, id, label) {
   if (busy) return;
   busy = true;
-  const seq = Date.now();
+  const seq = shopSeq = Math.max(Date.now(), shopSeq + 1);  // one count for every request: Vice Living drops a number it has seen
   // A trip (Look Inside, Go Home, Go Outside, Go There) waits in Vice Living until the phone is put away, so the app goes
-  // back to the home screen for it without waiting for the answer: phone-kit's file reads can lag on a page with a big photo.
-  const trip = (what === 'homes' && (act === 'look' || act === 'enter' || act === 'go')) || ((what === 'biz' || what === 'garages') && act === 'go');
+  // back to the home screen for it without waiting for the answer: file reads can lag on a page with a big photo.
+  const trip = (what === 'homes' && (act === 'look' || act === 'enter' || act === 'go')) || ((what === 'biz' || what === 'garages' || what === 'garage') && act === 'go');
   let away = false, gone = false;
   toast(label + '…');
   try {
@@ -71,7 +55,7 @@ async function ask(what, act, id, label) {
       } catch (e) {}
     }
   } catch (e) {
-    toast('Vice Living didn\'t answer: is ViceLiving.asi in the mods folder?');
+    toast('Vice Living didn\'t answer: is ViceLiving.asi running? (README: If the apps don\'t work)');
   }
   busy = false;
   // Look Inside / Go There wait until the phone is put away (a teleport with it in your hand leaves it stuck on screen,
@@ -150,18 +134,127 @@ function hero(photo, title) {
 }
 
 function render() {
-  if (!C) { page(APP.title, '<div class="empty">Waiting for Vice Living…<br><br>Vice Living writes this app\'s list a few seconds after the game starts.<br><br><small>' + esc(lastErr) + '</small></div>'); return; }
+  if (!C) {
+    page(APP.title, '<div class="empty">Waiting for Vice Living…<br><br>Vice Living writes this app\'s list a few seconds after the game starts.' +
+      '<br><br>If this stays, ViceLiving.asi isn\'t running: see "If the apps don\'t work" in Vice Living\'s README.<br><br><small>' + esc(lastErr) + '</small></div>');
+    return;
+  }
   const h = decodeURIComponent(location.hash.slice(1)).split('/');
   VIEWS[APP.id](h);
 }
 
+// ---- Mod Shop (v1.16): the Cars app's pages for one vehicle of yours. Vice Living writes modshop.json when it opens; a
+// highlighted part goes on the vehicle to see ("try"; on foot you're turned to face it), Enter twice buys it, leaving the kind's page takes off what wasn't
+// bought ("untry"), leaving the shop closes it (the camera goes back). The phone put away closes it in the game too.
+let SHOP = null, shopSeq = 0, tryTimer = 0;
+let shopAt = '';  // the part row highlighted on a kind's page: kept through any redraw (a bank refresh, a purchase)
+let shopNoTry = '';  // after Take It Off the highlight lands on the first part: that landing doesn't put it on
+const KIND_WORDS = ['', 'boat', 'helicopter', 'plane'];
+function shopSay(act, id) {  // no answer waited for
+  shopSeq = Math.max(Date.now(), shopSeq + 1);
+  sendRequest(`${shopSeq}|shop|${act}|${id ?? 'x'}`).catch(() => {});
+}
+async function loadShop() {
+  try { SHOP = JSON.parse(await readData('modshop')); } catch (e) { SHOP = null; }
+}
+async function waitAnswer(seq) {
+  for (let k = 0; k < 30; k++) {
+    await new Promise((r) => setTimeout(r, 200));
+    try { const r = JSON.parse(await readData('results')); if (r.seq === seq) return r.text; } catch (e) {}
+  }
+  return '';
+}
+async function openShop(id) {
+  if (busy) return;
+  busy = true;
+  toast('Opening the Mod Shop…');
+  const seq = shopSeq = Math.max(Date.now(), shopSeq + 1);
+  let text = '';
+  try { await sendRequest(`${seq}|shop|open|${id}`); text = await waitAnswer(seq); } catch (e) {}
+  busy = false;
+  if (!/^Mod Shop/.test(text)) { toast(text || 'Vice Living didn\'t answer: is ViceLiving.asi in the mods folder?'); return; }
+  await loadShop();
+  if (!SHOP || SHOP.car !== id) { toast('The Mod Shop\'s list didn\'t come: try again'); return; }
+  go('#shop');
+}
+// Bought or taken off: the list again once Vice Living has written it (its seq goes up), the highlight where it was.
+// Redrawn when the shop's answer is in; the highlight stays on the part (by id: document.activeElement is not always the
+// row the d-pad is on), else the row it was on.
+async function shopRefresh(was, part) {
+  for (let k = 0; k < 40; k++) {
+    await new Promise((r) => setTimeout(r, 250));
+    let s = null;
+    try { s = JSON.parse(await readData('modshop')); } catch (e) {}
+    if (s && s.seq !== was) {
+      SHOP = s;
+      const a = document.activeElement, at = a ? [...document.querySelectorAll('#app a, #app button')].indexOf(a) : -1, y = window.scrollY;
+      render();
+      const e = (part && document.querySelector(`#app [data-part="${part}"]`)) || (at >= 0 ? [...document.querySelectorAll('#app a, #app button')][at] : null);
+      if (e) { document.querySelectorAll('#app [autofocus]').forEach((x) => x.removeAttribute('autofocus')); e.setAttribute('autofocus', ''); window.scrollTo(0, y); }
+      return;
+    }
+  }
+}
+function shopBuy(el, id) {
+  const k = SHOP && SHOP.kinds[Number(el.dataset.kind)];
+  if (!k) return;
+  const p = k.parts.find((x) => x[0] === id);
+  if (p && p[2]) { toast('On it now'); return; }
+  confirm2(el, () => { const was = SHOP.seq; ask('shop', 'buy', id, 'Buying').then(() => shopRefresh(was, id)); }, 'Press again to buy · ' + money(k.price));
+}
+function shopOff(el, i) {
+  confirm2(el, () => { const was = SHOP.seq; ask('shop', 'off', String(i), 'Taking it off').then(() => { shopNoTry = (SHOP.kinds[i].parts[0] || [])[0] || ''; shopAt = shopNoTry; shopRefresh(was, shopNoTry); }); }, 'Press again to take it off');
+}
+// A part highlighted a moment goes on the vehicle (not on every row scrolled past).
+phone.on('focus', (el) => {
+  const id = el && el.dataset && el.dataset.part;
+  clearTimeout(tryTimer);
+  if (location.hash.startsWith('#shopk/')) shopAt = id || '';
+  if (id && id === shopNoTry) { shopNoTry = ''; return; }
+  shopNoTry = '';
+  if (id && SHOP) tryTimer = setTimeout(() => shopSay('try', id), 180);
+});
+function shopView(h) {
+  if (!SHOP) return page('Mod Shop', '<div class="empty">Open it from your vehicle\'s page in My Garage.</div>');
+  const kinds = SHOP.kinds || [];
+  if (h[0] === 'shopk') {
+    const i = Number(h[1]), k = kinds[i];
+    if (!k) return page('Gone', '<div class="empty">Not on this vehicle.</div>');
+    let b = `<div class="line">${esc(k.g)} · ${money(k.price)} each</div>`;
+    if (k.on && k.off) b += btn('Take It Off · free', `shopOff(this, ${i})`, 'sv-outline');
+    b += k.parts.map((p) => `<button class="row part" data-part="${p[0]}" data-kind="${i}"${p[0] === shopAt ? ' autofocus' : ''} onclick="shopBuy(this, '${p[0]}')"><span class="grow">${esc(p[1])}</span><span class="r">${p[2] ? 'On' : ''}</span></button>`).join('');
+    b += '<div class="note">Highlight one to see it on the vehicle. Press twice to buy it. Back takes off what you didn\'t buy.</div>';
+    return page(k.k, b, SHOP.name + ' · ' + bank());
+  }
+  if (h[0] === 'shopg') {
+    const list = kinds.map((k, i) => [k, i]).filter(([k]) => k.g === h[1]);
+    return page(h[1], list.map(([k, i]) => row('#shopk/' + i, k.k, k.on || '')).join(''), SHOP.name);
+  }
+  const grp = groups(kinds, 'g');
+  page('Mod Shop', [...grp].map(([g, v]) => row('#shopg/' + encodeURIComponent(g), g, v.length)).join('') +
+    '<div class="note">Stand a few steps from it to see the changes (in it, you see them from your seat). Prices go by what the vehicle is worth; what you buy stays on it.</div>', SHOP.name + ' · ' + bank());
+}
+// Into a kind's page: the vehicle as bought. Out of it: what wasn't bought comes off. Out of the
+// shop: it closes.
+let lastHash = location.hash;
+window.addEventListener('hashchange', () => {
+  const was = decodeURIComponent(lastHash.slice(1)).split('/'), now = decodeURIComponent(location.hash.slice(1)).split('/');
+  lastHash = location.hash;
+  if (APP.id !== 'cars') return;
+  const inShop = (x) => x[0] === 'shop' || x[0] === 'shopg' || x[0] === 'shopk';
+  clearTimeout(tryTimer);
+  if (now[0] === 'shopk' && !(was[0] === 'shopk' && was[1] === now[1])) { shopAt = ''; shopSay('kind', now[1]); }
+  else if (was[0] === 'shopk' && inShop(now)) shopSay('untry');
+  else if (inShop(was) && !inShop(now)) shopSay('close');
+});
+
 // ---- Real Estate ----
 function homeCard(x) {
-  return card({ href: '#home/' + x.id, photo: 'photos/' + x.id + '.jpg', title: x.name,
+  return card({ href: '#home/' + x.id, photo: APP.photos + x.id + '.jpg', title: x.name,
     price: x.owned ? (x.rented ? 'Yours · Rented, ' + money(x.rent) + ' a day' : 'Yours') : money(x.price), line: `${x.kind}, ${x.rooms} room${x.rooms === 1 ? '' : 's'}, ${x.m2} m² · ${x.area}` });
 }
 function garageCard(x) {
-  return card({ href: '#gar/' + x.id, photo: 'photos/' + x.id + '.jpg', title: x.name,
+  return card({ href: '#gar/' + x.id, photo: APP.photos + x.id + '.jpg', title: x.name,
     price: x.owned ? `Yours · ${x.cars.length} of ${x.spaces}` : x.home ? 'With the home' : money(x.price), line: `Garage, ${x.spaces} space${x.spaces === 1 ? '' : 's'} · ${x.area}` });
 }
 // Garages (2026-12-17): the house garages nothing in the game uses. Bought here; used at their door (E / D-pad right).
@@ -171,7 +264,7 @@ function garagesView(h) {
     const x = all.find((y) => y.id === h[1]);
     if (!x) return page('Gone', '<div class="empty">This garage is not in the list any more.</div>');
     const id = JSON.stringify(x.id).replace(/"/g, '&quot;');
-    let b = hero('photos/' + x.id + '.jpg', x.name) +
+    let b = hero(APP.photos + x.id + '.jpg', x.name) +
       `<div class="facts"><div><b>${x.spaces}</b> space${x.spaces === 1 ? '' : 's'}</div><div><b>Garage</b></div></div>
        <div class="line">${esc(x.area)}, ${esc(x.region)}</div>`;
     if (x.owned) {
@@ -213,7 +306,7 @@ const VIEWS = {
       const x = homes.find((y) => y.id === h[1]);
       if (!x) return page('Gone', '<div class="empty">This home is not in the list any more.</div>');
       const id = JSON.stringify(x.id).replace(/"/g, '&quot;'), n = esc(x.name).replace(/'/g, '');
-      let b = hero('photos/' + x.id + '.jpg', x.name) +
+      let b = hero(APP.photos + x.id + '.jpg', x.name) +
         `<div class="facts"><div><b>${x.rooms}</b> room${x.rooms === 1 ? '' : 's'}</div><div><b>${x.m2}</b> m²</div><div><b>${esc(x.kind)}</b></div></div>
          <div class="line">${esc(x.area)}, ${esc(x.region)}</div>`;
       const gar = (C.garages || []).filter((g) => g.home === x.id);
@@ -254,13 +347,17 @@ const VIEWS = {
   // ---- Cars ----
   cars(h) {
     const dealer = C.dealer || [], mine = C.cars || [];
-    const photo = (key) => 'photos/' + key + '.jpg';
+    const photo = (key) => APP.photos + key + '.jpg';
+    if (h[0] === 'shop' || h[0] === 'shopg' || h[0] === 'shopk') return shopView(h);
     if (h[0] === 'car') {
       const x = dealer.find((y) => y.id === h[1]);
       if (!x) return page('Gone', '<div class="empty">Not sold any more.</div>');
       return page(x.name, hero(photo(x.id), x.name) + `<div class="line">${esc(x.cat)}</div><div class="price">${money(x.price)}</div>` +
         btn('Buy · ' + money(x.price), `confirm2(this, () => ask('garage','buy','${x.id}','Buying'), 'Press again to buy')`) +
-        '<div class="note">Delivered beside you and kept in your garage, with its paint and parts.</div>', bank());
+        `<div class="note">${{ Boats: 'Delivered onto open water near you (or, with none near, to a marina) and kept with its paint and parts.',
+          Helicopters: 'Delivered to open ground under open sky near you (or, with none near, to an airfield\'s helipad).',
+          Planes: 'Delivered where it can taxi out: open level ground near you, or, with none near, an airfield.' }[x.cat] ||
+          'Delivered beside you and kept in your garage, with its paint and parts.'}</div>`, bank());
     }
     if (h[0] === 'mycar') {
       const x = mine[Number(h[1])];
@@ -270,11 +367,15 @@ const VIEWS = {
           btn('Claim Insurance · ' + money(x.claim), `confirm2(this, () => ask('garage','claim','${x.i}:${x.key}','Claiming'), 'Press again to claim')`) +
           '<div class="note">Delivered beside you, repaired, with its paint and parts. The claim is 5% of what it cost.</div>', bank());
       const kept = x.in ? (C.garages || []).find((g) => g.id === x.in) : null;
+      const car = `${x.i}:${x.key}`;
       return page(x.name, hero(photo(x.key), x.name) + `<div class="line">${esc(x.model)}</div><div class="price">${esc(x.where)}</div>` +
+        (x.near ? btn('Mod Shop', `openShop('${car}')`) : '') +
         (kept ? btn('Go to ' + kept.name, `ask('garages','go',${JSON.stringify(kept.id).replace(/"/g, '&quot;')},'Going there')`) : '') +
-        btn('Bring It Here', `ask('garage','bring','${x.i}:${x.key}','Bringing it')`, kept ? 'sv-outline' : '') +
+        (x.far ? btn('Go There', `ask('garage','go','${car}','Going there')`, x.near || kept ? 'sv-outline' : '') : '') +
+        btn('Bring It Here', `ask('garage','bring','${car}','Bringing it')`, kept || x.near || x.far ? 'sv-outline' : '') +
         btn('Sell · ' + money(x.sells), `confirm2(this, () => ask('garage','sell','${x.i}:${x.key}','Selling'), 'Press again to sell')`, 'sv-outline') +
-        `<div class="note">${x.papers ? 'Sells for 60% of what you paid.' : 'Taken off the street, no papers: sells for 10% of its price.'}</div>`, bank());
+        `<div class="note">${x.near ? '' : 'Get in it or stand beside it for its Mod Shop. '}${x.kind === 1 ? 'Bring It Here puts it on open water near you. ' : ''}` +
+        `${x.papers ? 'Sells for 60% of what you paid.' : 'Taken off the street, no papers: sells for 10% of its price.'}</div>`, bank());
     }
     if (h[0] === 'cat') {
       const list = dealer.filter((x) => x.cat === h[1]).sort((a, b) => a.price - b.price);
@@ -306,7 +407,7 @@ const VIEWS = {
     if (h[0] === 'item') {
       const x = all.find((y) => y.id === h[1]);
       if (!x) return page('Gone', '');
-      page(x.name, hero('photos/' + x.id + '.jpg', x.name) + `<div class="line">${esc(x.cat)}</div><div class="price">${money(x.price)}</div>` +
+      page(x.name, hero(APP.photos + x.id + '.jpg', x.name) + `<div class="line">${esc(x.cat)}</div><div class="price">${money(x.price)}</div>` +
         (C.inHome ? btn('Buy · ' + money(x.price), `confirm2(this, () => ask('homes','furn','${x.id}','Buying'), 'Press again to buy')`) : '<div class="note">Go inside one of your homes first: it goes into that home\'s storage.</div>'), where);
       if (C.inHome) $('#app').insertAdjacentHTML('beforeend', '<div class="note">It goes into storage. Open <b>Rearrange House</b> to put it where you want it.</div>');
       const use = furnUse(x);
@@ -315,7 +416,7 @@ const VIEWS = {
     }
     if (h[0] === 'cat') {
       const list = all.filter((x) => x.cat === h[1]).sort((a, b) => a.price - b.price);
-      return page(h[1], list.map((x) => card({ href: '#item/' + x.id, photo: 'photos/' + x.id + '.jpg', title: x.name, price: money(x.price), line: x.cat })).join(''), where);
+      return page(h[1], list.map((x) => card({ href: '#item/' + x.id, photo: APP.photos + x.id + '.jpg', title: x.name, price: money(x.price), line: x.cat })).join(''), where);
     }
     const cats = groups(all, 'cat');
     page('Furniture', [...cats].map(([k, v]) => row('#cat/' + encodeURIComponent(k), k, v.length)).join(''), where);
@@ -340,13 +441,13 @@ const VIEWS = {
   // ---- Businesses ----
   biz(h) {
     const all = C.biz || [];
-    const bc = (x) => card({ href: '#place/' + x.id, photo: 'photos/' + x.id + '.jpg', title: x.name,
+    const bc = (x) => card({ href: '#place/' + x.id, photo: APP.photos + x.id + '.jpg', title: x.name,
       price: x.owned ? 'Yours · ' + money(x.income) + ' a day' + (x.run ? ' · Run under way' : x.boost ? ' · Restocked' : '') : money(x.price), line: `${x.cat} · ${x.area}` });
     if (h[0] === 'place') {
       const x = all.find((y) => y.id === h[1]);
       if (!x) return page('Gone', '');
       const id = JSON.stringify(x.id).replace(/"/g, '&quot;');
-      let b = hero('photos/' + x.id + '.jpg', x.name) + `<div class="line">${esc(x.cat)} · ${esc(x.area)}</div>` +
+      let b = hero(APP.photos + x.id + '.jpg', x.name) + `<div class="line">${esc(x.cat)} · ${esc(x.area)}</div>` +
         `<div class="price">${x.owned ? 'Yours' : money(x.price)}</div><div class="note">Pays ${money(x.income)} every in-game day, at midnight, into BuckMe.</div>`;
       if (x.owned) {
         // more to do (v1.13): upgrades, restock runs
@@ -388,7 +489,7 @@ VIEWS.boutique = function (h) {
     const x = CL.find((y) => y.i === h[1]);
     if (!x) return page('Gone', '');
     const mine = x.w === who;
-    page(x.n, hero('photos/' + x.i + '.jpg', x.n) + `<div class="line">${esc(x.c)} · for ${LEAD[x.w]}</div><div class="price">${money(x.p)}</div>` +
+    page(x.n, hero(APP.photos + x.i + '.jpg', x.n) + `<div class="line">${esc(x.c)} · for ${LEAD[x.w]}</div><div class="price">${money(x.p)}</div>` +
       (mine ? btn('Buy · ' + money(x.p), `confirm2(this, () => ask('clothes','buy','${x.i}','Buying'), 'Press again to buy')`)
             : `<div class="note">This is ${LEAD[x.w]}'s. Play as ${LEAD[x.w]} to buy it.</div>`) +
       '<div class="note">It goes straight into the wardrobe. At home, a wardrobe or chest of drawers puts it on first (E / D-pad right); a clothes store\'s changing room has it too.</div>', bank());
@@ -396,7 +497,7 @@ VIEWS.boutique = function (h) {
   }
   if (h[0] === 'cat') {
     const list = CL.filter((x) => x.w === h[1] && x.c === h[2]).sort((a, b) => a.n.localeCompare(b.n));
-    return page(h[2], list.map((x) => card({ href: '#piece/' + x.i, photo: 'photos/' + x.i + '.jpg', title: x.n, price: money(x.p) })).join(''), `${LEAD[h[1]]} · ${list.length} piece${list.length === 1 ? '' : 's'} · ${bank()}`);
+    return page(h[2], list.map((x) => card({ href: '#piece/' + x.i, photo: APP.photos + x.i + '.jpg', title: x.n, price: money(x.p) })).join(''), `${LEAD[h[1]]} · ${list.length} piece${list.length === 1 ? '' : 's'} · ${bank()}`);
   }
   if (h[0] === 'who') {
     const cats = groups(CL.filter((x) => x.w === h[1]), 'c');
@@ -435,7 +536,7 @@ function petDone(key) {
 VIEWS.pets = function (h) {
   if (!PL) { page('Pets', '<div class="empty">Opening the pet shop…</div>'); loadPets(); return; }
   const mine = C.pets || [];
-  const photo = (m) => 'photos/' + m + '.jpg';
+  const photo = (m) => APP.photos + m + '.jpg';
   if (h[0] === 'name') {  // name/<buy|pet>/<model|i>
     const key = h[1] + ':' + h[2];
     if (PET_DRAFT[key] === undefined) PET_DRAFT[key] = h[1] === 'pet' ? ((mine.find((y) => String(y.i) === h[2]) || {}).n || '') : '';
@@ -515,8 +616,8 @@ setInterval(() => {
     const at = a ? all().indexOf(a) : -1, y = window.scrollY;
     render();
     const e = f ? document.querySelector(`#app [href="${f}"]`) : at >= 0 ? all()[at] : null;
-    // phone-kit moves its highlight to [autofocus] once it sees its old element gone (its MutationObserver): e.focus() alone
-    // doesn't reach it.
+    // The page kit moves its highlight to [autofocus] once it sees its old element gone (its MutationObserver): e.focus()
+    // alone doesn't reach it.
     if (e) { document.querySelectorAll('#app [autofocus]').forEach((x) => x.removeAttribute('autofocus')); e.setAttribute('autofocus', ''); if (!f) window.scrollTo(0, y); }
   }).catch(() => {});
 }, 6000);

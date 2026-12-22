@@ -1,58 +1,46 @@
-"""Vice Living phone apps -> VISE's scripts\\phone_kit\\apps (the game's own phone, via phone-kit).
-Copies the template into seven apps and the photos the studio took (ViceLiving\\phone\\<kind>) beside them.
-python install.py [runner folder] [mods|plugins]   (plugins: VISE's own ViceHook bridge runs Vice Living from there)"""
-import json, os, shutil, sys
+"""Vice Living's phone (v1.16) -> a game folder, for development: the pages (phone-apps\\app, phone-apps\\sdk) and the
+phone host go into <ViceLiving>\\phone\\, the runtime into scripts\\, the plugin into plugins\\. The release's Install.cmd
+does the same from the zip. Older installs' phone-kit apps (scripts\\phone_kit\\apps\\living-*) are taken out.
+python install.py [game folder] [mods|plugins]   (plugins: VISE's own ViceHook bridge runs Vice Living from there)
+The game must be closed (the plugin and the host are in use while it runs)."""
+import os, shutil, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
+VL = os.path.dirname(HERE)
 GAME = sys.argv[1] if len(sys.argv) > 1 else r'C:\GTA6\vodka-win64'
+
+
 def _into():  # where ViceLiving.asi and its folder are: as install.ps1 picks it
     if len(sys.argv) > 2: return sys.argv[2]
     mods = os.path.join(GAME, 'mods')
     hook = os.path.isdir(mods) and any(f.lower().startswith('vicehook') and f.lower().endswith('.dll') for f in os.listdir(mods))
     bridge = os.path.exists(os.path.join(GAME, 'vise_core.dll')) and os.path.exists(os.path.join(GAME, 'ViceHook.dll'))
     return 'plugins' if bridge and not hook else 'mods'
+
+
 INTO = _into()
-KDATA = os.path.join(GAME, INTO, 'ViceLiving', 'phone')
-APPS = [  # id, label, theme, photos folder, icon
-    ('realestate', 'Real Estate', 'green', 'homes', 'realestate.png'),
-    ('cars', 'Cars', 'red', 'cars', 'cars.png'),
-    ('furniture', 'Furniture', 'orange', 'furniture', 'furniture.png'),
-    ('biz', 'Businesses', 'violet', 'biz', 'businesses.png'),
-    ('rearrange', 'Rearrange House', 'blue', 'none', 'rearrange.png'),
-    ('boutique', 'Boutique', 'rose', 'clothes', 'boutique.png'),
-    ('pets', 'Pets', 'yellow', 'pets', 'pets.png'),
-]
-# phone-kit's {mods} is the folder above VISE's, so the runner's own folder name goes in the path (it was fixed as
-# vodka-win64 before v1.8.1, which broke the apps for anyone whose runner folder is called something else)
-RUNNER = os.path.basename(os.path.normpath(GAME))
-files = {k: {'paths': ['{mods}/' + RUNNER + '/' + INTO + '/ViceLiving/phone/' + f], 'access': a}
-         for k, f, a in [('catalog', 'catalog.json', 'read'), ('requests', 'requests.txt', 'append'),
-                         ('results', 'results.json', 'read'), ('clothes', 'clothes.json', 'read'), ('pets', 'pets.json', 'read')]}
-tpl = os.path.join(HERE, 'template')
-for aid, label, theme, kind, icon in APPS:
-    out = os.path.join(GAME, 'scripts', 'phone_kit', 'apps', 'living-' + aid)
-    os.makedirs(os.path.join(out, 'photos'), exist_ok=True)
-    html = open(os.path.join(tpl, 'index.html'), encoding='utf8').read()
-    html = html.replace('__ID__', aid).replace('__TITLE__', label).replace('__THEME__', theme)
-    open(os.path.join(out, 'index.html'), 'w', encoding='utf8').write(html)
-    for f in ('app.js', 'app.css'):
-        shutil.copyfile(os.path.join(tpl, f), os.path.join(out, f))
-    src_icon = os.path.join(KDATA, 'icons', icon)
-    if os.path.exists(src_icon):
-        shutil.copyfile(src_icon, os.path.join(out, 'icon.png'))
-    json.dump({'label': label, 'entry': 'index.html', 'icon': 'icon.png', 'files': files}, open(os.path.join(out, 'app.json'), 'w'), indent=2)
-    n = 0
-    src = os.path.join(KDATA, kind)
-    if os.path.isdir(src):
-        for f in os.listdir(src):
-            if f.lower().endswith('.jpg'):
-                d = os.path.join(out, 'photos', f)
-                if not os.path.exists(d) or os.path.getmtime(d) < os.path.getmtime(os.path.join(src, f)):
-                    shutil.copyfile(os.path.join(src, f), d)
-                n += 1
-    # A photo taken away from the studio's folder (a poor one set aside) goes from the app too.
-    gone = 0
-    for f in os.listdir(os.path.join(out, 'photos')):
-        if f.lower().endswith('.jpg') and not os.path.exists(os.path.join(src, f)):
-            os.remove(os.path.join(out, 'photos', f))
-            gone += 1
-    print(f'living-{aid}: {n} photos' + (f', {gone} taken away' if gone else ''))
+PHONE = os.path.join(GAME, INTO, 'ViceLiving', 'phone')
+os.makedirs(PHONE, exist_ok=True)
+for part in ('app', 'sdk'):
+    dst = os.path.join(PHONE, part)
+    if os.path.isdir(dst): shutil.rmtree(dst)
+    shutil.copytree(os.path.join(HERE, part), dst, ignore=shutil.ignore_patterns('__pycache__'))
+shutil.copyfile(os.path.join(VL, 'vl-phone', 'host', 'target', 'release', 'ViceLivingPhone.exe'), os.path.join(PHONE, 'ViceLivingPhone.exe'))
+shutil.copyfile(os.path.join(VL, 'vl-phone', 'vice_living_phone.luau'), os.path.join(GAME, 'scripts', 'vice_living_phone.luau'))
+shutil.copyfile(os.path.join(VL, 'build', 'ViceLivingLink.asi'), os.path.join(GAME, 'plugins', 'ViceLivingLink.asi'))
+shutil.copyfile(os.path.join(VL, 'vl-phone', 'vice_living_phone.luau'), os.path.join(PHONE, 'vice_living_phone.luau'))
+shutil.copyfile(os.path.join(VL, 'build', 'ViceLivingLink.asi'), os.path.join(PHONE, 'ViceLivingLink.asi'))
+kit = os.path.join(GAME, 'scripts', 'phone_kit')
+gone = 0
+for root in (os.path.join(kit, 'apps'),):
+    for d in (os.listdir(root) if os.path.isdir(root) else []):
+        if d.startswith('living-'):
+            shutil.rmtree(os.path.join(root, d)); gone += 1
+for d in ('vice-living', 'old-vice-living'):
+    if os.path.isdir(os.path.join(kit, d)): shutil.rmtree(os.path.join(kit, d)); gone += 1
+back = 0
+for f, marks in ((os.path.join(GAME, 'scripts', 'phone_kit_runtime.luau'), ('opened_at < 8.0', 'okR, downR', 'local vlK =')),
+                 (os.path.join(kit, 'sdk', 'phone-kit.js'), ('Vice Living: one key',))):
+    old = f + '.before-vice-living'
+    if os.path.exists(old) and os.path.exists(f) and any(m in open(f, encoding='utf8', errors='replace').read() for m in marks):
+        shutil.copyfile(old, f); os.remove(old); back += 1
+print(f'phone installed into {PHONE}; {gone} old folder(s) taken out of phone-kit, {back} phone-kit file(s) put back')

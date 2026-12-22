@@ -1,0 +1,9 @@
+[
+  { "id": "realestate", "label": "Real Estate", "icon": "icons/realestate.png", "theme": "green", "photos": "homes" },
+  { "id": "cars", "label": "Cars", "icon": "icons/cars.png", "theme": "red", "photos": "cars" },
+  { "id": "furniture", "label": "Furniture", "icon": "icons/furniture.png", "theme": "orange", "photos": "furniture" },
+  { "id": "biz", "label": "Businesses", "icon": "icons/businesses.png", "theme": "violet", "photos": "biz" },
+  { "id": "rearrange", "label": "Rearrange House", "icon": "icons/rearrange.png", "theme": "blue", "photos": "" },
+  { "id": "boutique", "label": "Boutique", "icon": "icons/boutique.png", "theme": "rose", "photos": "clothes" },
+  { "id": "pets", "label": "Pets", "icon": "icons/pets.png", "theme": "yellow", "photos": "pets" }
+]
