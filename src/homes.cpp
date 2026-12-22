@@ -26,7 +26,8 @@ namespace garages { bool frame(double now); void use(bool tap, bool hold); void 
 namespace phone { bool tripWaiting(); }  // phone.cpp: Look Inside / Go There waiting for the phone to be put away
 
 namespace pets { struct PetSpot { Vector3 at; Entity e; int index; std::string label, tap, hold; }; std::vector<PetSpot> spots(); void useSpot(int index, bool hold); bool isPet(const Entity& e); }  // pets.cpp
-namespace doors { void tick(double now); bool bizDoorSpot(const Vector3& me, Vector3* at, std::string* label, std::string* tap, int* place); void toggleBiz(int place); }
+namespace doors { void tick(double now); bool bizDoorSpot(const Vector3& me, Vector3* at, std::string* label, std::string* tap, std::string* hold, int* place); void toggleBiz(int place); }
+namespace biz { void shiftToggle(int i); bool deliverySpot(const Vector3& me, Vector3* at, std::string* label, std::string* tap); void deliver(); }  // businesses.cpp: delivery shifts
 namespace biz { bool atYourPlace(const Vector3& p); }
 namespace homes {
 // the keys the prompts name, for the device in use (v1.16, defined by onKey)
@@ -1839,7 +1840,7 @@ namespace build { void forgetHome(const std::string& id); std::string houseName(
 // ---- living in a home (2026-12-15): things in the house are used where they are, with D-pad right (E on a keyboard,
 // which the game's own bindings give D-pad right). The phone apps only shop. Tap to use; some things also take a hold.
 namespace {
-enum class Use { DoorIn, DoorOut, Safe, Bed, Job, Piece, PutDown, HouseSeat, Wardrobe, Pet, BizDoor };
+enum class Use { DoorIn, DoorOut, Safe, Bed, Job, Piece, PutDown, HouseSeat, Wardrobe, Pet, BizDoor, Deliver, Activity };
 struct Spot { Use kind; Vector3 at; float radius; int home, arg; std::string label, tap, hold; float heading = 0; bool seen = true; int piece = -1; Entity e{}; };
 std::vector<Spot> g_spots;
 double g_spotsAt = 0;
@@ -2331,6 +2332,163 @@ void standUpNow() {
     util::log("homes: standing up to carry the seat, at %.2f %.2f %.2f", g_sitFrom.x, g_sitFrom.y, g_sitFrom.z);
 }
 
+
+// ---- Life at home (v1.17): the home's own things to use. Look at a fridge, cooker, sink, shower, bath, mirror or gym
+// equipment in your home and press E (the house's fridge takes a hold too). This build of the game has no native that plays
+// an animation on the player, and the game's scenarios for these (prop_sink_wash_hands, prop_treadmill...) only run for
+// people the world places (tried 2026-12-22: none starts on the player). So, as with sleeping: the screen goes dark, a
+// little time passes, and it's done: a drink heals a quarter, a snack or a meal all of it, a shower, bath or wash takes off
+// blood and dirt, a workout brings your stamina back. A mirror turns the camera round to look at you (E or 15 s ends it).
+// Sitting on the house's sofa or chair with a TV in front, hold E to watch it (the game's player TV pose). The kinds come
+// from living.txt (names from the public object list of ragetools/vi-data, made by homes\make_living.py). ----
+struct LifeUse { const char* kind; const char* label; const char* tap; const char* hold; float dark; int minutes, holdMinutes; };
+const LifeUse kLife[] = {
+    {"fridge", "Fridge", "Grab a drink", "Grab a snack", 3.5f, 5, 15},
+    {"stove", "Cooker", "Cook a meal", "", 6.0f, 45, 0},
+    {"sink", "Sink", "Wash up", "", 3.5f, 5, 0},
+    {"shower", "Shower", "Take a shower", "", 6.0f, 20, 0},
+    {"bath", "Bath", "Take a bath", "", 6.5f, 40, 0},
+    {"mirror", "Mirror", "Check yourself out", "", 0.f, 0, 0},
+    {"treadmill", "Treadmill", "Work out", "", 6.0f, 60, 0},
+    {"benchpress", "Weight bench", "Work out", "", 6.0f, 60, 0},
+    {"bike", "Exercise bike", "Work out", "", 6.0f, 60, 0},
+    {"dumbbell", "Dumbbells", "Lift weights", "", 5.0f, 30, 0},
+};
+const LifeUse* lifeUse(const std::string& kind) {
+    for (const LifeUse& u : kLife) if (kind == u.kind) return &u;
+    return nullptr;
+}
+const std::map<uint64_t, std::string>& lifeKinds() {
+    static std::map<uint64_t, std::string> m;
+    static bool made = false;
+    if (made) return m;
+    made = true;
+    for (const std::string& raw : util::readLines(util::dataDir() + L"living.txt")) {
+        if (raw.empty() || raw[0] == '#') continue;
+        const auto f = util::split(raw, '|');
+        if (f.size() >= 2) m[util::modelKey(util::trim(f[1]))] = util::trim(f[0]);
+    }
+    util::log("homes: %zu things to use at home known (living.txt)", m.size());
+    return m;
+}
+std::string lifeKind(uint64_t key) {
+    const auto& m = lifeKinds();
+    const auto it = m.find(key);
+    return it == m.end() ? std::string() : it->second;
+}
+// what's going on: the dark spell of a use, or the mirror's camera
+struct LifeNow { std::string kind; bool hold = false; double started = 0, until = 0; Vector3 at{}; };
+LifeNow g_life;
+int g_mirrorCam = -1;
+bool lifeActive() { return !g_life.kind.empty(); }
+void mirrorOff() {
+    if (g_mirrorCam < 0) return;
+    CAM::SET_CAM_ACTIVE(g_mirrorCam, FALSE);
+    CAM::DESTROY_CAM(g_mirrorCam, FALSE);
+    CAM::RENDER_SCRIPT_CAMS(FALSE, TRUE, 600, TRUE, FALSE, 0);
+    g_mirrorCam = -1;
+}
+// the use's effect, with the screen dark (job)
+void lifeEffect(const std::string& kind, bool held) {
+    const Ped me = game::me();
+    const int mx = ENTITY::GET_ENTITY_MAX_HEALTH(me, FALSE), hp = ENTITY::GET_ENTITY_HEALTH(me);
+    auto heal = [&](int add) { if (mx > 0 && hp < mx) ENTITY::SET_ENTITY_HEALTH(me, std::min(mx, hp + add), Entity{}, FALSE, FALSE); };
+    std::string what;
+    if (kind == "fridge") { heal(held ? mx : mx / 4); what = held ? "That hit the spot" : "Refreshing"; }
+    else if (kind == "stove") { heal(mx); what = "A good meal. Fully healed"; }
+    else if (kind == "shower" || kind == "bath" || kind == "sink") {
+        PED::CLEAR_PED_BLOOD_DAMAGE(me);
+        PED::CLEAR_PED_ENV_DIRT(me);
+        PED::CLEAR_PED_WETNESS(me);
+        what = kind == "sink" ? "Washed up" : "Fresh and clean";
+    } else if (kind == "treadmill" || kind == "benchpress" || kind == "bike" || kind == "dumbbell") {
+        PED::_RESTORE_PED_STAMINA(me, 100.f);
+        g_ini.seti("workouts", g_ini.geti("workouts", 0) + 1);
+        saveIni();
+        what = util::fmt("Good workout (%d so far)", g_ini.geti("workouts", 0));
+    }
+    const LifeUse* u = lifeUse(kind);
+    const int mins = u ? (held && u->holdMinutes ? u->holdMinutes : u->minutes) : 0;
+    if (mins > 0) CLOCK::ADD_TO_CLOCK_TIME(0, mins, 0);
+    if (!what.empty()) util::notify("%s", what.c_str());
+    util::log("homes: life: %s done (%s), health %d -> %d of %d, %d min on", kind.c_str(), held ? "hold" : "tap", hp, ENTITY::GET_ENTITY_HEALTH(me), mx, mins);
+}
+void lifeStart(const std::string& kind, bool hold, const Entity& e) {
+    const LifeUse* u = lifeUse(kind);
+    if (!u || lifeActive()) return;
+    const bool held = hold && *u->hold;
+    jobs::post("life", [kind, held, e, u] {
+        const Ped me = game::me();
+        const Vector3 at = game::coords(me);
+        if (game::exists(e)) {  // face it
+            const Vector3 o = game::coords(e);
+            ENTITY::SET_ENTITY_HEADING(me, std::atan2(-(o.x - at.x), o.y - at.y));  // (headings are radians in this build)
+        }
+        g_life = LifeNow{kind, held, util::now(), util::now() + (u->dark > 0 ? u->dark : 15.0), at};  // the mirror: 15 s
+        util::log("homes: life: %s (%s) at %.2f %.2f %.2f", kind.c_str(), held ? u->hold : u->tap, at.x, at.y, at.z);
+        if (kind == "mirror") {  // the camera turned round, a metre and a bit in front of your face, looking at it
+            const float h = game::heading(me);
+            const Vector3 face = game::vec(at.x, at.y, at.z + 0.65f);
+            const Vector3 from = game::vec(face.x - std::sin(h) * 1.3f, face.y + std::cos(h) * 1.3f, face.z + 0.05f);
+            g_mirrorCam = CAM::CREATE_CAMERA(util::joaat("DEFAULT_SCRIPTED_CAMERA"), FALSE);
+            if (g_mirrorCam >= 0) {
+                CAM::SET_CAM_COORD(g_mirrorCam, from, FALSE);
+                const float ax = face.x - from.x, ay = face.y - from.y, az = face.z - from.z;
+                const float yaw = std::atan2(-ax, ay) * 57.2957795f, pitch = std::atan2(az, std::hypot(ax, ay)) * 57.2957795f;
+                const float k = game::rotUnitsKnown() && game::rotIsDegrees() ? 1.f : 0.01745329252f;
+                CAM::SET_CAM_ROT(g_mirrorCam, game::vec(pitch * k, 0.f, yaw * k), 2, FALSE);
+                CAM::SET_CAM_FOV(g_mirrorCam, 40.f);
+                CAM::SET_CAM_ACTIVE(g_mirrorCam, TRUE);
+                CAM::RENDER_SCRIPT_CAMS(TRUE, TRUE, 600, TRUE, FALSE, 0);
+            }
+            return;
+        }
+        g_fadeStart = util::now(), g_fadeUntil = g_fadeStart + u->dark;
+        WAIT(1600);  // dark by now
+        lifeEffect(kind, held);
+    });
+}
+// E again: the mirror's camera back now (a dark spell just runs out)
+void lifeStop() {
+    if (g_life.kind == "mirror") jobs::post("mirror off", [] { mirrorOff(); g_life = LifeNow{}; util::log("homes: life: mirror stopped"); });
+}
+// UI fiber: the time is up, or you walked off
+void lifeTick(double now) {
+    if (!lifeActive() || now - g_life.started < 1.0) return;
+    const bool walked = game::dist(game::coords(game::me()), g_life.at) > 2.0f;
+    if (now >= g_life.until || (walked && g_life.kind == "mirror")) {
+        if (g_life.kind == "mirror") jobs::post("mirror off", [] { mirrorOff(); util::log("homes: life: mirror done"); });
+        g_life = LifeNow{};
+    }
+}
+// A TV in front of the seat you're on: the object list within 10 m, in the half you face
+double g_tvAt = 0;
+bool g_tvNear = false;
+constexpr bool kWatchTv = false;  // (v1.18: not yet checked with real keys, so off in v1.17)
+bool tvInFront(double now) {
+    if (now - g_tvAt < 2.0) return g_tvNear;
+    g_tvAt = now, g_tvNear = false;
+    const Vector3 me = game::coords(game::me());
+    const float h = game::heading(game::me()), fx = -std::sin(h), fy = std::cos(h);  // radians
+    for (const auto& o : doors::poolObjects()) {
+        const float dx = o.at.x - me.x, dy = o.at.y - me.y, d = std::hypot(dx, dy);
+        if (d > 10.f || d < 0.8f || std::fabs(o.at.z - me.z) > 3.f || (dx * fx + dy * fy) / d < 0.2f) continue;
+        if (lifeKind(o.model) == "tv") { g_tvNear = true; break; }
+    }
+    return g_tvNear;
+}
+void watchTv() {
+    jobs::post("watch tv", [] {
+        const Ped me = game::me();
+        const Vector3 at = g_seatSpot;
+        const float hd = game::heading(me);
+        TASK::CLEAR_PED_TASKS_IMMEDIATELY(me, FALSE, TRUE);
+        WAIT(100);
+        TASK::TASK_START_SCENARIO_AT_POSITION(me, util::joaat("DPS_sit_sofa_watchtv"), at, hd, -1, TRUE, TRUE, 0, -1.0f, FALSE);  // the player's TV pose
+        g_seatedAt = util::now();
+        util::log("homes: life: watching TV from %.2f %.2f %.2f", at.x, at.y, at.z);
+    });
+}
 void putAwayItems(const std::string& prefix) {
     for (auto it = g_jobItems.begin(); it != g_jobItems.end();) {
         if (prefix.empty() || it->first.rfind(prefix, 0) == 0) { game::deleteEntity(it->second); it = g_jobItems.erase(it); }
@@ -2387,6 +2545,11 @@ void rebuildSpots(double now) {
     // got up some other way (IS_PED_USING_ANY_SCENARIO says no while sitting like this, so: a metre from the seat)
     if (game::exists(g_seatedEnt) && now - g_seatedAt > 3.0 && game::dist(me, g_seatSpot) > 1.0f) g_seatedEnt = Entity{};
     if (game::vehicle().valid()) return;
+    if (lifeActive()) {  // doing something at home: E stops it
+        const LifeUse* u = lifeUse(g_life.kind);
+        g_spots.push_back({Use::Activity, me, 3.f, -1, -1, u ? u->label : "", "Stop", ""});
+        return;
+    }
     const int in = homeYouAreIn();
     for (int i = 0; i < int(g_homes.size()); ++i) {
         Home& h = g_homes[size_t(i)];
@@ -2475,7 +2638,7 @@ void rebuildSpots(double now) {
                 bool seatMine = false;
                 for (const Piece& pc : g_pieces) seatMine = seatMine || (game::exists(pc.e) && pc.e == g_seatedEnt);
                 if (game::exists(g_seatedEnt) && !seatMine) {  // sitting on one of the house's seats: getting up is always on offer
-                    Spot sp{Use::HouseSeat, me, 1.6f, i, -1, build::houseName(game::modelOf(g_seatedEnt)), "Stand up", ""};
+                    Spot sp{Use::HouseSeat, me, 1.6f, i, -1, build::houseName(game::modelOf(g_seatedEnt)), "Stand up", kWatchTv && tvInFront(now) ? "Watch TV" : ""};
                     if (sp.label == "The house's own") sp.label = "Seat";
                     sp.e = g_seatedEnt;
                     g_spots.push_back(sp);
@@ -2501,6 +2664,11 @@ void rebuildSpots(double now) {
                         Spot sp{Use::HouseSeat, game::vec(end[0], end[1], end[2]), 1.6f, i, -1, nm == "The house's own" ? "Seat" : nm, seatedOn(se) ? "Stand up" : "Sit down", ""};
                         sp.e = se;
                         g_spots.push_back(sp);
+                    } else if (!mine && game::exists(se) && ENTITY::IS_ENTITY_AN_OBJECT(se) && ENTITY::IS_ENTITY_VISIBLE(se) && lifeUse(lifeKind(game::modelOf(se)))) {
+                        const LifeUse* u = lifeUse(lifeKind(game::modelOf(se)));  // something of the house's to use (v1.17)
+                        Spot sp{Use::Activity, game::vec(end[0], end[1], end[2]), 2.2f, i, -1, u->label, u->tap, u->hold};
+                        sp.e = se;
+                        g_spots.push_back(sp);
                     } else if (!mine && game::exists(se) && ENTITY::IS_ENTITY_AN_OBJECT(se) && ENTITY::IS_ENTITY_VISIBLE(se) && bedKeys().count(game::modelOf(se))) {
                         // the house's own bed (2026-12-18: only beds you bought could be slept in, though the house's chairs could be sat on)
                         Spot sp{Use::Bed, game::vec(end[0], end[1], end[2]), 2.2f, i, -1, "Bed",
@@ -2518,7 +2686,11 @@ void rebuildSpots(double now) {
                         else if (isSeat(g_pieces[size_t(k)]))  // a chair or sofa: sit on it; hold to move it
                             g_spots.push_back({Use::Piece, seatedOn(g_pieces[size_t(k)].e) ? me : g_pieces[size_t(k)].at, 1.6f, i, k, g_pieces[size_t(k)].label,  // sitting: on you
                                                seatedOn(g_pieces[size_t(k)].e) ? "Stand up" : "Sit down", "Pick up and move"});
-                        else
+                        else if (const LifeUse* u = lifeUse(lifeKind(g_pieces[size_t(k)].key))) {  // yours to use (v1.17); hold moves it
+                            Spot sp{Use::Activity, g_pieces[size_t(k)].at, 1.8f, i, -1, g_pieces[size_t(k)].label, u->tap, "Pick up and move"};
+                            sp.e = g_pieces[size_t(k)].e, sp.piece = k;
+                            g_spots.push_back(sp);
+                        } else
                             g_spots.push_back({Use::Piece, g_pieces[size_t(k)].at, 1.6f, i, k, g_pieces[size_t(k)].label, "Pick up and move",
                                                hangable(g_pieces[size_t(k)]) ? "Turn it round" : ""});  // a frame may hang back to front
         } else if (in < 0 && !rented(h)) {
@@ -2534,8 +2706,9 @@ void rebuildSpots(double now) {
         }
     }
     if (g_carrying < 0) {  // a door of a business you own (doors.cpp): E locks or unlocks the place
-        Vector3 at; std::string label, tap; int place = -1;
-        if (doors::bizDoorSpot(me, &at, &label, &tap, &place)) g_spots.push_back({Use::BizDoor, game::vec(at.x, at.y, me.z), 2.5f, -1, place, label, tap, ""});
+        Vector3 at; std::string label, tap, hold; int place = -1;
+        if (doors::bizDoorSpot(me, &at, &label, &tap, &hold, &place)) g_spots.push_back({Use::BizDoor, game::vec(at.x, at.y, me.z), 2.5f, -1, place, label, tap, hold});
+        if (biz::deliverySpot(me, &at, &label, &tap)) g_spots.push_back({Use::Deliver, at, 5.f, -1, 0, label, tap, ""});  // a delivery shift's customer
     }
     if (g_carrying < 0)  // your pets (pets.cpp): E pets one, hold sends it home or takes it along
         for (const pets::PetSpot& ps : pets::spots()) {
@@ -2545,13 +2718,16 @@ void rebuildSpots(double now) {
         }
 }
 // Which labels are in sight (no wall between the camera and the thing), checked twice a second.
+std::string g_promptNow;  // the prompt on screen now (lab: homes prompt)
 void checkSight() {
     const Vector3 cam = CAM::GET_FINAL_RENDERED_CAM_COORD();
     for (Spot& sp : g_spots) {
         if (sp.kind == Use::PutDown || (sp.kind == Use::DoorIn && sp.heading > 0.f)) continue;
         const Vector3 to = game::vec(sp.at.x, sp.at.y, sp.at.z + 0.4f);
         Vector3 hit;
-        sp.seen = !rayHit(cam, to, &hit) || game::dist(hit, to) < 0.8f;
+        // a business door's spot is its hinge: the ray meets the door's leaf up to a metre and a half from it (v1.17: the
+        // prompt at a bank's door came and went as you looked across the door)
+        sp.seen = !rayHit(cam, to, &hit) || game::dist(hit, to) < (sp.kind == Use::BizDoor ? 1.6f : 0.8f);
     }
 }
 void act(const Spot& sp, bool hold) {
@@ -2560,7 +2736,8 @@ void act(const Spot& sp, bool hold) {
         case Use::DoorOut: leave(sp.home); break;
         case Use::Safe: g_safeAmount = 5; safeMove(sp.home, !hold); break;
         case Use::Pet: pets::useSpot(sp.arg, hold); break;  // all of it: in up to your pocket, out up to $20,000
-        case Use::BizDoor: if (!hold) doors::toggleBiz(sp.arg); break;
+        case Use::BizDoor: if (!hold) doors::toggleBiz(sp.arg); else biz::shiftToggle(sp.arg); break;
+        case Use::Deliver: if (!hold) biz::deliver(); break;
         case Use::Bed:
             if (hold && sp.piece >= 0) { g_selPiece = sp.piece; pickUp(sp.piece); g_bedsAt = 0; break; }
             if (sp.arg < 0) { if (game::exists(sp.e)) sleepInBed({game::coords(sp.e), game::heading(sp.e), -1}); }  // the house's own
@@ -2574,7 +2751,13 @@ void act(const Spot& sp, bool hold) {
             jobs::post("job end", [] { g_working = false; });  // after the job (jobs run one at a time)
             break;
         }
+        case Use::Activity:
+            if (lifeActive()) { lifeStop(); break; }
+            if (hold && sp.piece >= 0) { g_selPiece = sp.piece; pickUp(sp.piece); break; }
+            lifeStart(lifeKind(game::modelOf(sp.e)), hold, sp.e);
+            break;
         case Use::HouseSeat:
+            if (seatedOn(sp.e) && hold) { watchTv(); break; }
             if (seatedOn(sp.e)) standUp();
             else sitOnSeat(sp.e, sp.label);
             break;
@@ -3649,6 +3832,7 @@ void frame(double now) {
     notePad();
     if (!g_loaded) return;
     homeWanted(now);
+    lifeTick(now);
     doors::tick(now);  // your homes' and businesses' real doors: open for you
     static double goneAt = 0;
     if (now - goneAt > 0.5) goneAt = now, build::keepGone(now);
@@ -3731,6 +3915,9 @@ void frame(double now) {
     }
     if (g_carrying >= 0)
         for (const Spot& sp : g_spots) if (sp.kind == Use::PutDown) best = &sp;
+    if (lifeActive())  // at the mirror (the camera turned round) or the like: Stop, wherever the camera looks
+        for (const Spot& sp : g_spots)
+            if (sp.kind == Use::Activity) { best = &sp; bx = 0.5f, by = 0.55f; break; }
     if (game::exists(g_seatedEnt))  // sitting: getting up comes first, wherever the camera is
         for (const Spot& sp : g_spots)
             if ((sp.kind == Use::HouseSeat && sp.e == g_seatedEnt) ||
@@ -3743,6 +3930,7 @@ void frame(double now) {
         drawRect(bx - 0.003f, by - 0.005f, 0.006f, 0.010f, 0xFFFFFFC0);
         drawText(best->label.c_str(), bx, by + 0.008f, 0.017f, 0xFFFFFFE0, 1);
     }
+    g_promptNow = best ? best->label + " [" + best->tap + (best->hold.empty() ? "" : " | hold: " + best->hold) + "]" : std::string();
     if (best) {
         std::string line = useKey() + ":  " + best->tap;
         if (!best->hold.empty()) line += "      Hold " + useKey() + ":  " + best->hold;
@@ -3826,15 +4014,31 @@ std::string lab(const std::string& sub, const std::string& arg) {
         return util::fmt("%s %08X: vec %d (%.1f %.1f %.1f), xyz %d (%.1f %.1f %.1f)", model.c_str(), hsh, game::exists(a) ? 1 : 0, game::coords(a).x, game::coords(a).y,
                          game::coords(a).z, game::exists(b) ? 1 : 0, game::coords(b).x, game::coords(b).y, game::coords(b).z);
     }
-    if (sub == "testpiece") {  // a piece put in a test home for free (homes untest takes it away with the home)
+    if (sub == "testpiece") {  // testpiece MODEL [view]: a piece put in a test home for free (homes untest takes it away with the home);
+        // view: 2 m out from you the way the camera looks, so it's in the middle of the view (tests can't turn the camera)
         const int hi = homeYouAreIn();
         if (hi < 0 || g_ini.geti("test." + g_homes[size_t(hi)].id, 0) != 1) return "stand in a test home";
+        const auto a = util::split(arg, ' ');
+        const std::string model = a.empty() ? "" : a[0];
+        const bool view = a.size() > 1 && a[1] == "view";
         for (const Furn& f : g_furn)
-            if (f.model == arg) {
-                jobs::post("test piece", [f, hi] {
+            if (f.model == model) {
+                jobs::post("test piece", [f, hi, view] {
                     Piece p;
                     p.home = g_homes[size_t(hi)].id, p.model = f.model, p.label = f.label, p.key = util::modelKey(f.model), p.price = 0;
                     p.at = floorAhead(g_ahead), p.heading = game::heading(game::me()) + 3.14159f;
+                    if (view) {
+                        const Vector3 me = game::coords(game::me()), d = camDir();
+                        const float l = std::max(0.1f, std::hypot(d.x, d.y));
+                        // open floor: the first of these distances where a line down meets the floor at your feet, not a counter
+                        Vector3 at = game::vec(me.x + d.x / l * 2.f, me.y + d.y / l * 2.f, me.z - 1.f);
+                        for (const float out : {2.f, 1.6f, 2.4f, 1.3f, 2.8f}) {
+                            const Vector3 q = game::vec(me.x + d.x / l * out, me.y + d.y / l * out, me.z);
+                            const build::Hit h = build::probe(game::vec(q.x, q.y, me.z + 1.0f), game::vec(q.x, q.y, me.z - 2.f), 17, game::me());
+                            if (h.ok && std::fabs(h.at.z - (me.z - 1.f)) < 0.25f) { at = h.at; break; }
+                        }
+                        p.at = at, p.heading = std::atan2(d.x / l, -d.y / l);  // facing back at you (radians)
+                    }
                     std::string why;
                     if (!makePiece(&p, &why)) return util::log("homes: test piece: %s", why.c_str());
                     g_pieces.push_back(p);
@@ -3965,10 +4169,14 @@ std::string lab(const std::string& sub, const std::string& arg) {
         float bd = 4.f;
         for (size_t k = 0; k < g_pieces.size(); ++k)
             if (!g_pieces[k].stored && game::exists(g_pieces[k].e) && isSeat(g_pieces[k]) && game::dist(me, g_pieces[k].at) < bd) bd = game::dist(me, g_pieces[k].at), best = int(k);
-        if (arg == "ahead") {  // sit ahead: the house's own seat straight in front of you (testing: the game camera can't be steered)
+        if (arg == "ahead" || arg == "behind") {  // sit ahead: the house's own seat straight in front of you (testing: the game camera can't be
+            // steered); sit behind: the one behind you, up to 5 m (from in front of a TV: the sofa that faces it)
             const Vector3 h = game::vec(me.x, me.y, me.z + 0.4f);
-            const float hd = game::heading(game::me()), fx = -std::sin(hd), fy = std::cos(hd);
-            for (const float out : {1.2f, 1.8f, 2.4f}) {  // at seat height (40 cm up) that far out
+            const float hd = game::heading(game::me());  // radians
+            const float sg = arg == "behind" ? -1.f : 1.f, fx = -std::sin(hd) * sg, fy = std::cos(hd) * sg;
+            static const float kNear[] = {1.2f, 1.8f, 2.4f}, kFar[] = {1.2f, 1.8f, 2.4f, 3.0f, 3.6f, 4.2f, 4.8f};
+            const bool wide = arg == "behind";
+            for (const float out : wide ? std::vector<float>(std::begin(kFar), std::end(kFar)) : std::vector<float>(std::begin(kNear), std::end(kNear))) {  // at seat height (40 cm up) that far out
                 const build::Hit a = build::probe(h, game::vec(h.x + fx * out, h.y + fy * out, me.z - 0.6f), 16, game::me());
                 if (a.ok && game::exists(a.e) && !ourPiece(a.e) && seatKeys().count(game::modelOf(a.e))) {
                     const std::string nm = build::houseName(game::modelOf(a.e));
@@ -3976,7 +4184,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
                     return "sitting on the house's " + nm;
                 }
             }
-            return "no house seat ahead";
+            return "no house seat " + arg;
         }
         if (arg == "house" || best < 0) {  // sit house: the house's own seat in the middle of the view
             for (const Spot& sp : g_spots)
@@ -4086,7 +4294,8 @@ std::string lab(const std::string& sub, const std::string& arg) {
             ++n;
             if (game::dist(o.at, me) > r) continue;
             const auto it = names.find(o.model);
-            const std::string nm = it != names.end() ? it->second : util::fmt("%016llX", (unsigned long long)o.model);
+            std::string nm = it != names.end() ? it->second : util::fmt("%016llX", (unsigned long long)o.model);
+            if (!lifeKind(o.model).empty()) nm = "[" + lifeKind(o.model) + "] " + nm;  // something to use at home (v1.17)
             if (filt[0] && util::lower(nm).find(util::lower(filt)) == std::string::npos) continue;
             ++count[nm];
         }
@@ -4094,6 +4303,60 @@ std::string lab(const std::string& sub, const std::string& arg) {
         for (const auto& c : count) out += c.second > 1 ? util::fmt("%s x%d, ", c.first.c_str(), c.second) : c.first + ", ";
         return out;
     }
+    if (sub == "lifego") {  // lifego KIND: next to the nearest thing of that kind on your floor within 30 m, facing it (tests, v1.17)
+        const Vector3 me = game::coords(game::me());
+        const int in = homeYouAreIn();
+        if (in < 0) return "not inside a home";
+        float bd = 30.f; Vector3 best{}; bool any = false;
+        for (const auto& o : doors::poolObjects()) {  // inside: the prompts are only offered in the home
+            if (lifeKind(o.model) != arg || std::fabs(o.at.z - me.z) > 9.f || !insideHome(g_homes[size_t(in)], o.at)) continue;  // any floor
+            const float d = game::dist(o.at, me);
+            if (d < bd) bd = d, best = o.at, any = true;
+        }
+        if (!any) return "no " + arg + " within 30 m in this home";
+        const float dx = me.x - best.x, dy = me.y - best.y, l = std::max(0.1f, std::hypot(dx, dy));
+        Vector3 to = game::vec(best.x + dx / l * 1.1f, best.y + dy / l * 1.1f, best.z + 0.5f);
+        float gz = 0;
+        to.z = game::groundZ(to, &gz) && gz < best.z + 0.5f && gz > best.z - 3.f ? gz + 0.05f : me.z;  // its floor
+        jobs::post("lifego", [to, best] {
+            ENTITY::SET_ENTITY_COORDS_NO_OFFSET(game::me(), to, FALSE, FALSE, FALSE, -1.0f);
+            ENTITY::SET_ENTITY_HEADING(game::me(), std::atan2(-(best.x - to.x), best.y - to.y));
+        });
+        return util::fmt("going to the %s at %.1f %.1f %.1f (%.1f m)", arg.c_str(), best.x, best.y, best.z, bd);
+    }
+    if (sub == "lifeuse") {  // lifeuse KIND [hold]: use the nearest thing of that kind within 4 m, as its prompt does (tests)
+        const auto a = util::split(arg, ' ');
+        const Vector3 me = game::coords(game::me());
+        float bd = 4.f; Vector3 best{}; bool any = false;
+        for (const auto& o : doors::poolObjects())
+            if (lifeKind(o.model) == a[0] && game::dist(o.at, me) < bd) bd = game::dist(o.at, me), best = o.at, any = true;
+        if (!any) return "no " + a[0] + " within 4 m";
+        const LifeUse* u = lifeUse(a[0]);
+        if (!u) return "nothing to do with a " + a[0];
+        const bool hold = a.size() > 1 && a[1] == "hold";
+        // no entity handle from the object list: face the point, and for things used in place, stand where it is
+        jobs::post("lifeuse", [best] { ENTITY::SET_ENTITY_HEADING(game::me(), std::atan2(-(best.x - game::coords(game::me()).x), best.y - game::coords(game::me()).y)); });
+        lifeStart(a[0], hold, Entity{});
+        return util::fmt("using the %s %.1f m away (%s)", a[0].c_str(), bd, hold ? u->hold : u->tap);
+    }
+    if (sub == "prompt") return g_promptNow.empty() ? std::string(CAM::IS_CINEMATIC_CAM_RENDERING() ? "no prompt (the idle camera is showing)" : "no prompt") : "on screen: " + g_promptNow;  // tests: what E would do now
+    if (sub == "scene") {  // scene NAME [place]: play a scenario where you stand (at position, or "place": in place); 2.5 s on, log if it runs
+        const auto a = util::split(arg, ' ');
+        const std::string name = a.empty() ? "" : a[0];
+        const bool inPlace = a.size() > 1 && a[1] == "place";
+        jobs::post("scene", [name, inPlace] {
+            const Ped me = game::me();
+            TASK::CLEAR_PED_TASKS_IMMEDIATELY(me, FALSE, TRUE);
+            WAIT(100);
+            if (inPlace) TASK::TASK_START_SCENARIO_IN_PLACE_HASH(me, util::joaat(name.c_str()), -1, TRUE, 0, -1.0f, FALSE);
+            else TASK::TASK_START_SCENARIO_AT_POSITION(me, util::joaat(name.c_str()), game::coords(me), game::heading(me), -1, FALSE, FALSE, 0, -1.0f, FALSE);
+            WAIT(2500);
+            util::log("homes: scene %s (%s): using %d active %d", name.c_str(), inPlace ? "in place" : "at position",
+                      PED::IS_PED_USING_ANY_SCENARIO(me, FALSE) ? 1 : 0, vh::invoke<BOOL>(0x7D37D33C55ECA06Bull, me, FALSE) ? 1 : 0);
+        });
+        return "playing " + name;
+    }
+    if (sub == "life") return lifeActive() ? util::fmt("doing: %s", g_life.kind.c_str()) : std::string("doing nothing");
     if (sub == "nocoll") {  // nocoll [R]: objects round you that a ray only meets when it doesn't skip things without collision (testing #9's clothes)
         const float r = arg.empty() ? 8.f : float(atof(arg.c_str()));
         jobs::post("nocoll", [r] {
@@ -4141,6 +4404,12 @@ std::string lab(const std::string& sub, const std::string& arg) {
             util::log("homes: %s: %s", wardrobes ? "findwardrobe" : "findseat", o.empty() ? "none" : o.c_str());
         });
         return "looking";
+    }
+    if (sub == "facecam") {  // facecam: turn to the way the camera looks (tests: a test piece then lands in view)
+        const Vector3 d = camDir();
+        const float hd = std::atan2(-d.x, d.y);  // radians
+        jobs::post("facecam", [hd] { ENTITY::SET_ENTITY_HEADING(game::me(), hd); });
+        return util::fmt("facing %.0f, as the camera", hd);
     }
     if (sub == "face") {  // face X Y: turn to face that point
         float x = 0, y = 0;
