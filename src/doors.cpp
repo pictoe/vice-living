@@ -283,7 +283,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
             const Vector3 to = game::vec(d.at.x + dx / l * 1.0f, d.at.y + dy / l * 1.0f, d.at.z);
             jobs::post("stepto", [to, d] {
                 ENTITY::SET_ENTITY_COORDS_NO_OFFSET(game::me(), to, FALSE, FALSE, FALSE, -1.0f);
-                ENTITY::SET_ENTITY_HEADING(game::me(), std::atan2(-(d.at.x - to.x), d.at.y - to.y) * 57.29578f);
+                ENTITY::SET_ENTITY_HEADING(game::me(), std::atan2(-(d.at.x - to.x), d.at.y - to.y));  // radians in this build
             });
             return util::fmt("stepping to door %016llX at %.1f %.1f %.1f", (unsigned long long)d.id, d.at.x, d.at.y, d.at.z);
         }

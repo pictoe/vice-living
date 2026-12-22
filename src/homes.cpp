@@ -2422,12 +2422,12 @@ void lifeStart(const std::string& kind, bool hold, const Entity& e) {
         const Vector3 at = game::coords(me);
         if (game::exists(e)) {  // face it
             const Vector3 o = game::coords(e);
-            ENTITY::SET_ENTITY_HEADING(me, std::atan2(-(o.x - at.x), o.y - at.y) * 57.29578f);
+            ENTITY::SET_ENTITY_HEADING(me, std::atan2(-(o.x - at.x), o.y - at.y));  // (headings are radians in this build)
         }
         g_life = LifeNow{kind, held, util::now(), util::now() + (u->dark > 0 ? u->dark : 8.0), at};
         util::log("homes: life: %s (%s) at %.2f %.2f %.2f", kind.c_str(), held ? u->hold : u->tap, at.x, at.y, at.z);
         if (kind == "mirror") {  // the camera turned round, a metre and a bit in front of your face, looking at it
-            const float h = game::heading(me) * 0.0174533f;
+            const float h = game::heading(me);
             const Vector3 face = game::vec(at.x, at.y, at.z + 0.65f);
             const Vector3 from = game::vec(face.x - std::sin(h) * 1.3f, face.y + std::cos(h) * 1.3f, face.z + 0.05f);
             g_mirrorCam = CAM::CREATE_CAMERA(util::joaat("DEFAULT_SCRIPTED_CAMERA"), FALSE);
@@ -2468,7 +2468,7 @@ bool tvInFront(double now) {
     if (now - g_tvAt < 2.0) return g_tvNear;
     g_tvAt = now, g_tvNear = false;
     const Vector3 me = game::coords(game::me());
-    const float h = game::heading(game::me()) * 0.0174533f, fx = -std::sin(h), fy = std::cos(h);
+    const float h = game::heading(game::me()), fx = -std::sin(h), fy = std::cos(h);  // radians
     for (const auto& o : doors::poolObjects()) {
         const float dx = o.at.x - me.x, dy = o.at.y - me.y, d = std::hypot(dx, dy);
         if (d > 10.f || d < 0.8f || std::fabs(o.at.z - me.z) > 3.f || (dx * fx + dy * fy) / d < 0.2f) continue;
@@ -4013,15 +4013,27 @@ std::string lab(const std::string& sub, const std::string& arg) {
         return util::fmt("%s %08X: vec %d (%.1f %.1f %.1f), xyz %d (%.1f %.1f %.1f)", model.c_str(), hsh, game::exists(a) ? 1 : 0, game::coords(a).x, game::coords(a).y,
                          game::coords(a).z, game::exists(b) ? 1 : 0, game::coords(b).x, game::coords(b).y, game::coords(b).z);
     }
-    if (sub == "testpiece") {  // a piece put in a test home for free (homes untest takes it away with the home)
+    if (sub == "testpiece") {  // testpiece MODEL [view]: a piece put in a test home for free (homes untest takes it away with the home);
+        // view: 2 m out from you the way the camera looks, so it's in the middle of the view (tests can't turn the camera)
         const int hi = homeYouAreIn();
         if (hi < 0 || g_ini.geti("test." + g_homes[size_t(hi)].id, 0) != 1) return "stand in a test home";
+        const auto a = util::split(arg, ' ');
+        const std::string model = a.empty() ? "" : a[0];
+        const bool view = a.size() > 1 && a[1] == "view";
         for (const Furn& f : g_furn)
-            if (f.model == arg) {
-                jobs::post("test piece", [f, hi] {
+            if (f.model == model) {
+                jobs::post("test piece", [f, hi, view] {
                     Piece p;
                     p.home = g_homes[size_t(hi)].id, p.model = f.model, p.label = f.label, p.key = util::modelKey(f.model), p.price = 0;
                     p.at = floorAhead(g_ahead), p.heading = game::heading(game::me()) + 3.14159f;
+                    if (view) {
+                        const Vector3 me = game::coords(game::me()), d = camDir();
+                        const float l = std::max(0.1f, std::hypot(d.x, d.y));
+                        Vector3 at = game::vec(me.x + d.x / l * 2.f, me.y + d.y / l * 2.f, me.z);
+                        float z = 0;
+                        at.z = game::groundZ(at, &z) && std::fabs(z - me.z) < 2.f ? z : me.z - 1.f;
+                        p.at = at, p.heading = std::atan2(d.x / l, -d.y / l);  // facing back at you (radians)
+                    }
                     std::string why;
                     if (!makePiece(&p, &why)) return util::log("homes: test piece: %s", why.c_str());
                     g_pieces.push_back(p);
@@ -4152,10 +4164,14 @@ std::string lab(const std::string& sub, const std::string& arg) {
         float bd = 4.f;
         for (size_t k = 0; k < g_pieces.size(); ++k)
             if (!g_pieces[k].stored && game::exists(g_pieces[k].e) && isSeat(g_pieces[k]) && game::dist(me, g_pieces[k].at) < bd) bd = game::dist(me, g_pieces[k].at), best = int(k);
-        if (arg == "ahead") {  // sit ahead: the house's own seat straight in front of you (testing: the game camera can't be steered)
+        if (arg == "ahead" || arg == "behind") {  // sit ahead: the house's own seat straight in front of you (testing: the game camera can't be
+            // steered); sit behind: the one behind you, up to 5 m (from in front of a TV: the sofa that faces it)
             const Vector3 h = game::vec(me.x, me.y, me.z + 0.4f);
-            const float hd = game::heading(game::me()), fx = -std::sin(hd), fy = std::cos(hd);
-            for (const float out : {1.2f, 1.8f, 2.4f}) {  // at seat height (40 cm up) that far out
+            const float hd = game::heading(game::me());  // radians
+            const float sg = arg == "behind" ? -1.f : 1.f, fx = -std::sin(hd) * sg, fy = std::cos(hd) * sg;
+            static const float kNear[] = {1.2f, 1.8f, 2.4f}, kFar[] = {1.2f, 1.8f, 2.4f, 3.0f, 3.6f, 4.2f, 4.8f};
+            const bool wide = arg == "behind";
+            for (const float out : wide ? std::vector<float>(std::begin(kFar), std::end(kFar)) : std::vector<float>(std::begin(kNear), std::end(kNear))) {  // at seat height (40 cm up) that far out
                 const build::Hit a = build::probe(h, game::vec(h.x + fx * out, h.y + fy * out, me.z - 0.6f), 16, game::me());
                 if (a.ok && game::exists(a.e) && !ourPiece(a.e) && seatKeys().count(game::modelOf(a.e))) {
                     const std::string nm = build::houseName(game::modelOf(a.e));
@@ -4163,7 +4179,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
                     return "sitting on the house's " + nm;
                 }
             }
-            return "no house seat ahead";
+            return "no house seat " + arg;
         }
         if (arg == "house" || best < 0) {  // sit house: the house's own seat in the middle of the view
             for (const Spot& sp : g_spots)
@@ -4297,7 +4313,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
         const Vector3 to = game::vec(best.x + dx / l * 1.1f, best.y + dy / l * 1.1f, me.z);
         jobs::post("lifego", [to, best] {
             ENTITY::SET_ENTITY_COORDS_NO_OFFSET(game::me(), to, FALSE, FALSE, FALSE, -1.0f);
-            ENTITY::SET_ENTITY_HEADING(game::me(), std::atan2(-(best.x - to.x), best.y - to.y) * 57.29578f);
+            ENTITY::SET_ENTITY_HEADING(game::me(), std::atan2(-(best.x - to.x), best.y - to.y));
         });
         return util::fmt("going to the %s at %.1f %.1f %.1f (%.1f m)", arg.c_str(), best.x, best.y, best.z, bd);
     }
@@ -4312,7 +4328,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
         if (!u) return "nothing to do with a " + a[0];
         const bool hold = a.size() > 1 && a[1] == "hold";
         // no entity handle from the object list: face the point, and for things used in place, stand where it is
-        jobs::post("lifeuse", [best] { ENTITY::SET_ENTITY_HEADING(game::me(), std::atan2(-(best.x - game::coords(game::me()).x), best.y - game::coords(game::me()).y) * 57.29578f); });
+        jobs::post("lifeuse", [best] { ENTITY::SET_ENTITY_HEADING(game::me(), std::atan2(-(best.x - game::coords(game::me()).x), best.y - game::coords(game::me()).y)); });
         lifeStart(a[0], hold, Entity{});
         return util::fmt("using the %s %.1f m away (%s)", a[0].c_str(), bd, hold ? u->hold : u->tap);
     }
@@ -4384,7 +4400,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
     }
     if (sub == "facecam") {  // facecam: turn to the way the camera looks (tests: a test piece then lands in view)
         const Vector3 d = camDir();
-        const float hd = std::atan2(-d.x, d.y) * 57.29578f;
+        const float hd = std::atan2(-d.x, d.y);  // radians
         jobs::post("facecam", [hd] { ENTITY::SET_ENTITY_HEADING(game::me(), hd); });
         return util::fmt("facing %.0f, as the camera", hd);
     }
