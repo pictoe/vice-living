@@ -93,14 +93,14 @@ About 40 seconds after the game starts, Vice Living checks its own setup and put
 
 Pick a face, skin tone, eyes, lashes, teeth and body parts from any adult character in the game, for Jason or Lucia. The look stays through cutscenes, respawns and loads, and you can save looks. **End** opens the menu (on a pad, **RB + D-pad right**).
 
-It's a separate download, **CharacterCreator.zip**, in the same release, and it now has its own repository too: [pictoe/character-creator](https://github.com/pictoe/character-creator). Vice Living doesn't need it. To install it, copy what's in the zip's `mods` folder into your runner's `mods\` folder. More: [character-creator/README.md](character-creator/README.md).
+It's a separate download, **CharacterCreator.zip**, in the same release, and it now has its own repository too: [pictoe/character-creator](https://github.com/pictoe/character-creator). Vice Living doesn't need it. To install it, copy what's in the zip's `mods` folder into your runner's `mods\` folder. More: [its README](https://github.com/pictoe/character-creator#readme).
 
 ## Downloads in each release
 
 | Zip | What it is |
 |---|---|
 | **ViceLiving.zip** | The mod, its data, every photo the apps show, and `Install.cmd`. |
-| **CharacterCreator.zip** | Optional: the Character Creator. |
+| **CharacterCreator.zip** | Optional: the Character Creator. Its code and its own releases are at [pictoe/character-creator](https://github.com/pictoe/character-creator). |
 | **ViceLiving-ReVIve-loader.zip** | Only for [Project ReVIve](https://github.com/VictoryX-dev/Revive): the loader it needs. |
 
 ## Building from source
@@ -108,8 +108,8 @@ It's a separate download, **CharacterCreator.zip**, in the same release, and it 
 Everything needed is in this repository. You need Visual Studio's C++ tools (the "Desktop development with C++" workload).
 
 1. Download or clone the repository.
-2. Run `vice-living\build.bat` (and `character-creator\build.bat` for the Character Creator).
-3. Each writes its mod to its own `build\` folder.
+2. Run `vice-living\build.bat`. (The Character Creator builds from [its own repository](https://github.com/pictoe/character-creator).)
+3. It writes `ViceLiving.asi` to `vice-living\build\`.
 
 ## Credits and licence
 
