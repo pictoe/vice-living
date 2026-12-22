@@ -4023,13 +4023,15 @@ void toggleSpawn(int i) {
 // After dying, this game puts you back on a street near where you fell (2026-12-22: 45 m away, no hospital). A mission's
 // restart puts you at its checkpoint, and this game build has no way to ask whether a mission is on, so: home only when
 // you're back near where you fell and none of a mission's own people are around.
-int missionPedsNear(float r) {
+int missionPedsNear(float r, std::string* who = nullptr) {
     int n = 0;
     const Ped me = game::me();
+    const Vector3 at = game::coords(me);
     for (const Ped& p : game::nearbyPeds(r, 40)) {
         if (!game::exists(p) || p == me || ENTITY::IS_ENTITY_DEAD(p) || !ENTITY::IS_ENTITY_A_MISSION_ENTITY(p)) continue;
         if (game::spawnedByKerosene(p) || pets::isPet(p) || p == partnerPed(false)) continue;
         ++n;
+        if (who) *who += util::fmt("%s%016llX at %.0f m", who->empty() ? "" : ", ", (unsigned long long)game::modelOf(p), game::dist(at, game::coords(p)));
     }
     return n;
 }
@@ -4078,9 +4080,10 @@ void wakeTick(double now) {
     wasDead = false;
     if (g_ini.get("spawn").empty()) return;
     const float d = game::dist(game::coords(me), fellAt);
-    const int mission = missionPedsNear(120.f);
+    std::string who;
+    const int mission = missionPedsNear(120.f, &who);
     if (d < 500.f && mission == 0) wakeAtHome("after dying");
-    else util::log("homes: wake: back on your feet %.0f m from where you fell, %d mission people near (a mission's restart?): staying", d, mission);
+    else util::log("homes: wake: back on your feet %.0f m from where you fell, %d mission people near (a mission's restart?): staying (%s)", d, mission, who.c_str());
 }
 }  // namespace
 
@@ -4254,7 +4257,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
         if (arg == "die") { jobs::post("die", [] { ENTITY::SET_ENTITY_HEALTH(game::me(), 0, Entity{}, FALSE, FALSE); }); return "dying"; }
         if (!arg.empty()) { const int i = find(arg); if (i < 0) return "no such home"; g_ini.set("spawn", g_homes[size_t(i)].id), saveIni(); }
         const std::string id = g_ini.get("spawn");
-        return id.empty() ? std::string("no home to wake up in") : "waking up in " + (homeIndex(id) >= 0 ? g_homes[size_t(homeIndex(id))].label : id) + util::fmt("; %d mission people near", missionPedsNear(120.f));
+        return id.empty() ? std::string("no home to wake up in") : "waking up in " + (homeIndex(id) >= 0 ? g_homes[size_t(homeIndex(id))].label : id) + [] { std::string who; const int n = missionPedsNear(120.f, &who); return util::fmt("; %d mission people near", n) + (who.empty() ? "" : " (" + who + ")"); }();
     }
     if (sub == "enter") { const int i = find(arg); enter(i, false); return i < 0 ? "no such home" : "entering " + g_homes[size_t(i)].label; }
     if (sub == "leave") { const int i = homeYouAreIn(); leave(i); return i < 0 ? "not in a home" : "leaving"; }
