@@ -503,6 +503,18 @@ void homeSold(const std::string& homeId) {
     }
 }
 
+// Customers' houses for delivery shifts (businesses.cpp): the driveway in front of every house garage that isn't yours
+// (the studio surveyed each door, so the height is real ground), with its district.
+std::vector<std::pair<Vector3, std::string>> houseFronts() {
+    if (!g_loaded) load();
+    std::vector<std::pair<Vector3, std::string>> out;
+    for (const Garage& g : g_all) {
+        Vector3 at; float hd = 0;
+        if (owned(g) || !doorOf(g, &at, &hd)) continue;
+        out.push_back({at, g.district});
+    }
+    return out;
+}
 std::string labelOf(const std::string& id) {
     if (!g_loaded) load();
     const int i = find(id);

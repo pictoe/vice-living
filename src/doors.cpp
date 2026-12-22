@@ -14,7 +14,7 @@
 #include <vector>
 
 namespace homes { bool doorIsYours(const Vector3& p); bool ownedNear(const Vector3& p, float r); }
-namespace biz { bool ownedNear(const Vector3& p, float r); int placeOfDoor(const Vector3& p); bool lockedByYou(int i); void setLocked(int i, bool on); std::string placeName(int i); }
+namespace biz { bool ownedNear(const Vector3& p, float r); int placeOfDoor(const Vector3& p); bool lockedByYou(int i); void setLocked(int i, bool on); std::string placeName(int i); std::string shiftHold(int i); }
 
 namespace doors {
 namespace {
@@ -167,8 +167,8 @@ void tick(double now) {
     }
 }
 
-// A business door you stand at: tap locks or unlocks the whole place.
-bool bizDoorSpot(const Vector3& me, Vector3* at, std::string* label, std::string* tap, int* place) {
+// A business door you stand at: tap locks or unlocks the whole place; hold starts or ends a delivery shift (v1.17).
+bool bizDoorSpot(const Vector3& me, Vector3* at, std::string* label, std::string* tap, std::string* hold, int* place) {
     for (const Door& d : around(me, 2.5f)) {
         if (!lockable(d) && !g_changed.count(d.id)) continue;
         const int p = biz::placeOfDoor(d.at);
@@ -176,6 +176,7 @@ bool bizDoorSpot(const Vector3& me, Vector3* at, std::string* label, std::string
         *at = d.at, *place = p;
         *label = biz::placeName(p) + (biz::lockedByYou(p) ? ": locked" : ": open");
         *tap = biz::lockedByYou(p) ? "Unlock the doors" : "Lock the doors";
+        *hold = biz::shiftHold(p);
         return true;
     }
     return false;
@@ -281,8 +282,8 @@ std::string lab(const std::string& sub, const std::string& arg) {
         return biz::placeName(p) + (biz::lockedByYou(p) ? ": locked" : ": unlocked");
     }
     if (sub == "spot") {  // the door prompt you'd get here
-        Vector3 at; std::string label, tap; int place = -1;
-        return bizDoorSpot(game::coords(game::me()), &at, &label, &tap, &place) ? label + " | " + tap : std::string("no business door within 2.5 m");
+        Vector3 at; std::string label, tap, hold; int place = -1;
+        return bizDoorSpot(game::coords(game::me()), &at, &label, &tap, &hold, &place) ? label + " | " + tap + " | hold: " + hold : std::string("no business door within 2.5 m");
     }
     if (sub == "keys") return g_lastKeys.empty() ? std::string("nothing changed yet") : g_lastKeys + util::fmt("; %zu doors changed", g_changed.size());
     if (sub == "lock") { const uint64_t id = std::strtoull(arg.c_str(), nullptr, 16); request(id, true); return "asked to lock"; }

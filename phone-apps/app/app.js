@@ -442,7 +442,7 @@ const VIEWS = {
   biz(h) {
     const all = C.biz || [];
     const bc = (x) => card({ href: '#place/' + x.id, photo: APP.photos + x.id + '.jpg', title: x.name,
-      price: x.owned ? 'Yours · ' + money(x.income) + ' a day' + (x.run ? ' · Run under way' : x.boost ? ' · Restocked' : '') : money(x.price), line: `${x.cat} · ${x.area}` });
+      price: x.owned ? 'Yours · ' + money(x.income) + ' a day' + (x.shift ? ' · On shift' : x.run ? ' · Run under way' : x.boost ? ' · Restocked' : '') : money(x.price), line: `${x.cat} · ${x.area}` });
     if (h[0] === 'place') {
       const x = all.find((y) => y.id === h[1]);
       if (!x) return page('Gone', '');
@@ -452,6 +452,11 @@ const VIEWS = {
       if (x.owned) {
         // more to do (v1.13): upgrades, restock runs
         b += `<div class="line">Level ${x.lvl || 0} of 3${x.boost ? ` · Restocked, ${x.boost} day${x.boost === 1 ? '' : 's'} left` : ''}</div>`;
+        // v1.17: rating and delivery shifts (worked at the business's door, not here)
+        const rep = x.rep == null ? 30 : x.rep, pct = rep - 30;
+        b += `<div class="line">Rating ${'★'.repeat(Math.floor(rep / 10))}${rep % 10 >= 5 ? '½' : ''} ${(rep / 10).toFixed(1)} of 5 · income ${pct >= 0 ? '+' : ''}${pct}%</div>`;
+        if (x.shift) b += `<div class="note">Delivery shift: ${esc(x.shift)}. Follow the marker on the map.</div>`;
+        else b += `<div class="note">Work a delivery shift: hold E (D-pad right on a pad) at one of its doors. Orders on time raise its rating, and its income with it.</div>`;
         if (x.run) b += `<div class="note">Restock run: ${esc(x.run)}. Follow the pink van on the map.</div>`;
         b += btn('Go There', `ask('biz','go',${id},'Going there')`);
         if (x.run) b += btn('Cancel the run', `confirm2(this, () => ask('biz','cancelrun',${id},'Cancelling'), 'Press again to cancel')`, 'sv-outline');
