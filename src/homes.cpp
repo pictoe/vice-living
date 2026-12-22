@@ -2464,6 +2464,7 @@ void lifeTick(double now) {
 // A TV in front of the seat you're on: the object list within 10 m, in the half you face
 double g_tvAt = 0;
 bool g_tvNear = false;
+constexpr bool kWatchTv = false;  // (v1.18: not yet checked with real keys, so off in v1.17)
 bool tvInFront(double now) {
     if (now - g_tvAt < 2.0) return g_tvNear;
     g_tvAt = now, g_tvNear = false;
@@ -2637,7 +2638,7 @@ void rebuildSpots(double now) {
                 bool seatMine = false;
                 for (const Piece& pc : g_pieces) seatMine = seatMine || (game::exists(pc.e) && pc.e == g_seatedEnt);
                 if (game::exists(g_seatedEnt) && !seatMine) {  // sitting on one of the house's seats: getting up is always on offer
-                    Spot sp{Use::HouseSeat, me, 1.6f, i, -1, build::houseName(game::modelOf(g_seatedEnt)), "Stand up", tvInFront(now) ? "Watch TV" : ""};
+                    Spot sp{Use::HouseSeat, me, 1.6f, i, -1, build::houseName(game::modelOf(g_seatedEnt)), "Stand up", kWatchTv && tvInFront(now) ? "Watch TV" : ""};
                     if (sp.label == "The house's own") sp.label = "Seat";
                     sp.e = g_seatedEnt;
                     g_spots.push_back(sp);
