@@ -20,6 +20,8 @@ void setOpen(uint64_t id, float ratio);               // _SET_DOOR_OPEN_RATIO: 1
 void tick(double now);                                // the keys to your homes and businesses
 std::string lab(const std::string& sub, const std::string& arg);
 // Every vehicle in the game's vehicle pool (tests, issue #10): the script's own lists miss some
-struct PoolVeh { uint32_t slot = 0; uint64_t model = 0; Vector3 at{}; };
+struct PoolVeh { uint32_t slot = 0; uint64_t model = 0, addr = 0; Vector3 at{}; };
+bool peek(uint64_t addr, void* out, size_t n);  // a safe read of the game's memory (tests)
 std::vector<PoolVeh> poolVehicles();
+std::vector<PoolVeh> poolObjects();  // the same for the object pool (tests, issue #9d: things with no collision too)
 }  // namespace doors

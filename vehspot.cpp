@@ -465,9 +465,14 @@ bool planeSpot(const Footprint& fp, Spot* out, float* runOut) {
                     if (!game::groundZ(game::vec(px, py, 0.f), &g) || std::fabs(g - prevZ) > 1.5f || std::fabs(g - gz) > 6.f || wet(px, py, g)) break;
                     const Vector3 at = game::vec(px, py, g);
                     if (probeHit(game::vec(prev.x, prev.y, prevZ + 1.2f), game::vec(px, py, g + 1.2f))) break;
+                    // the wings: at the tips, and halfway out at both wing heights (2026-12-21: a street sign's pole 3 m out
+                    // from the middle stopped a Duster 5 m into a "100 m run" the tips and the middle had found clear)
+                    struct Line { float side, up; };
+                    const Line lines[] = {{fp.halfWid, 1.8f}, {-fp.halfWid, 1.8f}, {fp.halfWid * 0.5f, 1.0f}, {-fp.halfWid * 0.5f, 1.0f},
+                                          {fp.halfWid * 0.5f, 2.4f}, {-fp.halfWid * 0.5f, 2.4f}, {0.f, 2.4f}};
                     bool tips = false;
-                    for (float side : {fp.halfWid, -fp.halfWid})
-                        tips = tips || probeHit(game::vec(prev.x + rx * side, prev.y + ry * side, prevZ + 1.8f), game::vec(px + rx * side, py + ry * side, g + 1.8f));
+                    for (const Line& ln : lines)
+                        if (!tips) tips = probeHit(game::vec(prev.x + rx * ln.side, prev.y + ry * ln.side, prevZ + ln.up), game::vec(px + rx * ln.side, py + ry * ln.side, g + ln.up));
                     if (tips) break;
                     prev = at, prevZ = g, run += 10.f;
                 }
