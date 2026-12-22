@@ -8,6 +8,8 @@
 // bank.cpp: the link to Leonida Account
 namespace bank { bool linked(); bool allIncome(); bool add(int64_t, const std::string&); }
 #include <functional>
+#include <random>
+namespace garages { std::vector<std::pair<Vector3, std::string>> houseFronts(); }  // garages.cpp: customers' driveways
 namespace homes {  // homes.cpp: the most open flat ground near a place
 std::string cantAfford(int64_t price);  // homes.cpp: why a price can't be paid now, "" if it can
 int64_t rentTotal();  // homes.cpp: what your rented-out homes pay a day
@@ -108,9 +110,21 @@ std::string shownCat(const std::string& c) {
 constexpr int kMaxLevel = 3, kBoostDays = 3;
 int levelOf(const Place& p) { return std::min(kMaxLevel, std::max(0, g_ini.geti("lvl." + p.id, 0))); }
 int boostOf(const Place& p) { return std::max(0, g_ini.geti("boost." + p.id, 0)); }
+// Rating (v1.17): 0 to 50 tenths of a star, 3 stars to start. Deliveries on time, restocks and upgrades raise it; late or
+// dropped orders lower it. It moves income from -30% (no stars) through 0 (3 stars) to +20% (5 stars).
+constexpr int kRepStart = 30;
+int repOf(const Place& p) { return std::min(50, std::max(0, g_ini.geti("rep." + p.id, kRepStart))); }
+void addRep(const Place& p, int d) { g_ini.seti("rep." + p.id, std::min(50, std::max(0, repOf(p) + d))); }
+// Prices (v1.17), as The Sims' markup: low makes 15% less but customers like it (+0.1 star each payday), high makes 20% more
+// and they grumble (-0.1 star each payday). 0 low, 1 normal, 2 high.
+int priceOf(const Place& p) { return std::min(2, std::max(0, g_ini.geti("price." + p.id, 1))); }
+const char* priceName(int k) { return k == 0 ? "Low" : k == 2 ? "High" : "Normal"; }
+// A manager (v1.17): restocks the place by themself whenever its stock runs out, and takes a quarter of its income for it.
+bool hasManager(const Place& p) { return g_ini.geti("mgr." + p.id, 0) == 1; }
+std::string starsText(int rep) { return util::fmt("%d.%d stars", rep / 10, rep % 10); }
 int64_t upgradeCost(const Place& p) { return levelOf(p) >= kMaxLevel ? 0 : (p.price / 4 * (levelOf(p) + 1) + 2500) / 5000 * 5000; }
 int64_t incomeOf(const Place& p) {
-    const int64_t base = p.income * (100 + 20 * levelOf(p)) / 100;
+    const int64_t base = p.income * (100 + 20 * levelOf(p)) / 100 * (70 + repOf(p)) / 100 * (priceOf(p) == 0 ? 85 : priceOf(p) == 2 ? 120 : 100) / 100 * (hasManager(p) ? 75 : 100) / 100;
     return (boostOf(p) > 0 ? base * 3 / 2 : base) / 100 * 100;
 }
 int64_t dailyTotal() {
@@ -141,16 +155,73 @@ bool deposit(int64_t amount) {
     return in > 0;
 }
 
+// Something happens at one of your places (v1.17), at most one a payday, about one payday in four: a review, a break-in
+// (none at a place you've locked up at its door), a health inspection at a restaurant or bar (an upgraded place or one
+// with a manager passes). Returns what the day's income loses to it. The dev command biz event KIND picks the next one.
+std::string g_nextEvent;
+int64_t dayEvent(std::vector<std::string>* news) {
+    static std::mt19937 rng{GetTickCount() ^ 0x5EEDu};
+    std::vector<int> mine;
+    for (int i = 0; i < int(g_all.size()); ++i) if (owned(g_all[size_t(i)])) mine.push_back(i);
+    if (mine.empty()) return 0;
+    std::string kind = g_nextEvent;
+    g_nextEvent.clear();
+    Place& p = g_all[size_t(mine[std::uniform_int_distribution<size_t>(0, mine.size() - 1)(rng)])];
+    if (kind.empty()) {
+        const int r = std::uniform_int_distribution<int>(0, 99)(rng);
+        const int badReview = priceOf(p) == 2 ? 10 : boostOf(p) == 0 ? 5 : 3;
+        kind = r < 7 ? "review" : r < 7 + badReview ? "badreview" : r < 13 + badReview ? "breakin" : r < 18 + badReview && p.category == "Food & Drink" ? "inspection" : "";
+    }
+    int64_t lost = 0;
+    if (kind == "review") {
+        addRep(p, 3);
+        news->push_back(util::fmt("A glowing review for %s: its rating is %s now", p.name.c_str(), starsText(repOf(p)).c_str()));
+    } else if (kind == "badreview") {
+        addRep(p, -2);
+        news->push_back(util::fmt("A bad review for %s%s: its rating is %s now", p.name.c_str(),
+                                  priceOf(p) == 2 ? " (\"too expensive\")" : boostOf(p) == 0 ? " (\"half the shelves were empty\")" : "", starsText(repOf(p)).c_str()));
+    } else if (kind == "breakin") {
+        if (g_ini.geti("locked." + p.id, 0) == 1) {
+            util::log("businesses: a break-in at %s was stopped by its locked doors", p.name.c_str());
+            news->push_back(util::fmt("Someone tried to break into %s last night, but it was locked up", p.name.c_str()));
+        } else {
+            lost = incomeOf(p) / 2 / 100 * 100;
+            addRep(p, -1);
+            news->push_back(util::fmt("%s was broken into last night: %s of the day's takings gone. Lock it up at its door to keep thieves out.", p.name.c_str(),
+                                      homes::moneyText(lost).c_str()));
+        }
+    } else if (kind == "inspection") {
+        if (levelOf(p) > 0 || hasManager(p)) {
+            addRep(p, 1);
+            news->push_back(util::fmt("%s passed a health inspection", p.name.c_str()));
+        } else {
+            lost = std::min<int64_t>(2500, incomeOf(p) / 4 / 100 * 100);
+            addRep(p, -1);
+            news->push_back(util::fmt("%s failed a health inspection: a %s fine. An upgrade or a manager would have passed it.", p.name.c_str(), homes::moneyText(lost).c_str()));
+        }
+    }
+    if (!kind.empty()) util::log("businesses: event at %s: %s, lost %lld, rating %d", p.name.c_str(), kind.c_str(), (long long)lost, repOf(p));
+    return lost;
+}
+
 void payday() {
-    const int64_t biz = dailyTotal(), rent = homes::rentTotal(), total = biz + rent;
-    if (total <= 0) return;
+    std::vector<std::string> news;
+    const int64_t lost = dayEvent(&news);
+    const int64_t biz = std::max<int64_t>(0, dailyTotal() - lost), rent = homes::rentTotal(), total = biz + rent;
+    for (const std::string& line : news) util::notify("%s", line.c_str());
+    if (total <= 0) { saveIni(); return; }
     int n = 0;
     for (Place& p : g_all) {
         if (!owned(p)) continue;
         ++n;
+        if (priceOf(p) != 1) addRep(p, priceOf(p) == 0 ? 1 : -1);  // how the customers take its prices
         if (boostOf(p) > 0) {  // a restock lasts kBoostDays paydays
             g_ini.seti("boost." + p.id, boostOf(p) - 1);
-            if (boostOf(p) == 0) util::notify("%s needs restocking: its extra income has run out", p.name.c_str());
+            if (boostOf(p) == 0 && !hasManager(p)) util::notify("%s needs restocking: its extra income has run out", p.name.c_str());
+        }
+        if (hasManager(p) && boostOf(p) == 0) {  // the manager restocks it for the next days
+            g_ini.seti("boost." + p.id, kBoostDays);
+            util::log("businesses: the manager restocked %s", p.name.c_str());
         }
     }
     saveIni();
@@ -214,7 +285,7 @@ void sell(int i) {
         Place& p = g_all[size_t(i)];
         if (!owned(p)) return;
         const int64_t back = _atoi64(g_ini.get("paid." + p.id, std::to_string(p.price)).c_str()) * 70 / 100;
-        for (const char* k : {"own.", "paid.", "lvl.", "boost."}) g_ini.set(std::string(k) + p.id, "");
+        for (const char* k : {"own.", "paid.", "lvl.", "boost.", "rep.", "price.", "mgr."}) g_ini.set(std::string(k) + p.id, "");
         saveIni();
         if (bank::linked()) homes::refundBank(back);  // a sale isn't income: BuckMe, what it can't take into the bank account
         else deposit(back);
@@ -308,7 +379,7 @@ void runTick(double now) {
         ui::refresh();
         return;
     }
-    g_ini.seti("boost." + p.id, kBoostDays), saveIni();
+    g_ini.seti("boost." + p.id, kBoostDays), addRep(p, 3), saveIni();
     util::notify("%s is restocked: it makes %s a day for the next %d days", p.name.c_str(), homes::moneyText(incomeOf(p)).c_str(), kBoostDays);
     endRun("done");
 }
@@ -320,12 +391,152 @@ void upgrade(int i) {
         std::string how;
         if (!homes::charge(cost, &how)) return util::notify("Can't upgrade %s: %s", p.name.c_str(), how.c_str());
         g_ini.seti("lvl." + p.id, levelOf(p) + 1);
+        addRep(p, 2);
         g_ini.set("paid." + p.id, std::to_string(_atoi64(g_ini.get("paid." + p.id, std::to_string(p.price)).c_str()) + cost));
         saveIni();
         util::notify("%s upgraded to level %d (%s, %s): it makes %s a day now", p.name.c_str(), levelOf(p), homes::moneyText(cost).c_str(), how.c_str(),
                      homes::moneyText(incomeOf(p)).c_str());
         ui::refresh();
     });
+}
+
+
+// ---- delivery shifts (v1.17): work at your own business. The idea is Blue Collar Jobs' food delivery (Vehicle Missions by
+// kingofkfcjamal, on Portwatch: collect an order at the business, take it to the customer, a bonus for being early); this
+// code is our own. Hold E / D-pad right at a door of your business: you have the first order. Take it to the customer's
+// house (a red objective on the map, the driveway of a house garage 0.3 to 1.5 km away), get out and press E at the
+// door. Then back to the business for the next one, five in a shift. Pay goes into the business's takings (BuckMe), with a
+// tip when you're early; late orders pay half, and an order left an hour (5 min past its time) is dropped. Each one moves
+// the business's rating. ----
+struct Shift { int place = -1, stage = 0, order = 0, blip = 0, early = 0, late = 0, dropped = 0; Vector3 to{}; std::string area; double due = 0, allowed = 0; int64_t earned = 0; std::vector<int> used; };
+Shift g_shift;
+constexpr int kOrders = 5;
+constexpr double kDropAfter = 5 * 60;  // past its time
+std::mt19937 g_rng{GetTickCount()};
+std::string goodsOf(const Place& p) {
+    const std::string& c = p.category;
+    return c == "Food & Drink" ? "food order" : c == "Shops" ? "shopping" : c == "Gas Stations" ? "can of fuel" : c == "Hotels & Motels" ? "guest's luggage"
+         : c == "Entertainment & Leisure" ? "party supplies" : "parcel";
+}
+int64_t orderPay(const Place& p) {
+    const int64_t base = std::min<int64_t>(1200, std::max<int64_t>(200, p.income / 12));
+    return (base * (100 + 20 * levelOf(p)) / 100 + 5) / 10 * 10;
+}
+void shiftBlip(const Vector3& at) {
+    if (!engine::blips::available()) return;
+    const engine::Vec3 v{at.x, at.y, at.z};
+    if (g_shift.blip && engine::blips::exists(g_shift.blip)) { engine::blips::moveTo(g_shift.blip, v); return; }
+    g_shift.blip = engine::blips::addAt(v, util::joaat("blip_style_objective"));
+    engine::blips::setPriority(g_shift.blip, 10);
+}
+void endShift(const char* why) {
+    if (g_shift.place < 0) return;
+    if (g_shift.blip) engine::blips::remove(g_shift.blip);
+    const Place& p = g_all[size_t(g_shift.place)];
+    const int done = g_shift.order - (g_shift.stage == 1 ? 1 : 0) - g_shift.dropped;
+    if (why && done + g_shift.dropped > 0)
+        util::notify("Shift over at %s: %d deliver%s, %s earned. Rating %s.", p.name.c_str(), done, done == 1 ? "y" : "ies", homes::moneyText(g_shift.earned).c_str(), starsText(repOf(p)).c_str());
+    else if (why) util::notify("Shift over at %s", p.name.c_str());
+    util::log("businesses: shift at %s ended (%s): %d delivered, %d early, %d late, %d dropped, %lld earned, rating %d", p.name.c_str(), why ? why : "-", done, g_shift.early,
+              g_shift.late, g_shift.dropped, (long long)g_shift.earned, repOf(p));
+    g_shift = Shift{};
+    ui::refresh();
+}
+// The next order: a customer's house 0.3 to 1.5 km from the business (further if none), not one already visited this shift.
+bool nextOrder() {
+    Place& p = g_all[size_t(g_shift.place)];
+    const auto fronts = garages::houseFronts();
+    std::vector<int> cand;
+    for (float hi : {1500.f, 3000.f, 6000.f}) {
+        for (int k = 0; k < int(fronts.size()); ++k) {
+            const float d = std::hypot(fronts[size_t(k)].first.x - p.at.x, fronts[size_t(k)].first.y - p.at.y);
+            if (d >= 300.f && d <= hi && std::find(g_shift.used.begin(), g_shift.used.end(), k) == g_shift.used.end()) cand.push_back(k);
+        }
+        if (!cand.empty()) break;
+    }
+    if (cand.empty()) return false;
+    const int k = cand[std::uniform_int_distribution<size_t>(0, cand.size() - 1)(g_rng)];
+    g_shift.used.push_back(k);
+    g_shift.to = fronts[size_t(k)].first, g_shift.area = fronts[size_t(k)].second;
+    ++g_shift.order;
+    g_shift.stage = 1;
+    const Vector3 me = game::coords(game::me());
+    const float d = game::dist(me, g_shift.to);
+    g_shift.allowed = 60.0 + d / 9.0;  // about 32 km/h door to door, a minute to get going
+    g_shift.due = util::now() + g_shift.allowed;
+    shiftBlip(g_shift.to);
+    const int secs = int(g_shift.allowed);
+    util::notify("Order %d of %d: take the %s to a house in %s, %.1f km. Be there within %d:%02d for a tip.", g_shift.order, kOrders, goodsOf(p).c_str(),
+                 g_shift.area.c_str(), d / 1000.f, secs / 60, secs % 60);
+    util::log("businesses: shift at %s: order %d to (%.1f, %.1f, %.1f) in %s, %.0f m, %.0f s", p.name.c_str(), g_shift.order, g_shift.to.x, g_shift.to.y, g_shift.to.z,
+              g_shift.area.c_str(), d, g_shift.allowed);
+    ui::refresh();
+    return true;
+}
+std::string startShift(int i) {
+    Place& p = g_all[size_t(i)];
+    if (!owned(p)) return "You don't own it";
+    if (g_shift.place >= 0) return g_shift.place == i ? "Your shift here is on" : "You're on a shift at " + g_all[size_t(g_shift.place)].name;
+    if (g_run.place >= 0) return "Finish the restock run first";
+    if (PLAYER::GET_PLAYER_WANTED_LEVEL(game::me()) > 0) return "Lose the police first";
+    g_shift = Shift{};
+    g_shift.place = i;
+    if (!nextOrder()) { g_shift = Shift{}; return "No customers near enough"; }
+    util::log("businesses: shift started at %s", p.name.c_str());
+    return "Shift started";
+}
+// The order handed over at the customer's door
+void handOver() {
+    if (g_shift.place < 0 || g_shift.stage != 1) return;
+    Place& p = g_all[size_t(g_shift.place)];
+    const double left = g_shift.due - util::now();
+    int64_t pay = orderPay(p);
+    std::string how;
+    if (left >= 30.0) {
+        const int64_t tip = (pay * 30 / 100 + 5) / 10 * 10;
+        pay += tip, ++g_shift.early, addRep(p, 2);
+        how = util::fmt("%s, with a %s tip for being early", homes::moneyText(pay).c_str(), homes::moneyText(tip).c_str());
+    } else if (left >= 0.0) {
+        addRep(p, 1);
+        how = homes::moneyText(pay) + ", on time";
+    } else {
+        pay /= 2, ++g_shift.late, addRep(p, -1);
+        how = homes::moneyText(pay) + ", half: it was late";
+    }
+    g_shift.earned += pay;
+    saveIni();
+    jobs::post("Delivery pay", [pay] { deposit(pay); });
+    util::log("businesses: shift: order %d handed over, %.0f s to spare, paid %lld, rating %d", g_shift.order, left, (long long)pay, repOf(p));
+    if (g_shift.order >= kOrders) {
+        util::notify("Delivered: %s.", how.c_str());
+        return endShift("done");
+    }
+    g_shift.stage = 2;
+    const float z = knownZ(p);
+    shiftBlip(game::vec(p.at.x, p.at.y, z != 0.f ? z : game::coords(game::me()).z));
+    util::notify("Delivered: %s. Back to %s for the next order.", how.c_str(), p.name.c_str());
+    ui::refresh();
+}
+// UI fiber, twice a second while a shift is on
+void shiftTick(double now) {
+    if (g_shift.place < 0) return;
+    Place& p = g_all[size_t(g_shift.place)];
+    if (!owned(p)) return endShift("sold");
+    if (g_shift.blip && !engine::blips::exists(g_shift.blip)) g_shift.blip = 0, shiftBlip(g_shift.stage == 1 ? g_shift.to : game::vec(p.at.x, p.at.y, knownZ(p)));
+    const Vector3 me = game::coords(game::me());
+    if (g_shift.stage == 1 && now > g_shift.due + kDropAfter) {  // the customer gave up
+        ++g_shift.dropped, addRep(p, -3), saveIni();
+        util::log("businesses: shift: order %d dropped", g_shift.order);
+        if (g_shift.order >= kOrders) { util::notify("The customer gave up on the order."); return endShift("done"); }
+        g_shift.stage = 2;
+        shiftBlip(game::vec(p.at.x, p.at.y, knownZ(p) != 0.f ? knownZ(p) : me.z));
+        util::notify("The customer gave up on the order. Back to %s for the next one.", p.name.c_str());
+        return;
+    }
+    if (g_shift.stage == 2 && std::hypot(me.x - p.at.x, me.y - p.at.y) < 25.f) {  // back at the business: the next order is ready
+        if (knownZ(p) == 0.f) learnZ(p, groundUnder(p));
+        if (!nextOrder()) endShift("no customers");
+    }
 }
 
 void stepOutFront(const Vector3 place);
@@ -474,7 +685,7 @@ int buildMenu() {
 // UI fiber: payday when the game clock passes midnight (sleeping through it counts); blips for what you own.
 void tick(double now) {
     static double next = 0, nextRun = 0;
-    if (now >= nextRun && g_loaded) nextRun = now + 0.5, runTick(now);
+    if (now >= nextRun && g_loaded) nextRun = now + 0.5, runTick(now), shiftTick(now);
     if (now < next) return;
     next = now + 2.0;
     if (!g_loaded) load();
@@ -513,6 +724,27 @@ void setLocked(int i, bool on) {
     saveIni();
 }
 std::string placeName(int i) { return i >= 0 && i < int(g_all.size()) ? g_all[size_t(i)].name : std::string(); }
+// Delivery shifts (v1.17): what holding the button at a door of place i does ("" for nothing), and doing it.
+std::string shiftHold(int i) {
+    if (i < 0 || i >= int(g_all.size()) || !owned(g_all[size_t(i)])) return "";
+    if (g_shift.place == i) return "End the shift";
+    return g_shift.place < 0 && g_run.place < 0 ? "Work a delivery shift" : "";
+}
+void shiftToggle(int i) {
+    if (g_shift.place == i) return endShift("ended");
+    const std::string r = startShift(i);
+    if (r != "Shift started") util::notify("%s", r.c_str());
+}
+// The customer's door while you carry an order: E hands it over. On foot within 5 m of the driveway.
+bool deliverySpot(const Vector3& me, Vector3* at, std::string* label, std::string* tap) {
+    if (g_shift.place < 0 || g_shift.stage != 1) return false;
+    if (std::hypot(me.x - g_shift.to.x, me.y - g_shift.to.y) > 5.f || std::fabs(me.z - g_shift.to.z) > 4.f) return false;
+    *at = me;  // where you stand: the prompt shows wherever you look (the marker is often under your car)
+    *label = util::fmt("Customer: order %d of %d", g_shift.order, kOrders);
+    *tap = "Hand over the " + goodsOf(g_all[size_t(g_shift.place)]);
+    return true;
+}
+void deliver() { handOver(); }
 
 std::string lab(const std::string& sub, const std::string& arg) {
     if (sub == "test" || sub == "untest") {  // test|untest ID: owned for testing, nothing paid (the keys to it, v1.16)
@@ -521,7 +753,10 @@ std::string lab(const std::string& sub, const std::string& arg) {
         for (size_t k = 0; k < g_all.size(); ++k) if (g_all[k].id == arg) i = int(k);
         if (i < 0) return "no such id";
         g_ini.set("own." + g_all[size_t(i)].id, sub == "test" ? "1" : "");
-        if (sub == "untest") g_ini.set("locked." + g_all[size_t(i)].id, "");
+        if (sub == "untest") {
+            if (g_shift.place == i) endShift(nullptr);
+            for (const char* k : {"locked.", "rep.", "price.", "mgr.", "boost.", "lvl."}) g_ini.set(std::string(k) + g_all[size_t(i)].id, "");
+        }
         saveIni();
         return (sub == "test" ? "owned for testing: " : "not yours now: ") + g_all[size_t(i)].name;
     }
@@ -555,7 +790,19 @@ std::string lab(const std::string& sub, const std::string& arg) {
     if (sub == "upgrade") { const int i = byId(arg); if (i < 0) return "no such id"; return phoneAct("upgrade", arg); }
     if (sub == "run") return g_run.place < 0 ? "no run" : util::fmt("run for %s, stage %d, supplies at %s (%.0f, %.0f), %.0f s left", g_all[size_t(g_run.place)].name.c_str(),
                                                                   g_run.stage, g_run.supName.c_str(), g_run.sup.x, g_run.sup.y, kRunSecs - (util::now() - g_run.started));
-    return "biz count|find NAME|buy ID|sell ID|go ID|payday|restock ID|upgrade ID|run";
+    if (sub == "shift") {  // shift ID: start one there (as holding the button at its door); shift: where it stands; shift end
+        if (arg == "end") { endShift("ended"); return "ended"; }
+        if (!arg.empty()) { const int i = byId(arg); if (i < 0) return "no such id"; return startShift(i); }
+        if (g_shift.place < 0) return "no shift";
+        const Vector3 me = game::coords(game::me());
+        return util::fmt("shift at %s, order %d stage %d, to (%.1f, %.1f, %.1f) %.0f m, %.0f s left, earned %lld, rating %d", g_all[size_t(g_shift.place)].name.c_str(),
+                         g_shift.order, g_shift.stage, g_shift.to.x, g_shift.to.y, g_shift.to.z, game::dist(me, g_shift.to), g_shift.due - util::now(), (long long)g_shift.earned,
+                         repOf(g_all[size_t(g_shift.place)]));
+    }
+    if (sub == "event") { g_nextEvent = arg; return "next payday's event: " + (arg.empty() ? std::string("random") : arg); }  // review|badreview|breakin|inspection
+    if (sub == "deliver") { if (g_shift.stage != 1) return "nothing to hand over"; handOver(); return "handed over"; }
+    if (sub == "rep") { const int i = byId(arg); if (i < 0) return "no such id"; return util::fmt("%s: rating %d, income %lld", g_all[size_t(i)].name.c_str(), repOf(g_all[size_t(i)]), (long long)incomeOf(g_all[size_t(i)])); }
+    return "biz count|find NAME|buy ID|sell ID|go ID|payday|restock ID|upgrade ID|run|shift [ID|end]|deliver|rep ID";
 }
 
 // Phone (2026-12-15): the Businesses app is this feature's main page; the photo studio walks every place.
@@ -574,7 +821,9 @@ std::string phoneJson() {
                        phone::js(p.id).c_str(), phone::js(p.name).c_str(), phone::js(shownCat(p.category)).c_str(), phone::js(p.district).c_str(),
                        (long long)p.price, (long long)(owned(p) ? incomeOf(p) : p.income), owned(p) ? "true" : "false");
         if (owned(p))  // level, the next upgrade's cost (0: top level), restocked days left, the run under way for it
-            s += util::fmt(",\"lvl\":%d,\"up\":%lld,\"boost\":%d,\"run\":%s", levelOf(p), (long long)upgradeCost(p), boostOf(p),
+            s += util::fmt(",\"lvl\":%d,\"up\":%lld,\"boost\":%d,\"rep\":%d,\"prices\":%d,\"mgr\":%s,\"shift\":%s,\"run\":%s", levelOf(p), (long long)upgradeCost(p), boostOf(p), repOf(p), priceOf(p), hasManager(p) ? "true" : "false",
+                           phone::js(g_shift.place == int(i) ? (g_shift.stage == 1 ? util::fmt("Order %d of %d: take it to the house in %s", g_shift.order, kOrders, g_shift.area.c_str())
+                                                                                     : util::fmt("Order %d of %d done: back here for the next", g_shift.order, kOrders)) : std::string()).c_str(),
                            phone::js(g_run.place == int(i) ? (g_run.stage == 1 ? "Pick up the supplies at " + g_run.supName : "Bring the supplies back here") : std::string()).c_str());
         s += "}";
     }
@@ -592,7 +841,7 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         buy(i);
         return "Buying " + g_all[size_t(i)].name;
     }
-    if (act == "sell") { if (g_run.place == i) endRun("sold"); sell(i); return "Selling " + g_all[size_t(i)].name; }
+    if (act == "sell") { if (g_run.place == i) endRun("sold"); if (g_shift.place == i) endShift("sold"); sell(i); return "Selling " + g_all[size_t(i)].name; }
     if (act == "go") { goTo(i); return "Going to " + g_all[size_t(i)].name; }
     if (act == "upgrade") {
         const Place& p = g_all[size_t(i)];
@@ -603,7 +852,26 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         upgrade(i);
         return "Upgrading " + p.name;
     }
-    if (act == "restock") return startRun(i);
+    if (act == "price0" || act == "price1" || act == "price2") {
+        const Place& p = g_all[size_t(i)];
+        if (!owned(p)) return "You don't own it";
+        g_ini.seti("price." + p.id, act[5] - '0'), saveIni();
+        util::log("businesses: %s prices set to %s", p.name.c_str(), priceName(priceOf(p)));
+        ui::refresh();
+        return util::fmt("%s prices: %s. It makes %s a day now.", p.name.c_str(), priceName(priceOf(p)), homes::moneyText(incomeOf(p)).c_str());
+    }
+    if (act == "hire" || act == "fire") {
+        Place& p = g_all[size_t(i)];
+        if (!owned(p)) return "You don't own it";
+        g_ini.set("mgr." + p.id, act == "hire" ? "1" : "");
+        if (act == "hire" && boostOf(p) == 0) g_ini.seti("boost." + p.id, kBoostDays);  // their first job: stocking up
+        saveIni();
+        util::log("businesses: %s: manager %s", p.name.c_str(), act == "hire" ? "hired" : "let go");
+        ui::refresh();
+        return act == "hire" ? util::fmt("A manager runs %s now: it makes %s a day, kept stocked.", p.name.c_str(), homes::moneyText(incomeOf(p)).c_str())
+                             : util::fmt("You let %s's manager go.", p.name.c_str());
+    }
+    if (act == "restock") return g_shift.place >= 0 ? "Finish your delivery shift first" : startRun(i);
     if (act == "cancelrun") { if (g_run.place != i) return "No run under way for it"; endRun("cancelled"); return "Restock run cancelled"; }
     return "Unknown request";
 }
