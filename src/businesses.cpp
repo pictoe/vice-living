@@ -155,9 +155,61 @@ bool deposit(int64_t amount) {
     return in > 0;
 }
 
+// Something happens at one of your places (v1.17), at most one a payday, about one payday in four: a review, a break-in
+// (none at a place you've locked up at its door), a health inspection at a restaurant or bar (an upgraded place or one
+// with a manager passes). Returns what the day's income loses to it. The dev command biz event KIND picks the next one.
+std::string g_nextEvent;
+int64_t dayEvent(std::vector<std::string>* news) {
+    static std::mt19937 rng{GetTickCount() ^ 0x5EEDu};
+    std::vector<int> mine;
+    for (int i = 0; i < int(g_all.size()); ++i) if (owned(g_all[size_t(i)])) mine.push_back(i);
+    if (mine.empty()) return 0;
+    std::string kind = g_nextEvent;
+    g_nextEvent.clear();
+    Place& p = g_all[size_t(mine[std::uniform_int_distribution<size_t>(0, mine.size() - 1)(rng)])];
+    if (kind.empty()) {
+        const int r = std::uniform_int_distribution<int>(0, 99)(rng);
+        const int badReview = priceOf(p) == 2 ? 10 : boostOf(p) == 0 ? 5 : 3;
+        kind = r < 7 ? "review" : r < 7 + badReview ? "badreview" : r < 13 + badReview ? "breakin" : r < 18 + badReview && p.category == "Food & Drink" ? "inspection" : "";
+    }
+    int64_t lost = 0;
+    if (kind == "review") {
+        addRep(p, 3);
+        news->push_back(util::fmt("A glowing review for %s: its rating is %s now", p.name.c_str(), starsText(repOf(p)).c_str()));
+    } else if (kind == "badreview") {
+        addRep(p, -2);
+        news->push_back(util::fmt("A bad review for %s%s: its rating is %s now", p.name.c_str(),
+                                  priceOf(p) == 2 ? " (\"too expensive\")" : boostOf(p) == 0 ? " (\"half the shelves were empty\")" : "", starsText(repOf(p)).c_str()));
+    } else if (kind == "breakin") {
+        if (g_ini.geti("locked." + p.id, 0) == 1) {
+            util::log("businesses: a break-in at %s was stopped by its locked doors", p.name.c_str());
+            news->push_back(util::fmt("Someone tried to break into %s last night, but it was locked up", p.name.c_str()));
+        } else {
+            lost = incomeOf(p) / 2 / 100 * 100;
+            addRep(p, -1);
+            news->push_back(util::fmt("%s was broken into last night: %s of the day's takings gone. Lock it up at its door to keep thieves out.", p.name.c_str(),
+                                      homes::moneyText(lost).c_str()));
+        }
+    } else if (kind == "inspection") {
+        if (levelOf(p) > 0 || hasManager(p)) {
+            addRep(p, 1);
+            news->push_back(util::fmt("%s passed a health inspection", p.name.c_str()));
+        } else {
+            lost = std::min<int64_t>(2500, incomeOf(p) / 4 / 100 * 100);
+            addRep(p, -1);
+            news->push_back(util::fmt("%s failed a health inspection: a %s fine. An upgrade or a manager would have passed it.", p.name.c_str(), homes::moneyText(lost).c_str()));
+        }
+    }
+    if (!kind.empty()) util::log("businesses: event at %s: %s, lost %lld, rating %d", p.name.c_str(), kind.c_str(), (long long)lost, repOf(p));
+    return lost;
+}
+
 void payday() {
-    const int64_t biz = dailyTotal(), rent = homes::rentTotal(), total = biz + rent;
-    if (total <= 0) return;
+    std::vector<std::string> news;
+    const int64_t lost = dayEvent(&news);
+    const int64_t biz = std::max<int64_t>(0, dailyTotal() - lost), rent = homes::rentTotal(), total = biz + rent;
+    for (const std::string& line : news) util::notify("%s", line.c_str());
+    if (total <= 0) { saveIni(); return; }
     int n = 0;
     for (Place& p : g_all) {
         if (!owned(p)) continue;
@@ -747,6 +799,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
                          g_shift.order, g_shift.stage, g_shift.to.x, g_shift.to.y, g_shift.to.z, game::dist(me, g_shift.to), g_shift.due - util::now(), (long long)g_shift.earned,
                          repOf(g_all[size_t(g_shift.place)]));
     }
+    if (sub == "event") { g_nextEvent = arg; return "next payday's event: " + (arg.empty() ? std::string("random") : arg); }  // review|badreview|breakin|inspection
     if (sub == "deliver") { if (g_shift.stage != 1) return "nothing to hand over"; handOver(); return "handed over"; }
     if (sub == "rep") { const int i = byId(arg); if (i < 0) return "no such id"; return util::fmt("%s: rating %d, income %lld", g_all[size_t(i)].name.c_str(), repOf(g_all[size_t(i)]), (long long)incomeOf(g_all[size_t(i)])); }
     return "biz count|find NAME|buy ID|sell ID|go ID|payday|restock ID|upgrade ID|run|shift [ID|end]|deliver|rep ID";
