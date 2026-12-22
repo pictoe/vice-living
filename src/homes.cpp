@@ -2681,13 +2681,16 @@ void rebuildSpots(double now) {
         }
 }
 // Which labels are in sight (no wall between the camera and the thing), checked twice a second.
+std::string g_promptNow;  // the prompt on screen now (lab: homes prompt)
 void checkSight() {
     const Vector3 cam = CAM::GET_FINAL_RENDERED_CAM_COORD();
     for (Spot& sp : g_spots) {
         if (sp.kind == Use::PutDown || (sp.kind == Use::DoorIn && sp.heading > 0.f)) continue;
         const Vector3 to = game::vec(sp.at.x, sp.at.y, sp.at.z + 0.4f);
         Vector3 hit;
-        sp.seen = !rayHit(cam, to, &hit) || game::dist(hit, to) < 0.8f;
+        // a business door's spot is its hinge: the ray meets the door's leaf up to a metre and a half from it (v1.17: the
+        // prompt at a bank's door came and went as you looked across the door)
+        sp.seen = !rayHit(cam, to, &hit) || game::dist(hit, to) < (sp.kind == Use::BizDoor ? 1.6f : 0.8f);
     }
 }
 void act(const Spot& sp, bool hold) {
@@ -3887,6 +3890,7 @@ void frame(double now) {
         drawRect(bx - 0.003f, by - 0.005f, 0.006f, 0.010f, 0xFFFFFFC0);
         drawText(best->label.c_str(), bx, by + 0.008f, 0.017f, 0xFFFFFFE0, 1);
     }
+    g_promptNow = best ? best->label + " [" + best->tap + (best->hold.empty() ? "" : " | hold: " + best->hold) + "]" : std::string();
     if (best) {
         std::string line = useKey() + ":  " + best->tap;
         if (!best->hold.empty()) line += "      Hold " + useKey() + ":  " + best->hold;
@@ -4273,6 +4277,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
         lifeStart(a[0], hold, Entity{});
         return util::fmt("using the %s %.1f m away (%s)", a[0].c_str(), bd, hold ? u->hold : u->tap);
     }
+    if (sub == "prompt") return g_promptNow.empty() ? std::string("no prompt") : "on screen: " + g_promptNow;  // tests: what E would do now
     if (sub == "life") return lifeActive() ? util::fmt("doing: %s", g_life.kind.c_str()) : std::string("doing nothing");
     if (sub == "nocoll") {  // nocoll [R]: objects round you that a ray only meets when it doesn't skip things without collision (testing #9's clothes)
         const float r = arg.empty() ? 8.f : float(atof(arg.c_str()));
