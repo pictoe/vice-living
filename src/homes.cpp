@@ -3914,6 +3914,9 @@ void frame(double now) {
     }
     if (g_carrying >= 0)
         for (const Spot& sp : g_spots) if (sp.kind == Use::PutDown) best = &sp;
+    if (lifeActive())  // at the mirror (the camera turned round) or the like: Stop, wherever the camera looks
+        for (const Spot& sp : g_spots)
+            if (sp.kind == Use::Activity) { best = &sp; bx = 0.5f, by = 0.55f; break; }
     if (game::exists(g_seatedEnt))  // sitting: getting up comes first, wherever the camera is
         for (const Spot& sp : g_spots)
             if ((sp.kind == Use::HouseSeat && sp.e == g_seatedEnt) ||
@@ -4378,6 +4381,12 @@ std::string lab(const std::string& sub, const std::string& arg) {
             util::log("homes: %s: %s", wardrobes ? "findwardrobe" : "findseat", o.empty() ? "none" : o.c_str());
         });
         return "looking";
+    }
+    if (sub == "facecam") {  // facecam: turn to the way the camera looks (tests: a test piece then lands in view)
+        const Vector3 d = camDir();
+        const float hd = std::atan2(-d.x, d.y) * 57.29578f;
+        jobs::post("facecam", [hd] { ENTITY::SET_ENTITY_HEADING(game::me(), hd); });
+        return util::fmt("facing %.0f, as the camera", hd);
     }
     if (sub == "face") {  // face X Y: turn to face that point
         float x = 0, y = 0;
