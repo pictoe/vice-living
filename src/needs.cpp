@@ -83,7 +83,7 @@ void countTime(const std::string& who, Lead& l) {
     const int gone = (m - g_clock + 1440) % 1440;
     if (!gone) return;
     g_clock = m;
-    if (gone > kSkip) return;
+    if (gone >= kSkip) return;
     const double h = gone / 60.0;
     const bool rest = homes::seated();
     for (int i = 0; i < kNeeds; ++i) change(l, i, i == Fun && rest ? 20 * h : -100.0 / kInfo[i].hours * h);  // feet up
@@ -152,7 +152,7 @@ std::string slept(int hours, bool night) {
     for (int i = 0; i < kNeeds; ++i)
         if (i != Sleep) change(*l, i, -50.0 / kInfo[i].hours * hours);
     change(*l, Sleep, night ? 100 : 40);
-    g_clock = minuteNow(), g_who = whoNow();
+    g_clock = -1;  // counting starts again at the next look, when the clock shows the morning
     save();
     util::log("needs: slept %d hours: %s", hours, all(*l).c_str());
     return util::fmt(". Sleep %d%%", percent(l->v[Sleep]));
@@ -178,11 +178,11 @@ void tick(double now) {
     if (who.empty() || vh::invoke<BOOL>(0x6F9A64F38E2B40A7ull)) { g_clock = -1; return; }  // GET_IS_LOADING_SCREEN_ACTIVE
     Lead& l = g_leads[who];
     countTime(who, l);
-    if (now >= g_nextTold)
+    // not in the middle of trouble: a phone note about food can wait
+    if (now >= g_nextTold && PLAYER::GET_PLAYER_WANTED_LEVEL(game::me()) == 0 && homes::anyHome())  // and only with a place of your own to do something about it
         for (int i = 0; i < kNeeds; ++i)
             if (l.v[i] <= kLow && !l.told[i]) {
                 l.told[i] = true;
-                if (!homes::anyHome()) break;  // nowhere of your own to do anything about it
                 g_nextTold = now + kReminderGap;
                 bank::tell("Vice Living", kInfo[i].low, "", false);
                 util::log("needs: %s is told about %s (%d%%)", who.c_str(), kInfo[i].key, percent(l.v[i]));

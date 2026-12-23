@@ -42,6 +42,7 @@ namespace biz { void shiftToggle(int i); bool deliverySpot(const Vector3& me, Ve
 namespace biz { bool atYourPlace(const Vector3& p); bool ownedNear(const Vector3& p, float r); std::string mapMarks(); }
 namespace homes { bool ownedNear(const Vector3& p, float r); }  // below
 namespace needs { bool on(); void set(bool to); std::string tag(const std::string& kind); std::string line(); std::string used(const std::string& kind, bool held); std::string slept(int hours, bool night); }  // needs.cpp
+namespace party { bool isGuest(const Entity& e); std::string start(const std::string& id, const std::string& label); std::string stop(); std::string hereId(); std::string endingId(); }  // party.cpp: house parties
 namespace biz { int64_t held(); void hold(int64_t amount); int64_t takeHeld(int64_t most); }  // businesses.cpp: your savings, what BuckMe had no room for
 namespace homes {
 // the keys the prompts name, for the device in use (v1.16, defined by onKey)
@@ -899,7 +900,7 @@ void strangerTick(double now) {
     if (g_hiddenHome != i) showHidden();
     int gone = 0, hidden = 0;
     for (Ped p : peopleInHome(h, partnerPed(false), g_clearRoom++)) {
-        if (pets::isPet(p)) continue;  // your own pets live here
+        if (pets::isPet(p) || party::isGuest(p)) continue;  // your own pets live here, and friends you asked over
         const uint32_t pop = ENTITY::GET_ENTITY_POPULATION_TYPE(p), sc = uint32_t(ENTITY::GET_ENTITY_SCRIPT(p));
         if (pop == 8 && sc != 0 && !game::spawnedByKerosene(p)) {
             if (std::find(g_hiddenPeople.begin(), g_hiddenPeople.end(), p) != g_hiddenPeople.end()) continue;
@@ -1621,6 +1622,7 @@ void sell(int i) {
     jobs::post("sell home", [i] {
         Home& h = g_homes[size_t(i)];
         if (!owned(h)) return;
+        if (party::hereId() == h.id) party::stop();
         const int64_t furn = furnitureValue(h), back = sellsFor(h);
         // A loan on it is paid off out of the sale and its safe; what they don't cover comes from you, or it can't be sold.
         const int64_t owe = economy::owes("home", h.id), left = back + _atoi64(g_ini.get("safe." + h.id, "0").c_str()) - owe;
@@ -2170,8 +2172,10 @@ void sleepInBed(const Bed b) {
         ENTITY::FREEZE_ENTITY_POSITION(me, TRUE);  // lying still: nothing to sink through while the screen is dark
         WAIT(3000);
         const int now = CLOCK::GET_CLOCK_HOURS();
-        const int hours = now >= 20 ? 24 - now + 7 : now < 6 ? 7 - now : 3;  // the night through to 7:00; by day a nap
+        const bool night = now >= 20 || now < 6;
+        const int hours = !night ? 3 : now >= 20 ? 24 - now + 7 : 7 - now;  // the night through to 7:00; by day a nap
         CLOCK::ADD_TO_CLOCK_TIME(hours, 0, 0);
+        const std::string rested = needs::slept(hours, night);  // at once: a look at the clock in between would count these hours as awake
         ENTITY::SET_ENTITY_HEALTH(me, ENTITY::GET_ENTITY_MAX_HEALTH(me, FALSE), Entity{}, FALSE, FALSE);
         PED::_RESTORE_PED_STAMINA(me, 100.f);
         WAIT(2500);
@@ -2181,8 +2185,7 @@ void sleepInBed(const Bed b) {
         ENTITY::SET_ENTITY_COORDS_NO_OFFSET(me, from, FALSE, FALSE, FALSE, -1.0f);
         ENTITY::SET_ENTITY_HEADING(me, fromHd);
         util::log("homes: slept: lay at %.2f %.2f %.2f (bed top %.2f), %.2f at the end; back up at %.2f %.2f %.2f", lay.x, lay.y, lay.z, top.z, woke.z, from.x, from.y, from.z);
-        const std::string rested = needs::slept(hours, hours != 3);
-        util::notify(hours == 3 ? "Napped. It's %02d:00%s" : "Good morning. It's %02d:00%s", CLOCK::GET_CLOCK_HOURS(), rested.c_str());
+        util::notify(!night ? "Napped. It's %02d:00%s" : "Good morning. It's %02d:00%s", CLOCK::GET_CLOCK_HOURS(), rested.c_str());
     });
 }
 // ---- sitting on chairs and sofas, yours and the house's own (2026-12-16) ----
@@ -4285,7 +4288,7 @@ int missionPedsNear(float r, std::string* who = nullptr) {
     const Vector3 at = game::coords(me);
     for (const Ped& p : game::nearbyPeds(r, 40)) {
         if (!game::exists(p) || p == me || ENTITY::IS_ENTITY_DEAD(p) || !ENTITY::IS_ENTITY_A_MISSION_ENTITY(p)) continue;
-        if (game::spawnedByKerosene(p) || pets::isPet(p) || p == partnerPed(false)) continue;
+        if (game::spawnedByKerosene(p) || pets::isPet(p) || party::isGuest(p) || p == partnerPed(false)) continue;
         ++n;
         if (who) *who += util::fmt("%s%016llX at %.0f m", who->empty() ? "" : ", ", (unsigned long long)game::modelOf(p), game::dist(at, game::coords(p)));
     }
@@ -4466,10 +4469,11 @@ void frame(double now) {
     } else if (!best && idleKeepOk && std::hypot(me.x - idleKeepMe.x, me.y - idleKeepMe.y) < 0.6f && std::fabs(me.z - idleKeepMe.z) < 1.f) {
         for (const Spot& sp : g_spots)
             if (sp.kind == idleKeep.kind && sp.home == idleKeep.home && sp.arg == idleKeep.arg && sp.piece == idleKeep.piece &&
-                sp.e == idleKeep.e && sp.label == idleKeep.label) { best = &sp; idleKept = true; break; }
+                sp.e == idleKeep.e && sp.label.substr(0, sp.label.find(" (")) == idleKeep.label.substr(0, idleKeep.label.find(" ("))) { best = &sp; idleKept = true; break; }  // but for its need's percent, which moves
     } else if (!best) idleKeepOk = false;
     if (best && best->kind != Use::PutDown && !idleKept) {
         drawRect(bx - 0.003f, by - 0.005f, 0.006f, 0.010f, 0xFFFFFFC0);
+        if (by > 0.71f && by < 0.81f) by = 0.71f;  // (v1.20) not under the prompt bar: its name reads above it
         drawText(best->label.c_str(), bx, by + 0.008f, 0.017f, 0xFFFFFFE0, 1);
     }
     g_promptNow = best ? best->label + " [" + best->tap + (best->hold.empty() ? "" : " | hold: " + best->hold) + "]" : std::string();
@@ -5403,8 +5407,8 @@ Ped partnerAround(float within) {
     return game::dist(game::coords(p), game::coords(game::me())) < within ? p : Ped{};
 }
 std::string partnerLabel() { return partnerName(); }
-bool anyHome() {  // one of your own, let out or not
-    for (const Home& h : g_homes) if (owned(h)) return true;
+bool anyHome() {  // one of your own that you can walk into: not one that's let out
+    for (const Home& h : g_homes) if (owned(h) && !rented(h)) return true;
     return false;
 }
 bool seated() { return game::exists(g_seatedEnt); }  // needs.cpp: putting your feet up
@@ -5416,6 +5420,12 @@ std::string moneyText(int64_t v) { return money(v); }
 bool payFor(int64_t price, std::string* how) { return pay(price, how); }  // for clothes.cpp
 // For pets.cpp (2026-12-20)
 std::string homeHereId() { const int i = homeYouAreIn(); return i >= 0 ? g_homes[size_t(i)].id : std::string(); }
+bool stillAt(const std::string& id) {  // inside, or out on its own patio or pool side
+    const int i = homeIndex(id);
+    if (i < 0) return false;
+    const Vector3 me = game::coords(game::me());
+    return insideHome(g_homes[size_t(i)], me) || onFootprint(g_homes[size_t(i)], me, 6.f);
+}
 std::string firstOwnedHome() {
     for (const Home& h : g_homes) if (owned(h) && !rented(h)) return h.id;
     return "";
@@ -5423,6 +5433,37 @@ std::string firstOwnedHome() {
 bool petPlace(const std::string& id, Vector3* at) {  // where you come in: the pet walks about near it
     for (Home& h : g_homes) if (h.id == id && owned(h)) { *at = inside(h, resolveSign(h)); return true; }
     return false;
+}
+// For party.cpp: places on the floor of the home you're in, round where you come in, for people to stand and dance. Each has the
+// floor under it, nothing within arm's reach, a clear line from the door, and room between it, the others and you.
+std::vector<Vector3> partySpots(int most) {
+    std::vector<Vector3> out;
+    const int i = homeYouAreIn();
+    if (i < 0) return out;
+    Home& h = g_homes[size_t(i)];
+    const Vector3 door = inside(h, resolveSign(h)), me = game::coords(game::me());
+    const float floorZ = h.origin.z + h.lz;
+    for (float r = 1.6f; r < 5.3f && int(out.size()) < most; r += 0.6f) {
+        for (int k = 0; k < 12 && int(out.size()) < most; ++k) {
+            const float a = float(k * 5 % 12) * 0.5236f + r;  // round and round, not one after the other: they'd all be on one side
+            Vector3 p = game::vec(door.x + std::cos(a) * r, door.y + std::sin(a) * r, floorZ + 0.05f);
+            if (!insideHome(h, p)) continue;
+            float z = 0;
+            if (!floorAt(p.x, p.y, floorZ + 1.4f, &z) || std::fabs(z - floorZ) > 0.3f) continue;
+            p.z = z;
+            bool ok = std::hypot(p.x - me.x, p.y - me.y) > 1.1f;
+            for (const Vector3& q : out) ok = ok && std::hypot(p.x - q.x, p.y - q.y) > 1.3f;
+            Vector3 hit{};
+            for (const float up : {0.4f, 1.0f, 1.6f}) {
+                const Vector3 c = game::vec(p.x, p.y, z + up);
+                if (up != 1.6f) ok = ok && !anyHit(game::vec(door.x, door.y, floorZ + up), c, &hit);
+                for (int d = 0; ok && d < 8; ++d) ok = !anyHit(c, game::vec(c.x + std::cos(d * 0.7854f) * 0.5f, c.y + std::sin(d * 0.7854f) * 0.5f, c.z), &hit);
+            }
+            if (ok) out.push_back(p);
+        }
+        WAIT(0);  // a ring a frame
+    }
+    return out;
 }
 void refundTo(int64_t amount) { refund(amount); }
 
@@ -5585,6 +5626,7 @@ std::string phoneJson() {
                        phone::js(g_furn[i].label).c_str(), phone::js(g_furn[i].cat).c_str(), g_furn[i].price);
     const int in = homeYouAreIn();
     s += util::fmt("],\"inHome\":%s", in >= 0 && owned(g_homes[size_t(in)]) ? phone::js(g_homes[size_t(in)].label).c_str() : "null");
+    s += util::fmt(",\"partyAt\":%s,\"partyEnding\":%s", phone::js(party::hereId()).c_str(), phone::js(party::endingId()).c_str());
     s += ",\"storage\":[";  // what waits in storage, in the home you're in
     int n = 0;
     if (in >= 0 && owned(g_homes[size_t(in)]))
@@ -5642,6 +5684,14 @@ std::string phoneAct(const std::string& act, const std::string& id) {
     }
     if (act == "fixer") { buy(i, true); return "Buying " + h.label + " as a fixer-upper"; }
     if (act == "look" || act == "enter") { enter(i, false); return "Going inside " + h.label; }
+    if (act == "party") {
+        if (party::hereId() == h.id) return party::stop();
+        if (!owned(h)) return "That's not yours";
+        if (rented(h)) return "Tenants live there";
+        if (h.mission) return "Not at " + h.label;
+        if (condition(h) < 100) return "Finish the repairs first";
+        return party::start(h.id, h.label);
+    }
     if (act == "go") { leave(i); return "Going to " + h.label; }
     if (act == "map") {  // (v1.18, issue #9) this one on the map, or off it
         const bool on = g_ini.geti("map." + h.id, 0) != 1;

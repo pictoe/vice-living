@@ -109,11 +109,21 @@ function btn(label, onclick, cls = '') {
 // B back to a list puts the highlight on the item you opened from it, not on the list's first item (2026-12-18): the item
 // highlighted last on each page is kept, and marked autofocus when the page is drawn again (the SDK focuses that).
 const lastFocus = {};
-phone.on('focus', (el) => { const h = el && el.getAttribute && el.getAttribute('href'); if (h) lastFocus[location.hash] = h; });
+// A button that only changes a setting draws the page again: the highlight stays on it (2026-12-23). For this visit to the
+// page only, so opening a page again never starts on its Sell button.
+let lastBtn = null;
+phone.on('focus', (el) => {
+  const get = (a) => el && el.getAttribute && el.getAttribute(a);
+  const h = get('href');
+  if (h) lastFocus[location.hash] = h;
+  lastBtn = !h && get('onclick') ? { hash: location.hash, act: get('onclick') } : null;
+});
 function page(title, body, sub) {
+  const press = lastBtn && lastBtn.hash === location.hash ? lastBtn.act : '';
   $('#app').innerHTML = `<header class="hd"><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</header>${body}`;
   const want = lastFocus[location.hash];
-  const back = want ? [...document.querySelectorAll('#app [href]')].find((e) => e.getAttribute('href') === want) : null;
+  const same = press ? [...document.querySelectorAll('#app button[onclick]')].find((e) => e.getAttribute('onclick') === press) : null;
+  const back = same || !want ? same : [...document.querySelectorAll('#app [href]')].find((e) => e.getAttribute('href') === want);
   if (back) back.setAttribute('autofocus', '');
   const first = back || $('#app a, #app button');
   if (first) first.focus({ preventScroll: true });
@@ -409,6 +419,9 @@ const VIEWS = {
         } else {
           if (x.bills) b += `<div class="line">Bills: ${money(x.bills)} a day</div>`;
           b += btn('Go Home', `ask('homes','enter',${id},'Going home')`) + btn('Go Outside', `ask('homes','go',${id},'Going outside')`, 'sv-outline');
+          if (!x.story && x.repair >= 100) b += C.partyAt === x.id ? btn('Send everyone home', `ask('homes','party',${id},'Calling it a night')`, 'sv-outline')
+            : C.partyEnding === x.id ? '<div class="note">Everyone\'s on their way out</div>'
+            : btn('Throw a party · $250', `confirm2(this, () => ask('homes','party',${id},'Calling your friends'), 'Press again to pay')`, 'sv-outline');
           if (!x.story) b += btn('Rent it out · ' + money(x.rent) + ' a day', `confirm2(this, () => ask('homes','rent',${id},'Finding tenants'), 'Press again: no going in while rented')`, 'sv-outline');
         }
         b += btn('Sell for ' + money(x.sells || 0), `confirm2(this, () => ask('homes','sell',${id},'Selling'))`, 'sv-destructive');
