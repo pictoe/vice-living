@@ -1374,12 +1374,16 @@ void turnRound(Piece& p) {
 struct Rider { int k; uint64_t key; Vector3 local; float dh; };  // where it sits in the carrier's own axes
 std::vector<Rider> g_riders;
 int g_ridersOf = -1;
-// q stands on p: its bottom within 6 cm of p's top, its middle over p's top (in p's own axes, 2 cm in from the edge)
+// q stands on p: its bottom within 6 cm of p's top, its middle over p's top (in p's own axes, 2 cm in from the edge). Or
+// it's in p: on a chair's seat or a cupboard's shelf, lower than p's top but well off its bottom (a chair pushed in under
+// a table stands on the floor and stays), and no bigger than p.
 bool standsOn(const Piece& q, const Piece& p) {
     const Box bp = modelBox(p.key), bq = modelBox(q.key);
     if (!bp.ok || !bq.ok || bp.z1 - bp.z0 < 0.2f) return false;  // a rug holds nothing up
     const float top = p.at.z + bp.z1, base = q.at.z + bq.z0;
-    if (std::fabs(base - top) > 0.06f) return false;
+    const bool in = base < top && base > p.at.z + bp.z0 + 0.15f && bq.x1 - bq.x0 < 0.9f && bq.y1 - bq.y0 < 0.9f &&
+                    (bq.x1 - bq.x0) * (bq.y1 - bq.y0) < 0.8f * (bp.x1 - bp.x0) * (bp.y1 - bp.y0);
+    if (!in && std::fabs(base - top) > 0.06f) return false;
     const float cq = std::cos(q.heading), sq = std::sin(q.heading);
     const float mx = (bq.x0 + bq.x1) / 2, my = (bq.y0 + bq.y1) / 2;
     const float wx = q.at.x + mx * cq - my * sq - p.at.x, wy = q.at.y + mx * sq + my * cq - p.at.y;
