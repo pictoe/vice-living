@@ -766,8 +766,14 @@ int64_t intoBuckMe(int64_t amount) {  // as much of it as BuckMe takes; returns 
         r = wallet::Result::NotReady;
     }
     if (r != wallet::Result::Ok) util::log("homes: BuckMe deposit of %lld: %s", (long long)amount, wallet::text(r));
-    WAIT(r == wallet::Result::Unconfirmed ? 1500 : 300);  // the balance follows a moment after the deposit
-    if (wallet::balances(bal) == wallet::Result::Ok) after = std::max(after, bal[1]);
+    // The balance follows a moment after the deposit. One the game took but hasn't booked yet gets up to 10 s more: calling it
+    // "not in" too early would pay the same money out a second time elsewhere (your savings or the linked bank).
+    const bool late = r == wallet::Result::Unconfirmed;
+    for (int i = 0; i < (late ? 40 : 1); ++i) {
+        WAIT(late ? 250 : 300);
+        if (wallet::balances(bal) == wallet::Result::Ok) after = std::max(after, bal[1]);
+        if (late && after > before) { util::log("homes: BuckMe deposit came in %d ms late", (i + 1) * 250); break; }
+    }
     return before < 0 || after < 0 ? (r == wallet::Result::Ok ? amount : 0) : std::min(amount, std::max<int64_t>(0, after - before));
 }
 std::string refund(int64_t amount) {
