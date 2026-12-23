@@ -43,8 +43,9 @@ Every midnight in the game, Vice Living adds up your day: what your businesses m
 - **Good days and bad days:** shops and clubs are busier at the weekend than on a Tuesday, and no two days are the same.
 - **Prices by area:** each neighborhood's prices drift up and down, from 30% under to 35% over the listed price. Prices by Area in Books and Loans shows where they stand, how the last week went and what's for sale there, so you can buy low and sell high.
 - **Fixing up and selling:** a fixer-upper costs 60% of the price. Repair it, furnish it, and sell it for 80% of what it's worth that day, plus half of what the furniture cost. A home you sold that way isn't offered as a fixer-upper again for two weeks.
-- **Loans:** pay 20% down and the rest in daily payments: 60 days for a home (15% interest), 40 for a business (12%). You can have three at a time. Pay one off early and you save the interest that's left. Selling the place pays off its loan first.
+- **Loans:** pay 20% down and the rest in daily payments: 60 days for a home (15% interest), 40 for a business (12%). You can have three at a time. Pay one off early and you save the interest that's left. Paying extra lowers each day's payment. Selling the place pays off its loan first.
 - **When you can't pay:** the rest is overdue. It grows 5% a day, for a week at most, and comes off your next income by itself. You can also pay it in Books and Loans. Nobody takes your home away.
+- **Savings:** BuckMe can only hold so much, and how much depends on your game. What doesn't fit after a sale or a good day waits under Savings in Books and Loans. Move it to your account when there's room, or buy homes and businesses straight from it.
 
 To change the numbers, open `ViceLiving\economy.ini` with the game closed. It sets income, prices, running costs and bills in percent, and turns moving prices, loans and tenants on or off.
 
