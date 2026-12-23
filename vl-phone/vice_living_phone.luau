@@ -28,7 +28,7 @@ local D = require("ui_kit_draw")
 local N = vise.native
 local phone = vise.gameui.phone
 
-local VERSION = "1.19"
+local VERSION = "1.20"
 local W, H = 690, 1206
 local RT_FORMAT = 28 -- what Palmshift and vise-trailer allocate with
 local FRAME_COUNT = "0x030EFF3E882056A7" -- MISC::GET_FRAME_COUNT: stands still while the game is paused
