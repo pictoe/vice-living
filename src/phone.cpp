@@ -35,6 +35,7 @@ int kindCount(); bool kindAt(int i, std::string* model, uint64_t* key, std::stri
 namespace garages { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id);  // garages.cpp
 int count(); std::string idOf(int i); Vector3 nearOf(int i, int k); bool photoView(int i, bool find, Vector3* stand, Vector3* cam, Vector3* look); }
 
+namespace needs { std::string phoneJson(); }
 namespace homes { void dropRearrangeWait(); bool fixersOn(); }
 namespace biz { int64_t held(); }  // businesses.cpp: your savings
 namespace bank { int64_t balance(); }  // bank.cpp: Leonida Account's balance, -1 without it
@@ -826,7 +827,7 @@ long long g_lastSeq = 0;
 void writeCatalog() {
     int64_t b[4] = {};
     const bool money = wallet::balances(b) == wallet::Result::Ok;
-    const std::string s = "{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() + "," + garages::phoneJson() + "," + pets::phoneJson() + "," + economy::phoneJson() +
+    const std::string s = "{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() + "," + garages::phoneJson() + "," + pets::phoneJson() + "," + economy::phoneJson() + "," + needs::phoneJson() +
                           util::fmt(",\"fixers\":%s,\"savings\":%lld,\"cash\":%lld,\"bank\":%lld,\"leonida\":%lld}", homes::fixersOn() ? "true" : "false", (long long)biz::held(), money ? (long long)b[0] : -1LL, money ? (long long)b[1] : -1LL,
                                     (long long)bank::balance());  // Leonida Account's balance, -1 without it (bank.cpp)
     static bool s_shopFile = false;  // the Mod Shop's list (v1.16) is there from the start: written when it opens
@@ -903,7 +904,7 @@ bool handleRequest(const std::string& raw, double now) {
         r = dispatch(what, act, id);
     }
     util::log("phone app: %s %s %s: %s", what.c_str(), act.c_str(), id.c_str(), r.c_str());
-    const std::string res = util::fmt("{\"seq\":%lld,\"text\":%s}", seq, js(r).c_str());
+    const std::string res = "{\"seq\":" + std::to_string(seq) + ",\"text\":" + js(r) + "}";
     util::writeFile(file("phone\\results.json"), res);
     return true;
 }
