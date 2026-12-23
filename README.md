@@ -30,7 +30,7 @@ You pay with pocket cash when it covers the price, else from BuckMe (the bank), 
 
 Every midnight in the game, Vice Living adds up your day: what your businesses made, what they cost, rent, bills and loan payments. One message shows the total, and it goes into (or comes out of) your money. **Books and Loans**, in the Real Estate and Businesses apps, shows the last eight days line by line.
 
-- **Three modes:** pick **Relaxed**, **Normal** or **Hard** at the bottom of Books and Loans, any time.
+- **Three modes:** pick **Relaxed**, **Normal** or **Hard** under Economy in Books and Loans, any time.
 
 | | Relaxed | Normal | Hard |
 |---|---|---|---|
@@ -41,7 +41,7 @@ Every midnight in the game, Vice Living adds up your day: what your businesses m
 | Rent for your homes | about 0.7% of the price a day, always on time | about 1% a day; tenants come and go | the same |
 
 - **Good days and bad days:** shops and clubs are busier at the weekend than on a Tuesday, and no two days are the same.
-- **Prices by area:** each neighborhood's prices drift up and down, from 30% under to 35% over the listed price. Books and Loans shows where they stand and how the last week went, so you can buy low and sell high.
+- **Prices by area:** each neighborhood's prices drift up and down, from 30% under to 35% over the listed price. Prices by Area in Books and Loans shows where they stand, how the last week went and what's for sale there, so you can buy low and sell high.
 - **Fixing up and selling:** a fixer-upper costs 60% of the price. Repair it, furnish it, and sell it for 80% of what it's worth that day, plus half of what the furniture cost. A home you sold that way isn't offered as a fixer-upper again for two weeks.
 - **Loans:** pay 20% down and the rest in daily payments: 60 days for a home (15% interest), 40 for a business (12%). You can have three at a time. Pay one off early and you save the interest that's left. Selling the place pays off its loan first.
 - **When you can't pay:** the rest is overdue. It grows 5% a day, for a week at most, and comes off your next income by itself. You can also pay it in Books and Loans. Nobody takes your home away.

@@ -33,7 +33,7 @@ constexpr int kMaxLoans = 3, kHistory = 14, kWeek = 7;
 
 const char* const kSettings =
     "# Vice Living's economy. Change a number, save the file and start the game again.\n"
-    "# The easiest switch is in the phone, not here: Businesses > Books and Loans > Relaxed, Normal or Hard.\n"
+    "# The easiest switch is in the phone, not here: Businesses > Books and Loans > Economy.\n"
     "\n"
     "# How much businesses take in, how much everything costs to buy, how much businesses cost to run and how high the\n"
     "# bills at home are, in percent (100 = as intended, 50 = half, 200 = double).\n"

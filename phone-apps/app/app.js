@@ -116,7 +116,7 @@ function page(title, body, sub) {
   const back = want ? [...document.querySelectorAll('#app [href]')].find((e) => e.getAttribute('href') === want) : null;
   if (back) back.setAttribute('autofocus', '');
   const first = back || $('#app a, #app button');
-  if (first) first.focus();
+  if (first) first.focus({ preventScroll: true });
   window.scrollTo(0, 0);
   if (back) back.scrollIntoView({ block: 'center' });
 }
@@ -146,34 +146,55 @@ function loanBtn(kind, act, x, id) {  // a fifth now, the rest a day at a time
 }
 function owesLine(kind, x) {
   const l = (eco().loans || []).find((y) => y.kind === kind && y.id === x.id);
-  return l ? `<a class="line" href="#books">Loan: ${money(l.left)} left · ${money(l.daily)} a day ›</a>` : '';
+  return l ? `<a class="line" href="#books/loans">Loan: ${money(l.left)} left · ${money(l.daily)} a day ›</a>` : '';
 }
 function booksRow() {
   const e = eco(), last = (e.books || [])[e.books.length - 1];
   return row('#books', 'Books and Loans', e.overdue > 0 ? money(e.overdue) + ' overdue' : last ? signed(net(last)) + ' last night' : '');
 }
 const net = (b) => b[1] - b[2] + b[3] - b[4] - b[5] - b[6];  // [day, takings, costs, rent, bills, loans, fees]
-function booksView() {
-  const e = eco(), books = [...(e.books || [])].reverse();
+// Books and Loans: a short menu, one page for each part (one long page was mostly text with its buttons at the end).
+function booksView(h) {
+  const e = eco(), books = [...(e.books || [])].reverse(), loans = e.loans || [];
+  const areas = Object.entries(e.market || {}).sort((x, y) => y[1][1] - x[1][1] || y[1][0] - x[1][0]);
+  const MODES = [['Relaxed', 'Fixed prices, no bills and no running costs.'], ['Normal', 'Prices move, homes have bills, businesses cost money to run.'],
+    ['Hard', 'Less income, higher costs and bills.']];
+  const pct = (v) => `${v[0]}%${v[1] ? ` ${v[1] > 0 ? '▲' : '▼'} ${Math.abs(v[1])}%` : ''}`;
   let b = '';
-  if (e.overdue > 0) b += `<div class="price">${money(e.overdue)} overdue</div><div class="note">It grows 5% a day for a week. It comes off your next day's income by itself.</div>` +
-    btn('Pay ' + money(e.overdue) + ' now', `confirm2(this, () => ask('eco','paybills','','Paying'), 'Press again to pay')`);
-  b += '<div class="sec">Last Night</div>';
-  if (!books.length) b += '<div class="empty">Nothing yet. The books close at midnight, once you own a home or a business.</div>';
-  else {
+  if (h[1] === 'nights') {
+    if (!books.length) return page('Last Night', '<div class="empty">Nothing yet. The books close at midnight, once you own a home or a business.</div>');
     const t = books[0], part = [['Business takings', t[1]], ['Running costs', -t[2]], ['Rent from tenants', t[3]], ['Bills on your homes', -t[4]], ['Loan payments', -t[5]], ['Repairs and trouble', -t[6]]];
-    b += part.filter((p) => p[1]).map((p) => `<div class="line">${p[0]}: ${signed(p[1])}</div>`).join('') + `<div class="price">${signed(net(t))}</div>`;
-    if (books.length > 1) b += '<div class="sec">Days Before</div>' + books.slice(1, 8).map((d, i) => `<div class="line">${i ? days(i + 1) + ' before' : 'The night before'}: ${signed(net(d))}</div>`).join('');
+    b += `<div class="price">${signed(net(t))}</div>` + part.filter((p) => p[1]).map((p) => `<div class="line sum"><span>${p[0]}</span><b>${signed(p[1])}</b></div>`).join('');
+    if (books.length > 1) b += '<div class="sec">Days Before</div>' + books.slice(1, 8).map((d, i) => `<div class="line sum"><span>${i ? days(i + 1) + ' before' : 'The night before'}</span><b>${signed(net(d))}</b></div>`).join('');
+    return page('Last Night', b);
   }
-  b += '<div class="sec">Loans</div>' + ((e.loans || []).map((l) =>
-    `<div class="line">${esc(l.name)}: ${money(l.left)} left · ${money(l.daily)} a day · ${days(l.days)}</div>` +
-    btn('Pay it off · ' + money(l.left), `confirm2(this, () => ask('eco','payoff',${JSON.stringify(l.kind + '/' + l.id).replace(/"/g, '&quot;')},'Paying it off'), 'Press again to pay it off')`, 'sv-outline')).join('') ||
-    `<div class="note">${e.canLoan ? 'None. Homes and businesses can be bought with a fifth down.' : 'Loans are switched off in economy.ini.'}</div>`);
-  const m = Object.entries(e.market || {}).sort((x, y) => y[1][1] - x[1][1]);
-  if (m.length) b += '<div class="sec">Prices by Area</div>' + m.map(([k, v]) => `<div class="line">${esc(k)}: ${v[0]}%${v[1] ? ` · ${v[1] > 0 ? '▲' : '▼'} ${Math.abs(v[1])}% in a week` : ''}</div>`).join('');
-  const say = ['Relaxed: fixed prices, no bills or running costs', 'Normal: prices move, homes have bills, places cost money to run', 'Hard: less income, higher costs and bills'];
-  b += `<div class="sec">Economy</div><div class="note">Now ${say[e.mode] || ''}.</div>` +
-    [0, 1, 2].filter((k) => k !== e.mode).map((k) => btn(say[k], `confirm2(this, () => ask('eco','mode${k}','','Changing the economy'), 'Press again to change')`, 'sv-outline')).join('');
+  if (h[1] === 'loans') {
+    b += loans.map((l) => `<div class="sec">${esc(l.name)}</div><div class="line">${money(l.left)} left · ${money(l.daily)} a day · ${days(l.days)}</div>` +
+      btn('Pay it off · ' + money(l.left), `confirm2(this, () => ask('eco','payoff',${JSON.stringify(l.kind + '/' + l.id).replace(/"/g, '&quot;')},'Paying it off'), 'Press again to pay it off')`, 'sv-outline')).join('');
+    b += `<div class="note">${!e.canLoan ? 'New loans are switched off in economy.ini.' : loans.length >= 3 ? 'Three loans is the most you can have.' :
+      'Homes and businesses can be bought with a fifth down: "Buy with a loan" is on their page. Three loans at most.'}</div>`;
+    return page('Loans', b, bank());
+  }
+  const re = APP.id === 'realestate', forSale = ((re ? C.homes : C.biz) || []).filter((x) => !x.owned);
+  if (h[1] === 'prices') {  // only the areas with something to buy, with how many
+    const n = {};
+    for (const x of forSale) n[x.area] = (n[x.area] || 0) + 1;
+    return page('Prices by Area', '<div class="note">100% is the usual price. The arrow is the change in a week.</div>' +
+      areas.filter(([k]) => n[k]).map(([k, v]) => row('#books/area/' + encodeURIComponent(k), `${k} (${n[k]})`, pct(v))).join(''));
+  }
+  if (h[1] === 'area') {
+    const area = h.slice(2).join('/'), list = forSale.filter((x) => x.area === area);
+    return page(area, market(area) + (list.map(re ? homeCard : bizCard).join('') || `<div class="empty">No ${re ? 'homes' : 'businesses'} for sale here.</div>`));
+  }
+  if (h[1] === 'mode') return page('Economy', `<div class="price">${MODES[e.mode][0]}</div><div class="line">${MODES[e.mode][1]}</div><div class="sec">Change it</div>` +
+    [0, 1, 2].filter((k) => k !== e.mode).map((k) => `<div class="note">${MODES[k][1]}</div>` +
+      btn('Switch to ' + MODES[k][0], `confirm2(this, () => ask('eco','mode${k}','','Changing the economy'), 'Press again to switch')`, 'sv-outline')).join(''));
+  if (e.overdue > 0) b += `<div class="price owed">${money(e.overdue)} overdue</div><div class="note">It grows 5% a day for a week. It comes off your next day's income by itself.</div>` +
+    btn('Pay ' + money(e.overdue) + ' now', `confirm2(this, () => ask('eco','paybills','','Paying'), 'Press again to pay')`);
+  b += row('#books/nights', 'Last Night', books.length ? signed(net(books[0])) : 'Nothing yet') +
+    row('#books/loans', 'Loans', loans.length ? money(loans.reduce((n, l) => n + l.left, 0)) + ' left' : 'None');
+  if (areas.length) b += row('#books/prices', 'Prices by Area', '');
+  b += row('#books/mode', 'Economy', MODES[e.mode][0]);
   return page('Books and Loans', b, bank());
 }
 function hero(photo, title) {
@@ -237,7 +258,8 @@ async function shopRefresh(was, part) {
       const a = document.activeElement, at = a ? [...document.querySelectorAll('#app a, #app button')].indexOf(a) : -1, y = window.scrollY;
       render();
       const e = (part && document.querySelector(`#app [data-part="${part}"]`)) || (at >= 0 ? [...document.querySelectorAll('#app a, #app button')][at] : null);
-      if (e) { document.querySelectorAll('#app [autofocus]').forEach((x) => x.removeAttribute('autofocus')); e.setAttribute('autofocus', ''); window.scrollTo(0, y); }
+      if (e) { document.querySelectorAll('#app [autofocus]').forEach((x) => x.removeAttribute('autofocus')); e.setAttribute('autofocus', 'keep'); }
+      window.scrollTo(0, y);
       return;
     }
   }
@@ -300,6 +322,10 @@ function homeCard(x) {
   return card({ href: '#home/' + x.id, photo: APP.photos + x.id + '.jpg', title: x.name,
     price: x.owned ? (x.rented ? 'Yours · Rented, ' + money(x.rent) + ' a day' : 'Yours') : money(x.price), line: `${x.kind}, ${x.rooms} room${x.rooms === 1 ? '' : 's'}, ${x.m2} m² · ${x.area}` });
 }
+function bizCard(x) {
+  return card({ href: '#place/' + x.id, photo: APP.photos + x.id + '.jpg', title: x.name,
+    price: x.owned ? 'Yours · ' + money(x.income) + ' a day' + (x.shift ? ' · On shift' : x.run ? ' · Run under way' : x.boost ? ' · Restocked' : '') : money(x.price), line: `${x.cat} · ${x.area}` });
+}
 function garageCard(x) {
   return card({ href: '#gar/' + x.id, photo: APP.photos + x.id + '.jpg', title: x.name,
     price: x.owned ? `Yours · ${x.cars.length} of ${x.spaces}` : x.home ? 'With the home' : money(x.price), line: `Garage, ${x.spaces} space${x.spaces === 1 ? '' : 's'} · ${x.area}` });
@@ -350,7 +376,7 @@ const VIEWS = {
   realestate(h) {
     const homes = C.homes || [];
     if (['garages', 'gar', 'mygar', 'garea'].includes(h[0])) return garagesView(h);
-    if (h[0] === 'books') return booksView();
+    if (h[0] === 'books') return booksView(h);
     if (h[0] === 'home') {
       const x = homes.find((y) => y.id === h[1]);
       if (!x) return page('Gone', '<div class="empty">This home is not in the list any more.</div>');
@@ -497,9 +523,7 @@ const VIEWS = {
   // ---- Businesses ----
   biz(h) {
     const all = C.biz || [];
-    const bc = (x) => card({ href: '#place/' + x.id, photo: APP.photos + x.id + '.jpg', title: x.name,
-      price: x.owned ? 'Yours · ' + money(x.income) + ' a day' + (x.shift ? ' · On shift' : x.run ? ' · Run under way' : x.boost ? ' · Restocked' : '') : money(x.price), line: `${x.cat} · ${x.area}` });
-    if (h[0] === 'books') return booksView();
+    if (h[0] === 'books') return booksView(h);
     if (h[0] === 'place') {
       const x = all.find((y) => y.id === h[1]);
       if (!x) return page('Gone', '');
@@ -533,10 +557,10 @@ const VIEWS = {
       }
       return page(x.name, b, bank());
     }
-    if (h[0] === 'mine') return page('My Businesses', all.filter((x) => x.owned).map(bc).join('') || '<div class="empty">None yet.</div>', `${money(C.bizIncome || 0)} a day`);
+    if (h[0] === 'mine') return page('My Businesses', all.filter((x) => x.owned).map(bizCard).join('') || '<div class="empty">None yet.</div>', `${money(C.bizIncome || 0)} a day`);
     if (h[0] === 'cat') {
       const list = all.filter((x) => !x.owned && x.cat === h[1]).sort((a, b) => a.price - b.price);
-      return page(h[1], list.map(bc).join(''), `${list.length} for sale`);
+      return page(h[1], list.map(bizCard).join(''), `${list.length} for sale`);
     }
     const cats = groups(all.filter((x) => !x.owned), 'cat');
     page('Businesses', row('#mine', 'My Businesses', all.filter((x) => x.owned).length) + booksRow() + `<div class="sec">For Sale</div>` +
@@ -688,6 +712,7 @@ setInterval(() => {
     const e = f ? document.querySelector(`#app [href="${f}"]`) : at >= 0 ? all()[at] : null;
     // The page kit moves its highlight to [autofocus] once it sees its old element gone (its MutationObserver): e.focus()
     // alone doesn't reach it.
-    if (e) { document.querySelectorAll('#app [autofocus]').forEach((x) => x.removeAttribute('autofocus')); e.setAttribute('autofocus', ''); if (!f) window.scrollTo(0, y); }
+    if (e) { document.querySelectorAll('#app [autofocus]').forEach((x) => x.removeAttribute('autofocus')); e.setAttribute('autofocus', 'keep'); }
+    window.scrollTo(0, y);
   }).catch(() => {});
 }, 6000);

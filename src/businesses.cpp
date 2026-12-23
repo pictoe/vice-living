@@ -100,6 +100,7 @@ void load() {
         if (!b) continue;
         Place p;
         p.id = util::trim(f[0]), p.region = util::trim(f[4]), p.district = util::trim(f[5]), p.category = b->cat, p.name = unquote(f[8]);
+        if (p.district.empty() || p.district == "Leonida (unspecified)") p.district = "Rural Leonida";  // shown on the phone, by area
         if (p.name.empty() || notABusiness(p.name)) continue;
         if (!seen.insert(p.id).second) continue;
         if (p.id == "L306") continue;  // Taco Bomb, Kelly County: arriving there crashed the game 7 times (2026-12-15), owned or not
@@ -310,7 +311,7 @@ void payday(int days = 1) {
     if (sum.bills) part("bills " + homes::moneyText(-sum.bills));
     if (sum.loans) part("loans " + homes::moneyText(-sum.loans));
     if (old) part("overdue " + homes::moneyText(-(old + late)));
-    if (!paid) util::notify("You can't cover today: %s. %s is overdue, and it grows 5%% a day until you pay it (Businesses app, Books).", what.c_str(), homes::moneyText(-net).c_str());
+    if (!paid) util::notify("You can't cover today: %s. %s is overdue, and it grows 5%% a day until you pay it (Businesses app, Books and Loans).", what.c_str(), homes::moneyText(-net).c_str());
     else util::notify("%s: %s%s (%s)", days > 1 ? util::fmt("The last %d days", days).c_str() : "Today", net > 0 ? "+" : "", homes::moneyText(net).c_str(), what.c_str());
     util::log("businesses: uncollected now %lld", (long long)uncollected());
 }
