@@ -308,7 +308,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
 // One line of the day's news: "sender\ntheir own words\nplain words", with "" for no words of their own; or plain words alone.
 void news(const std::string& line) {
     const size_t a = line.find('\n'), b = a == std::string::npos ? a : line.find('\n', a + 1);
-    if (b == std::string::npos) return tell("Vice Living", line, "");
-    tell(line.substr(0, a), line.substr(b + 1), line.substr(a + 1, b - a - 1));
+    if (b == std::string::npos) return tell("Vice Living", line, "", false);
+    tell(line.substr(0, a), line.substr(b + 1), line.substr(a + 1, b - a - 1), false);
 }
 }  // namespace bank
