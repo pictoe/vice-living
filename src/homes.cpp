@@ -836,7 +836,7 @@ void sendMapSection(double now) {
         parts.back() += all.substr(p, e + 1 - p), ++n;
     }
     for (size_t i = 0; i < parts.size(); ++i)
-        bank::send("vice_living.map.places", util::fmt("{\"part\":%d,\"of\":%d,\"list\":\"%s\"}", int(i) + 1, int(parts.size()), parts[i].c_str()));
+        bank::send("vice_living.map.places", "{\"part\":" + std::to_string(i + 1) + ",\"of\":" + std::to_string(parts.size()) + ",\"list\":" + phone::js(parts[i]) + "}");  // (not util::fmt: it cuts at 1,023 characters)
 }
 void dropBlip(Home& h) { if (h.blip) engine::blips::remove(h.blip); }
 
@@ -1622,12 +1622,12 @@ void sell(int i) {
     jobs::post("sell home", [i] {
         Home& h = g_homes[size_t(i)];
         if (!owned(h)) return;
-        if (party::hereId() == h.id) party::stop();
         const int64_t furn = furnitureValue(h), back = sellsFor(h);
         // A loan on it is paid off out of the sale and its safe; what they don't cover comes from you, or it can't be sold.
         const int64_t owe = economy::owes("home", h.id), left = back + _atoi64(g_ini.get("safe." + h.id, "0").c_str()) - owe;
         std::string how;
         if (left < 0 && !pay(-left, &how)) return util::notify("Can't sell %s: its loan is %s more than it brings in, and you can't cover that", h.label.c_str(), money(-left).c_str());
+        if (party::hereId() == h.id) party::stop();
         if (owe > 0) economy::closeLoan("home", h.id);
         if (!g_ini.get("done." + h.id).empty()) economy::noteFlip(h.id);  // bought as a fixer-upper, repaired or not
         for (size_t k = g_pieces.size(); k-- > 0;)
@@ -5426,6 +5426,10 @@ bool stillAt(const std::string& id) {  // inside, or out on its own patio or poo
     const Vector3 me = game::coords(game::me());
     return insideHome(g_homes[size_t(i)], me) || onFootprint(g_homes[size_t(i)], me, 6.f);
 }
+bool insideOf(const std::string& id, const Vector3& p) {
+    const int i = homeIndex(id);
+    return i >= 0 && insideHome(g_homes[size_t(i)], p);
+}
 std::string firstOwnedHome() {
     for (const Home& h : g_homes) if (owned(h) && !rented(h)) return h.id;
     return "";
@@ -5685,13 +5689,13 @@ std::string phoneAct(const std::string& act, const std::string& id) {
     if (act == "fixer") { buy(i, true); return "Buying " + h.label + " as a fixer-upper"; }
     if (act == "look" || act == "enter") { enter(i, false); return "Going inside " + h.label; }
     if (act == "party") {
-        if (party::hereId() == h.id) return party::stop();
         if (!owned(h)) return "That's not yours";
         if (rented(h)) return "Tenants live there";
         if (h.mission) return "Not at " + h.label;
         if (condition(h) < 100) return "Finish the repairs first";
         return party::start(h.id, h.label);
     }
+    if (act == "partyend") return party::hereId() == h.id ? party::stop() : std::string("There's no party on");  // (its own word: pressed twice, it must not start another)
     if (act == "go") { leave(i); return "Going to " + h.label; }
     if (act == "map") {  // (v1.18, issue #9) this one on the map, or off it
         const bool on = g_ini.geti("map." + h.id, 0) != 1;
@@ -5710,6 +5714,7 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         }
         if (h.mission) return "Not this one: a story mission takes place there";
         if (homeYouAreIn() == i) return "Step outside first";
+        if (party::hereId() == h.id) return "There's a party on there";
         if (condition(h) < 100) return "Finish the repairs first";
         g_ini.seti("rent." + h.id, 1), saveIni(), updateBlips();
         util::log("homes: %s rented out for %lld a day", h.label.c_str(), (long long)rentOf(h));

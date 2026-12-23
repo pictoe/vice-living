@@ -18,7 +18,9 @@ std::string moneyText(int64_t v);
 bool petPlace(const std::string& id, Vector3* at);
 std::vector<Vector3> partySpots(int most);
 bool stillAt(const std::string& id);
+bool insideOf(const std::string& id, const Vector3& p);
 }
+namespace phone { void touch(); }
 namespace needs { void fun(int by); }
 
 namespace party {
@@ -55,6 +57,8 @@ double g_started = 0, g_next = 0, g_fun = 0, g_gone = 0, g_wanted = 0, g_tick = 
 int g_come = 0, g_came = 0, g_failed = 0, g_look = 0;
 unsigned g_number = 0;               // which party this is: a job that comes back late can tell
 bool g_starting = false, g_making = false, g_ending = false, g_refund = false;
+std::string g_lateAt;                // where a friend the game gave up on may still turn up, and until when we look
+double g_lateTill = 0, g_lateLook = 0;
 
 engine::Handle H(const Entity& e) { return engine::Handle{e.a, e.b}; }
 float flat(const Vector3& a, const Vector3& b) { return std::hypot(a.x - b.x, a.y - b.y); }
@@ -122,11 +126,28 @@ void over(const char* why) {
     util::log("party: over at %s (%s), %d came", g_label.c_str(), why, g_came);
     for (Guest& g : g_guests) remove(g);
     g_guests.clear(), g_spots.clear(), g_id.clear(), g_ending = false;
+    if (!g_came) g_refund = true;  // nobody was there yet, whatever ended it
     note();
+    phone::touch();
+}
+// The game can still make a friend after we've stopped waiting for them: nobody would ever send that one home.
+void lateOnes(double now) {
+    if (g_lateAt.empty() || g_making || now < g_lateLook) return;
+    g_lateLook = now + 1;
+    for (Ped p : game::nearbyPeds(40.f, 60)) {
+        if (p == game::me() || !looksLikeOne(p) || !homes::insideOf(g_lateAt, game::coords(p))) continue;
+        bool ours = false;
+        for (const Guest& g : g_guests) ours = ours || g.e == p;
+        if (ours) continue;
+        util::log("party: a friend who came too late is sent home");
+        game::deleteEntity(p);
+    }
+    if (now > g_lateTill) g_lateAt.clear();
 }
 void windUp(double now, const char* tell, const char* why) {  // everyone out through where they came in
     if (g_id.empty() || g_ending) return;
     g_ending = true;
+    phone::touch();
     util::log("party: winding up (%s)", why);
     if (tell && *tell) util::notify("%s", tell);
     for (Guest& g : g_guests) if (game::exists(g.e)) { TASK::CLEAR_PED_TASKS(g.e, TRUE, FALSE); step(g, Leaving, now); g.until = 0; }
@@ -143,11 +164,15 @@ void bringOne(double now) {
     const unsigned number = g_number;
     const float heading = std::atan2(-(spot.x - from.x), spot.y - from.y);
     g_making = true;
+    const std::string place = g_id;
     const bool posted = jobs::post("party guest", [=] {
         Ped e{};
         std::string why;
         util::log("party: calling %s", look.c_str());
-        const bool ok = vspawn::ped(util::modelKey(look), from, heading, &e, &why);
+        const uint64_t key = util::modelKey(look);
+        bool ok = game::loadModel(key, 6000);  // first, so that making them doesn't have to wait for it
+        if (!ok) why = "their model didn't load";
+        else if (ok = vspawn::ped(key, from, heading, &e, &why); !ok) g_lateAt = place, g_lateTill = util::now() + 60;
         g_making = false;
         if (number != g_number || g_id.empty() || g_ending) { if (ok) game::deleteEntity(e); return; }
         if (!ok) { ++g_failed; util::log("party: %s didn't come (%s)", look.c_str(), why.c_str()); return; }
@@ -263,6 +288,7 @@ std::string start(const std::string& id, const std::string& label) {
         g_started = util::now(), g_next = g_started + 3, g_fun = g_started + 30, g_gone = 0, g_wanted = 0;
         util::log("party: started at %s (%s)", label.c_str(), how.c_str());
         util::notify("Party at %s (%s, %s): your friends are on their way", label.c_str(), homes::moneyText(kPrice).c_str(), how.c_str());
+        phone::touch();
     });
     if (!queued) { g_starting = false; return "Busy just now: try again in a moment"; }
     return "Calling your friends";
@@ -280,8 +306,9 @@ void tick(double now) {
     if (!looked) { looked = true; leftOver(); }
     if (g_refund) g_refund = !jobs::post("party money", [] {  // paying waits for the game: never on the main loop
         const std::string where = homes::payBack(kPrice);
-        util::notify("Nobody could make it. Your money's back%s%s", where.empty() ? "" : " ", where.c_str());
+        util::notify("Nobody had come to the party, so your money's back%s%s", where.empty() ? "" : " ", where.c_str());
     });
+    lateOnes(now);
     if (g_id.empty()) return;
     // Left, taken away by a mission, or swapped to somebody elsewhere: nobody's left behind in an empty house.
     if (homes::stillAt(g_id)) g_gone = 0;
@@ -305,7 +332,6 @@ void tick(double now) {
     if (!g_ending) {
         if (!g_making && g_come < int(g_spots.size()) && now >= g_next) bringOne(now);
         if (g_guests.empty() && !g_making && g_come >= int(g_spots.size()) && g_failed >= g_come) {
-            g_refund = true;
             return over("nobody came");
         }
         if (now >= g_fun && !g_guests.empty()) g_fun = now + 30, needs::fun(5);

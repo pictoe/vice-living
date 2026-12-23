@@ -192,8 +192,8 @@ void tell(const std::string& from, const std::string& plain, const std::string& 
         return;
     }
     util::log("phone note from %s: %s", from.c_str(), body.c_str());
-    Note note{util::fmt("{\"from\":\"%s\",\"body\":\"%s\",\"plain\":\"%s\",\"sms\":%s,\"app\":\"%s\"}", esc(from).c_str(), esc(body).c_str(), esc(plain).c_str(), text.empty() ? "false" : "true",
-                                from == "Vice Living" ? "" : from.rfind("Tenants, ", 0) == 0 ? "realestate" : "biz"), plain};  // (app: whose tile gets a dot)
+    Note note{"{\"from\":\"" + esc(from) + "\",\"body\":\"" + esc(body) + "\",\"plain\":\"" + esc(plain) + "\",\"sms\":" + (text.empty() ? "false" : "true") + ",\"app\":\"" +
+                                (from == "Vice Living" ? "" : from.rfind("Tenants, ", 0) == 0 ? "realestate" : "biz") + "\"}", plain};  // (app: whose tile gets a dot)
     if (first) g_notes.push_front(std::move(note));
     else g_notes.push_back(std::move(note));
 }

@@ -904,7 +904,7 @@ bool handleRequest(const std::string& raw, double now) {
         r = dispatch(what, act, id);
     }
     util::log("phone app: %s %s %s: %s", what.c_str(), act.c_str(), id.c_str(), r.c_str());
-    const std::string res = util::fmt("{\"seq\":%lld,\"text\":%s}", seq, js(r).c_str());
+    const std::string res = "{\"seq\":" + std::to_string(seq) + ",\"text\":" + js(r) + "}";
     util::writeFile(file("phone\\results.json"), res);
     return true;
 }

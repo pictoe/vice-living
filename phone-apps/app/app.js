@@ -419,7 +419,7 @@ const VIEWS = {
         } else {
           if (x.bills) b += `<div class="line">Bills: ${money(x.bills)} a day</div>`;
           b += btn('Go Home', `ask('homes','enter',${id},'Going home')`) + btn('Go Outside', `ask('homes','go',${id},'Going outside')`, 'sv-outline');
-          if (!x.story && x.repair >= 100) b += C.partyAt === x.id ? btn('Send everyone home', `ask('homes','party',${id},'Calling it a night')`, 'sv-outline')
+          if (!x.story && x.repair >= 100) b += C.partyAt === x.id ? btn('Send everyone home', `ask('homes','partyend',${id},'Calling it a night')`, 'sv-outline')
             : C.partyEnding === x.id ? '<div class="note">Everyone\'s on their way out</div>'
             : btn('Throw a party · $250', `confirm2(this, () => ask('homes','party',${id},'Calling your friends'), 'Press again to pay')`, 'sv-outline');
           if (!x.story) b += btn('Rent it out · ' + money(x.rent) + ' a day', `confirm2(this, () => ask('homes','rent',${id},'Finding tenants'), 'Press again: no going in while rented')`, 'sv-outline');
@@ -724,7 +724,7 @@ function confirm2(el, fn, text) {
   // What comes after the button's first "·" (the price) stays; a button without one says only the new text.
   const price = was.replace(/^Sell for /, '· ').split('· ').slice(1).join('· ');
   el.textContent = (text || 'Press again to sell') + (price ? ' · ' + price : '');
-  setTimeout(() => { delete el.dataset.armed; el.textContent = was; }, 4000);
+  setTimeout(() => { delete el.dataset.armed; el.textContent = was; }, 6000);
 }
 
 load();
