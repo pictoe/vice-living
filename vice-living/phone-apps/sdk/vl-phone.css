@@ -23,10 +23,11 @@ html, body {
   color: var(--pk-text);
   font: 400 15px/1.35 var(--pk-font);
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
   scrollbar-width: none;
   user-select: none;
 }
+/* On html alone: hidden on body too makes body the scroller, and then window.scrollBy, scrollTo and scrollY do nothing. */
+html { overflow-x: hidden; }
 html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
 
 h1 { font-size: 26px; font-weight: 700; margin: 0 0 12px; letter-spacing: -0.01em; }

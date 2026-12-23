@@ -1,0 +1,401 @@
+// The economy (issue #12): what makes money something to look after. Prices move by district, places cost money to run,
+// homes have bills, homes and businesses can be bought with a loan, and every midnight is written down in the Books.
+//
+// This file keeps what belongs to no single place: the rules, the day counter, the market, the loans and the books.
+// businesses.cpp runs midnight and works out each business; homes.cpp works out rent, bills and what a home is worth.
+//
+// Two files in the data folder: economy.ini, written once with its explanations and only read after that (it is the
+// player's), and economy-state.ini, which is ours.
+#include "kerosene.h"
+
+#include <cmath>
+#include <ctime>
+#include <random>
+
+namespace homes {
+bool charge(int64_t price, std::string* how);
+std::string cantAfford(int64_t price);
+std::string moneyText(int64_t v);
+std::string payBack(int64_t amount);
+int64_t toBuckMe(int64_t amount);  // how much of it BuckMe took
+}
+namespace biz { int64_t held(); void hold(int64_t amount); int64_t takeHeld(int64_t most); }
+namespace phone { std::string js(const std::string& s); void touch(); }
+
+namespace economy {
+struct Day { int64_t takings = 0, costs = 0, rent = 0, bills = 0, loans = 0, fees = 0; int64_t net() const; };
+int64_t Day::net() const { return takings - costs + rent - bills - loans - fees; }
+
+namespace {
+util::Ini g_set, g_state;
+bool g_loaded = false;
+
+struct Loan { std::string kind, id, name; int64_t left = 0, daily = 0; int days = 0; };  // left: what paying it off today costs
+std::vector<Loan> g_loans;
+
+constexpr int kMaxLoans = 3, kHistory = 14, kWeek = 7;
+
+const char* const kSettings =
+    "# Vice Living's economy. Change a number, save the file and start the game again.\n"
+    "# The easiest switch is in the phone, not here: Businesses > Books and Loans > Economy.\n"
+    "\n"
+    "# How much businesses take in, how much everything costs to buy, how much businesses cost to run and how high the\n"
+    "# bills at home are, in percent (100 = as intended, 50 = half, 200 = double).\n"
+    "income_percent=100\n"
+    "price_percent=100\n"
+    "costs_percent=100\n"
+    "bills_percent=100\n"
+    "\n"
+    "# 1 = on, 0 = off.\n"
+    "# market: prices go up and down in each part of the map.   loans: buying with a loan.\n"
+    "# tenants: tenants can pay late, need a repair or move out.\n"
+    "market=1\n"
+    "loans=1\n"
+    "tenants=1\n";
+
+std::wstring dir(const wchar_t* f) { return util::dataDir() + L"\\" + f; }
+
+std::mt19937& rng() { static std::mt19937 r{std::random_device{}()}; return r; }
+
+int64_t num(const std::string& s) { return _atoi64(s.c_str()); }
+
+void saveLoans() {
+    std::string all;
+    for (const Loan& l : g_loans) {
+        std::string name = l.name;
+        for (char& c : name) if (c == '|' || c == ';') c = ' ';
+        all += (all.empty() ? "" : ";") + util::fmt("%s|%s|%s|%lld|%lld|%d", l.kind.c_str(), l.id.c_str(), name.c_str(), (long long)l.left, (long long)l.daily, l.days);
+    }
+    g_state.set("loans", all);
+}
+
+void save() { g_state.save(dir(L"economy-state.ini"), "# Vice Living's own notes about prices, loans and the books. The settings are in economy.ini.\n"); }
+
+void load() {
+    if (g_loaded) return;
+    g_loaded = true;
+    if (!util::fileExists(dir(L"economy.ini"))) util::writeFile(dir(L"economy.ini"), kSettings);
+    g_set.load(dir(L"economy.ini"));
+    g_state.load(dir(L"economy-state.ini"));
+    for (const std::string& one : util::split(g_state.get("loans"), ';')) {
+        const std::vector<std::string> f = util::split(one, '|');
+        if (f.size() < 6) continue;
+        Loan l;
+        l.kind = f[0]; l.id = f[1]; l.name = f[2]; l.left = num(f[3]); l.daily = num(f[4]); l.days = atoi(f[5].c_str());
+        if (l.left > 0 && l.days > 0) g_loans.push_back(l);
+    }
+}
+
+int percent(const char* key, int lo, int hi) { load(); return std::clamp(g_set.geti(key, 100), lo, hi); }
+
+float indexOf(const std::string& district) { load(); return std::clamp(g_state.getf("idx." + district, 100.f), 70.f, 135.f); }
+
+int64_t round5000(int64_t v) { return std::max<int64_t>(5000, (v + 2500) / 5000 * 5000); }
+}  // namespace
+
+// ---- the rules -----------------------------------------------------------------------------------
+int mode() { load(); return std::clamp(g_state.geti("mode", 1), 0, 2); }  // 0 relaxed (as before v1.19), 1 normal, 2 hard
+const char* modeName(int m) { return m == 0 ? "Relaxed" : m == 2 ? "Hard" : "Normal"; }
+bool marketOn() { return mode() > 0 && g_set.geti("market", 1) != 0; }
+bool loansOn() { load(); return g_set.geti("loans", 1) != 0; }
+bool tenantsOn() { return mode() > 0 && g_set.geti("tenants", 1) != 0; }
+int incomePercent() { return percent("income_percent", 0, 1000) * (mode() == 2 ? 85 : 100) / 100; }
+int costsPercent() { return mode() == 0 ? 0 : percent("costs_percent", 0, 1000) * (mode() == 2 ? 140 : 100) / 100; }
+int billsPercent() { return mode() == 0 ? 0 : percent("bills_percent", 0, 1000) * (mode() == 2 ? 150 : 100) / 100; }
+
+int chance(int n) { return std::uniform_int_distribution<int>(0, std::max(0, n - 1))(rng()); }  // 0..n-1
+
+// ---- the calendar --------------------------------------------------------------------------------
+int day() { load(); return g_state.geti("day", 0); }  // our own count of midnights
+
+int weekday() {  // 0 Sunday .. 6 Saturday
+    const int w = CLOCK::GET_CLOCK_DAY_OF_WEEK();
+    return w >= 0 && w <= 6 ? w : day() % 7;
+}
+
+int dateNumber() {  // the game's date as a number that goes up by one at midnight; -1 when it makes no sense
+    const int y = CLOCK::GET_CLOCK_YEAR(), m = CLOCK::GET_CLOCK_MONTH(), d = CLOCK::GET_CLOCK_DAY_OF_MONTH();
+    if (y < 1900 || y > 2200 || m < 0 || m > 12 || d < 1 || d > 31) return -1;
+    std::tm t{};
+    t.tm_year = y - 1900; t.tm_mon = m; t.tm_mday = d; t.tm_hour = 12;
+    const __time64_t s = _mkgmtime64(&t);
+    return s < 0 ? -1 : (int)(s / 86400);
+}
+
+// ---- the market ----------------------------------------------------------------------------------
+// Each district has an index: 100 is what the place is listed at. It wanders a few percent a day and is pulled back.
+int64_t priceNow(const std::string& district, int64_t base) {
+    const int pct = percent("price_percent", 10, 1000);
+    if (!marketOn()) return pct == 100 ? base : round5000(base * pct / 100);
+    return round5000((int64_t)((double)base * indexOf(district) / 100.0 * pct / 100.0));
+}
+
+int indexPercent(const std::string& district) { return marketOn() ? (int)std::lround(indexOf(district)) : 100; }
+
+int weekChange(const std::string& district) {  // percent, against the oldest price we remember of the last week
+    if (!marketOn()) return 0;
+    const std::vector<std::string> h = util::split(g_state.get("week." + district), ',');
+    if (h.empty() || h[0].empty()) return 0;
+    const float then = (float)atof(h[0].c_str());
+    return then < 1.f ? 0 : (int)std::lround((indexOf(district) / then - 1.f) * 100.f);
+}
+
+void marketDay(const std::vector<std::string>& districts) {
+    load();
+    std::uniform_real_distribution<float> step(-3.f, 3.f);
+    for (const std::string& d : districts) {
+        const float was = indexOf(d);
+        std::vector<std::string> h = util::split(g_state.get("week." + d), ',');
+        if (h.size() == 1 && h[0].empty()) h.clear();
+        h.push_back(util::fmt("%.1f", was));
+        while (h.size() > kWeek) h.erase(h.begin());
+        std::string all;
+        for (const std::string& v : h) all += (all.empty() ? "" : ",") + v;
+        g_state.set("week." + d, all);
+        g_state.setf("idx." + d, std::clamp(was + (100.f - was) * 0.06f + step(rng()), 75.f, 130.f));
+    }
+    g_state.seti("day", day() + 1);
+}
+
+// "3% more than a week ago": for the menu and the phone. Empty when there is nothing to say.
+std::string marketText(const std::string& district) {
+    if (!marketOn()) return "";
+    const int w = weekChange(district), i = indexPercent(district);
+    std::string s = i >= 108 ? "Prices are high in " + district : i <= 92 ? "Prices are low in " + district : "Prices are normal in " + district;
+    if (w) s += util::fmt(", %s %d%% this week", w > 0 ? "up" : "down", std::abs(w));
+    return s;
+}
+
+// ---- what can't be paid --------------------------------------------------------------------------
+int64_t overdue() { load(); return num(g_state.get("overdue", "0")); }
+
+// Settles one or more midnights that ended below zero. Returns true when it was paid.
+bool settle(int64_t amount) {
+    load();
+    std::string how;
+    if (homes::cantAfford(amount).empty() && homes::charge(amount, &how)) {
+        g_state.set("overdue", "0");
+        g_state.seti("late", 0);
+        save();  // now: a crash before the next save would charge it again
+        util::log("economy: %lld paid (%s)", (long long)amount, how.c_str());
+        return true;
+    }
+    g_state.set("overdue", util::fmt("%lld", (long long)amount));
+    g_state.seti("late", g_state.geti("late", 0) + 1);
+    save();
+    util::log("economy: %lld can't be paid, overdue for %d days", (long long)amount, g_state.geti("late", 0));
+    return false;
+}
+
+void clearOverdue() { load(); g_state.set("overdue", "0"); g_state.seti("late", 0); save(); }
+
+int64_t lateFee() {  // 5% a day, for a week at most: it never runs away
+    const int64_t o = overdue();
+    return o <= 0 || g_state.geti("late", 0) > 7 ? 0 : std::max<int64_t>(50, o * 5 / 100 / 10 * 10);
+}
+
+// ---- loans ---------------------------------------------------------------------------------------
+int64_t downPayment(int64_t price) { return price / 5; }
+int loanDays(const std::string& kind) { return kind == "home" ? 60 : 40; }
+int64_t loanDaily(const std::string& kind, int64_t price) {
+    const int64_t borrowed = price - downPayment(price);
+    return (borrowed * (kind == "home" ? 115 : 112) / 100 / loanDays(kind) + 9) / 10 * 10;
+}
+
+std::string cantBorrow(int64_t price) {
+    load();
+    if (!loansOn()) return "Loans are switched off";
+    if (overdue() > 0) return "Pay your overdue bills first";
+    if ((int)g_loans.size() >= kMaxLoans) return "You have three loans already: pay one off first";
+    return homes::cantAfford(downPayment(price));
+}
+
+void borrow(const std::string& kind, const std::string& id, const std::string& name, int64_t price) {
+    load();
+    Loan l;
+    l.kind = kind; l.id = id; l.name = name;
+    l.left = price - downPayment(price); l.daily = loanDaily(kind, price); l.days = loanDays(kind);
+    g_loans.push_back(l);
+    saveLoans(); save();
+    util::log("economy: loan of %lld for %s, %lld a day for %d days", (long long)l.left, name.c_str(), (long long)l.daily, l.days);
+}
+
+int64_t owes(const std::string& kind, const std::string& id) {
+    load();
+    for (const Loan& l : g_loans) if (l.kind == kind && l.id == id) return l.left;
+    return 0;
+}
+
+void closeLoan(const std::string& kind, const std::string& id) {
+    load();
+    g_loans.erase(std::remove_if(g_loans.begin(), g_loans.end(), [&](const Loan& l) { return l.kind == kind && l.id == id; }), g_loans.end());
+    saveLoans(); save();
+}
+
+int64_t loansTotal() { load(); int64_t t = 0; for (const Loan& l : g_loans) t += l.daily; return t; }
+
+int64_t loansDay(std::vector<std::string>* news) {  // today's payments; what can't be paid becomes overdue, not a longer loan
+    load();
+    int64_t due = 0;
+    for (Loan& l : g_loans) {
+        due += l.daily;
+        l.left -= l.left / std::max(1, l.days);
+        if (--l.days <= 0) { l.left = 0; news->push_back("The loan for " + l.name + " is paid off"); }
+    }
+    g_loans.erase(std::remove_if(g_loans.begin(), g_loans.end(), [](const Loan& l) { return l.days <= 0; }), g_loans.end());
+    saveLoans();
+    return due;
+}
+
+// ---- the books -----------------------------------------------------------------------------------
+void write(const Day& d) {
+    load();
+    std::vector<std::string> h = util::split(g_state.get("books"), ';');
+    if (h.size() == 1 && h[0].empty()) h.clear();
+    h.push_back(util::fmt("%d|%lld|%lld|%lld|%lld|%lld|%lld", day(), (long long)d.takings, (long long)d.costs, (long long)d.rent, (long long)d.bills, (long long)d.loans, (long long)d.fees));
+    while (h.size() > kHistory) h.erase(h.begin());
+    std::string all;
+    for (const std::string& v : h) all += (all.empty() ? "" : ";") + v;
+    g_state.set("books", all);
+    save();
+}
+
+bool introduced() { load(); return g_state.geti("intro", 0) != 0; }
+void setIntroduced() { load(); g_state.seti("intro", 1); save(); }
+
+void setMode(int m) { load(); g_state.seti("mode", std::clamp(m, 0, 2)); save(); util::log("economy: %s", modeName(mode())); }
+
+// A home that was fixed up and sold isn't for sale as a fixer-upper again for two weeks.
+void noteFlip(const std::string& id) { load(); g_state.seti("flip." + id, day() + 14); save(); }
+bool justFlipped(const std::string& id) { load(); return g_state.geti("flip." + id, 0) > day(); }
+
+// ---- the phone and the lab -----------------------------------------------------------------------
+std::string phoneJson() {
+    load();
+    std::string s = util::fmt("\"eco\":{\"mode\":%d,\"day\":%d,\"overdue\":%lld,\"canLoan\":%s,\"loans\":[", mode(), day(), (long long)overdue(), loansOn() ? "true" : "false");
+    for (size_t i = 0; i < g_loans.size(); ++i) {
+        const Loan& l = g_loans[i];
+        s += util::fmt("%s{\"kind\":%s,\"id\":%s,\"name\":%s,\"left\":%lld,\"daily\":%lld,\"days\":%d}", i ? "," : "", phone::js(l.kind).c_str(), phone::js(l.id).c_str(),
+                       phone::js(l.name).c_str(), (long long)l.left, (long long)l.daily, l.days);
+    }
+    s += "],\"books\":[";
+    bool first = true;
+    for (const std::string& one : util::split(g_state.get("books"), ';')) {
+        const std::vector<std::string> f = util::split(one, '|');
+        if (f.size() < 7) continue;
+        s += util::fmt("%s[%lld,%lld,%lld,%lld,%lld,%lld,%lld]", first ? "" : ",", (long long)num(f[0]), (long long)num(f[1]), (long long)num(f[2]), (long long)num(f[3]), (long long)num(f[4]), (long long)num(f[5]), (long long)num(f[6]));
+        first = false;
+    }
+    s += "],\"market\":{";
+    first = true;
+    if (marketOn())
+        for (const auto& p : g_state.kv)
+            if (p.first.compare(0, 4, "idx.") == 0) {
+                const std::string d = p.first.substr(4);
+                s += util::fmt("%s%s:[%d,%d]", first ? "" : ",", phone::js(d).c_str(), indexPercent(d), weekChange(d));
+                first = false;
+            }
+    return s + "}}";
+}
+
+// The phone's requests: mode0-2, payoff (id: "home/ID" or "biz/ID"), payextra ("home/ID/AMOUNT"), paybills, withdraw.
+std::string phoneAct(const std::string& act, const std::string& id) {
+    load();
+    if (act.compare(0, 4, "mode") == 0 && act.size() == 5) {
+        setMode(act[4] - '0');
+        return util::fmt("The economy is now %s", modeName(mode()));
+    }
+    if (act == "paybills") {
+        const int64_t o = overdue();
+        if (o <= 0) return "Nothing is overdue";
+        const std::string no = homes::cantAfford(o);
+        if (!no.empty()) return no;
+        jobs::post("Paying the bills", [] {
+            const int64_t due = overdue();
+            std::string how;
+            if (due <= 0 || !homes::charge(due, &how)) return;
+            clearOverdue();
+            util::notify("Your overdue bills are paid: %s (%s)", homes::moneyText(due).c_str(), how.c_str());
+            phone::touch();
+        });
+        return "Paid " + homes::moneyText(o);
+    }
+    if (act == "withdraw") {  // savings into BuckMe: what doesn't fit stays in them
+        if (biz::held() <= 0) return "Your savings are empty";
+        jobs::post("Moving your savings", [] {
+            const int64_t had = biz::held();
+            if (had <= 0) return;
+            const int64_t moved = homes::toBuckMe(had);  // paid in first, then taken off: a crash in between loses nothing
+            if (moved > 0) biz::takeHeld(moved);
+            util::notify(moved > 0 ? "%s moved out of your savings" : "BuckMe is full: your savings stay where they are", homes::moneyText(moved).c_str());
+            phone::touch();
+        });
+        return "Moving your savings to BuckMe";
+    }
+    if (act == "payextra") {  // part of a loan early: the days stay, the daily payment goes down with it
+        const size_t slash = id.find('/'), last = id.rfind('/');
+        if (slash == std::string::npos || last == slash) return "Unknown request";
+        const std::string kind = id.substr(0, slash), what = id.substr(slash + 1, last - slash - 1);
+        const int64_t amount = num(id.substr(last + 1));
+        if (amount <= 0) return "Unknown request";
+        const int64_t left = owes(kind, what);
+        if (left <= 0) return "There is no loan on that";
+        if (amount >= left) return phoneAct("payoff", kind + "/" + what);
+        const std::string no = homes::cantAfford(amount);
+        if (!no.empty()) return no;
+        jobs::post("Paying off part of a loan", [kind, what, amount] {
+            std::string how;
+            if (owes(kind, what) <= amount || !homes::charge(amount, &how)) return;
+            for (Loan& l : g_loans)
+                if (l.kind == kind && l.id == what) {
+                    l.daily = std::max<int64_t>(1, (int64_t)std::ceil(double(l.daily) * double(l.left - amount) / double(l.left)));
+                    l.left -= amount;
+                    util::notify("%s paid off the loan (%s): %s left, %s a day", homes::moneyText(amount).c_str(), how.c_str(), homes::moneyText(l.left).c_str(), homes::moneyText(l.daily).c_str());
+                }
+            saveLoans(); save();
+            phone::touch();
+        });
+        return util::fmt("%s paid off the loan", homes::moneyText(amount).c_str());
+    }
+    if (act == "payoff") {
+        const size_t slash = id.find('/');
+        const std::string kind = id.substr(0, slash), what = slash == std::string::npos ? "" : id.substr(slash + 1);
+        const int64_t left = owes(kind, what);
+        if (left <= 0) return "There is no loan on that";
+        const std::string no = homes::cantAfford(left);
+        if (!no.empty()) return no;
+        jobs::post("Paying off a loan", [kind, what] {
+            const int64_t due = owes(kind, what);
+            std::string how;
+            if (due <= 0 || !homes::charge(due, &how)) return;
+            closeLoan(kind, what);
+            util::notify("Loan paid off: %s (%s)", homes::moneyText(due).c_str(), how.c_str());
+            phone::touch();
+        });
+        return "Paid off for " + homes::moneyText(left);
+    }
+    return "Unknown request";
+}
+
+std::string lab(const std::string& sub, const std::string& arg) {
+    load();
+    if (sub == "mode") { setMode(atoi(arg.c_str())); return util::fmt("economy mode %d %s", mode(), modeName(mode())); }
+    if (sub == "date") return util::fmt("date number %d, weekday %d, %d-%d-%d %02d:%02d, our day %d", dateNumber(), weekday(), CLOCK::GET_CLOCK_YEAR(), CLOCK::GET_CLOCK_MONTH(), CLOCK::GET_CLOCK_DAY_OF_MONTH(),
+                                        CLOCK::GET_CLOCK_HOURS(), CLOCK::GET_CLOCK_MINUTES(), day());
+    if (sub == "add") { CLOCK::ADD_TO_CLOCK_TIME(atoi(arg.c_str()), 0, 0); return "clock moved on " + arg + " hours"; }
+    if (sub == "index") {  // index <percent>|<district>
+        const std::vector<std::string> f = util::split(arg, '|');
+        if (f.size() < 2) return "index <percent>|<district>";
+        g_state.setf("idx." + f[1], (float)atof(f[0].c_str())); save();
+        return util::fmt("%s is at %d%%", f[1].c_str(), indexPercent(f[1]));
+    }
+    if (sub == "overdue") { g_state.set("overdue", util::fmt("%lld", (long long)num(arg))); g_state.seti("late", num(arg) > 0 ? 1 : 0); save(); return util::fmt("overdue %lld", (long long)overdue()); }
+    if (sub == "state") return util::fmt("mode %d, day %d, overdue %lld, %d loans costing %lld a day", mode(), day(), (long long)overdue(), (int)g_loans.size(), (long long)loansTotal());
+    if (sub == "savings") {  // savings [amount]: what they hold, or set it
+        if (!arg.empty()) { biz::takeHeld(biz::held()); biz::hold(num(arg)); }
+        return util::fmt("savings %lld", (long long)biz::held());
+    }
+    if (sub == "json") return phoneJson();
+    return "economy: state date add mode index overdue savings json";
+}
+}  // namespace economy

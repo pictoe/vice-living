@@ -14,6 +14,11 @@
 // The d-pad moves between focusable things (links, buttons, inputs, [data-focus]), A presses,
 // B goes back (out of a text field, then back in history, then out of the app). The keyboard
 // types into the focused text field.
+
+// The game takes the page's colours as linear light, so they came out pale on the phone (issue #13). true: the page is
+// put into linear light before it is drawn, and looks as it does in a browser. false: as before. Only in the phone host.
+const VL_LINEAR = true;
+
 (() => {
   if (window.phone) return;
   const wv = window.chrome && window.chrome.webview;
@@ -69,19 +74,22 @@
   const all = () => [...scope().querySelectorAll(FOCUSABLE)].filter(visible);
   const typing = () => isText(current) && current.dataset.pkEditing === '1';
 
-  function focus(el) {
+  // keep: the highlight only, the page stays where it is.
+  function focus(el, keep) {
     if (current) current.classList.remove('pk-focus');
     current = el || null;
     if (!current) return;
     current.classList.add('pk-focus');
     current.focus({ preventScroll: true });
-    current.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (!keep) current.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     fire('focus', current);
   }
 
   function firstFocus() {
     if (current && scope().contains(current) && visible(current)) return;
-    focus(scope().querySelector('[autofocus]') || all()[0]);
+    // A page opens at its top, even when its first button is far down. autofocus="keep" leaves the page where it is.
+    const a = scope().querySelector('[autofocus]');
+    focus(a || all()[0], !a || a.getAttribute('autofocus') === 'keep');
   }
 
   // Left and right change a slider or a select instead of moving focus.
@@ -122,12 +130,24 @@
       const score = along + Math.abs(side) * 2;
       if (score < bestScore) { bestScore = score; best = el; }
     }
+    if (dir === 'up' || dir === 'down') {
+      const h = window.innerHeight, down = dir === 'down';
+      const beyond = (r) => (down ? r.top - h : -r.bottom);
+      if (beyond(a) >= 0) best = current;  // scrolled away from it: back to it first
+      // What's between here and a far item is there to be read: half a screen at a time.
+      if (!best || beyond(best.getBoundingClientRect()) > h * 0.6) {
+        const y = window.scrollY, by = best ? h / 2 : 120;
+        window.scrollBy({ top: down ? by : -by, behavior: 'instant' });
+        if (!best || window.scrollY !== y) return;
+      }
+    }
     if (best) focus(best);
-    else if (dir === 'up' || dir === 'down') window.scrollBy({ top: dir === 'up' ? -120 : 120 });
   }
 
   function press() {
     if (!current) return firstFocus();
+    const r = current.getBoundingClientRect();
+    if (r.bottom <= 0 || r.top >= window.innerHeight) return focus(current);  // never press what can't be seen
     if (isSelect(current)) {
       // A select's own list is a separate window the capture can't see: A steps through the options.
       current.selectedIndex = (current.selectedIndex + 1) % Math.max(1, current.options.length);
@@ -207,6 +227,39 @@
         fire(m.name, m.v);
       }
     });
+  }
+
+  // ---- colours for the game's screen -----------------------------------------------------
+  // A filter on the whole page: every colour and photo goes through one table (sRGB to linear). The
+  // filter has to be there before the first paint, so it goes in as soon as there is an <html>.
+  function linear() {
+    const root = document.documentElement;
+    if (!root) return false;
+    const table = Array.from({ length: 256 }, (_, i) => {
+      const c = i / 255;
+      return (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4).toFixed(5);
+    }).join(' ');
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('style', 'position:absolute;width:0;height:0');
+    svg.setAttribute('aria-hidden', 'true');
+    const filter = svg.appendChild(document.createElementNS(ns, 'filter'));
+    filter.id = 'vl-linear';
+    filter.setAttribute('color-interpolation-filters', 'sRGB');
+    const all = filter.appendChild(document.createElementNS(ns, 'feComponentTransfer'));
+    for (const c of ['R', 'G', 'B']) {
+      const f = all.appendChild(document.createElementNS(ns, 'feFunc' + c));
+      f.setAttribute('type', 'table');
+      f.setAttribute('tableValues', table);
+    }
+    root.append(svg);
+    root.classList.add('vl-linear');
+    root.style.filter = 'url(#vl-linear)';
+    return true;
+  }
+  if (VL_LINEAR && location.host === 'app.vice-living' && !linear()) {
+    const wait = new MutationObserver(() => { if (linear()) wait.disconnect(); });
+    wait.observe(document, { childList: true });
   }
 
   // ---- base look -----------------------------------------------------------------------

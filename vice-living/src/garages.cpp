@@ -10,6 +10,7 @@
 //    gone. Drive in and stop: E parks it there. On foot, E takes a car out inside the garage, facing the open door.
 // State: garages.ini (own.<id>=1, paid.<id>, door.<id>=x,y,z,heading). The cars: garage.txt's tenth column.
 #include "kerosene.h"
+#include "labels.h"
 #include "doors.h"
 #include <map>
 
@@ -26,6 +27,7 @@ bool takeOut(int i, Vector3 at, float heading);                                 
 int releaseFrom(const std::string& gid);
 }
 namespace homes {  // homes.cpp: a garage on a home's lot comes with the home
+std::string payBack(int64_t amount);
 std::string cantAfford(int64_t price);  // homes.cpp: why a price can't be paid now, "" if it can
 bool ownsHome(const std::string& id);
 std::string homeLabel(const std::string& id);
@@ -120,33 +122,50 @@ bool realDoor(Vector3 spot, float hd, doors::Door* out) {
         if (doors::lockable(d) && std::fabs(d.at.z - wall.z) < 5.f) { *out = d; return true; }
     return false;
 }
-struct Lifted { uint64_t id; bool wasLocked; };
+struct Lifted { uint64_t id; bool wasLocked, up; double since; };  // up: told to open (before that, only unlocked)
 std::map<std::string, Lifted> g_lifted;  // garage id -> its door, lifted by us
-bool lifted(const Garage& g) { return g_lifted.count(g.id) > 0; }
-// UI fiber, a few times a second: your garages' doors up while you're at them (or in them), down when you've gone
-void doorTick() {
+bool lifted(const Garage& g) { const auto it = g_lifted.find(g.id); return it != g_lifted.end() && it->second.up; }
+// UI fiber, a few times a second: your garages' doors up while you're at them (or in them), down when you've gone.
+// Issue #13: not during a teleport or in the 3 s after one, while the place streams in or out; unlocked first and
+// opened once the lock is off (a door is unlocked a frame or more after it's asked); 3 m of slack before it comes down again.
+void doorTick(double now) {
+    static double landed = -1e9;
+    if (teleport::busy()) landed = now;
+    if (now - landed < 3.0) return;
     const Vector3 me = game::coords(game::me());
     const bool driving = game::vehicle().valid();
     for (const Garage& g : g_all) {
         const bool mine = owned(g);
-        if (!mine && !lifted(g)) continue;
+        const auto it = g_lifted.find(g.id);
+        const bool held = it != g_lifted.end();
+        if (!mine && !held) continue;
         Vector3 spot; float hd;
         if (!doorOf(g, &spot, &hd)) continue;
         const Vector3 front = doorFront(spot, hd);
-        const bool at = mine && std::fabs(me.z - front.z) < 4.f && (std::hypot(me.x - front.x, me.y - front.y) < (driving ? 14.f : 9.f) || inside(g, me, 0.5f));
-        if (at && !lifted(g)) {
+        const float reach = (driving ? 14.f : 9.f) + (held ? 3.f : 0.f);
+        const bool here = std::fabs(me.z - front.z) < 4.f && (std::hypot(me.x - front.x, me.y - front.y) < reach || inside(g, me, 0.5f));
+        const bool at = mine && here;
+        if (!mine && here) continue;  // just sold while you're in it: its door shuts once you're out, not on you
+        if (at && !(held && it->second.up)) {
             doors::Door d;
             if (game::dist(me, front) > 40.f || !realDoor(spot, hd, &d)) continue;
-            if (d.flags & 1u) doors::request(d.id, false);
+            if (!held && (d.flags & 1u)) {  // unlocked now, opened at the next look
+                doors::request(d.id, false);
+                g_lifted[g.id] = {d.id, true, false, now};
+                continue;
+            }
+            if (held && (d.flags & 1u) && now - it->second.since < 2.0) continue;  // still locked: up to 2 s
             doors::setOpen(d.id, 1.0f);
-            g_lifted[g.id] = {d.id, (d.flags & 1u) != 0};
+            g_lifted[g.id] = {d.id, held && it->second.wasLocked, true, now};
             util::log("garages: %s: its door %016llX up (flags %08X)", g.label.c_str(), (unsigned long long)d.id, d.flags);
-        } else if (!at && lifted(g)) {
-            const Lifted l = g_lifted[g.id];
-            doors::setOpen(l.id, 0.0f);
-            if (l.wasLocked) doors::request(l.id, true);
-            g_lifted.erase(g.id);
-            util::log("garages: %s: its door down", g.label.c_str());
+        } else if (!at && held) {
+            const Lifted l = it->second;
+            g_lifted.erase(it);
+            bool known = false;  // still in the game's door list
+            for (const doors::Door& d : doors::all(false)) if (d.id == l.id) { known = true; break; }
+            if (known && l.up) doors::setOpen(l.id, 0.0f);
+            if (known && l.wasLocked) doors::request(l.id, true);
+            util::log("garages: %s: its door %s", g.label.c_str(), known ? "down" : "is gone from the game's list");
         }
     }
 }
@@ -227,8 +246,9 @@ void updateBlips() {
         if (!g.blip) {
             g.blipMine = mine;
             g.blip = engine::blips::addAt(toVec3(centre(g)), util::joaat(mine ? "blip_style_safehouse" : "blip_style_store"));
-            engine::blips::setIcon(g.blip, util::joaat("blip_car"));
+            engine::blips::setIcon(g.blip, labels::garage());
             if (!mine) engine::blips::setScale(g.blip, 0.7f);
+            labels::nameBlip(g.blip, "garage_" + g.id, mine ? g.label : g.label + " (for sale)", !mine);
         }
     }
 }
@@ -249,6 +269,7 @@ void buy(int i) {
     if (owned(g)) return util::notify("%s is yours already", g.label.c_str());
     if (!g.home.empty()) return util::notify("%s comes with %s: buy the home in Real Estate", g.label.c_str(), homes::homeLabel(g.home).c_str());
     jobs::post("Buying a garage", [g] {
+        if (owned(g)) return;  // Buy pressed twice: the first one bought it
         std::string how;
         if (!homes::charge(g.price, &how)) return util::notify("Can't buy %s: %s", g.label.c_str(), how.c_str());
         g_ini.seti("own." + g.id, 1);
@@ -269,8 +290,11 @@ void sell(int i) {
     for (const char* k : {"own.", "paid.", "test."}) g_ini.set(std::string(k) + g.id, "");
     saveIni();
     if (g.blip) engine::blips::remove(g.blip);
-    homes::refundBank(back);
-    util::notify("Sold %s: %s back to BuckMe", g.label.c_str(), homes::moneyText(back).c_str());
+    const auto pay = [label = g.label, back] {  // waits for the wallet, so not on the phone's own thread
+        const std::string where = homes::payBack(back);
+        util::notify("Sold %s: %s back %s", label.c_str(), homes::moneyText(back).c_str(), where.c_str());
+    };
+    if (!jobs::post("Selling a garage", pay)) pay();
 }
 // Next to it, then the door (found now if it isn't known yet). Never onto its roof.
 Vector3 offFrom(const Garage& g, int k) {  // 25 m off it: k 0 north, 1 east, 2 south, 3 west
@@ -361,6 +385,25 @@ void takeOut(const Here h, int car) {
 
 }  // namespace
 
+// The nearest garage of yours within r m of p (0 m inside its room), by name; "" if there's none (homes.cpp: guards, wanted level)
+std::string yoursWithin(const Vector3& p, float r) {
+    if (!g_loaded) load();
+    std::string label;
+    for (const Garage& g : g_all) {
+        const float d = inside(g, p, 0.5f) ? 0.f : game::dist(p, g.origin);
+        if (d < r && owned(g)) r = d, label = g.label;
+    }
+    return label;
+}
+
+// Your garages' markers, as biz::mapMarks
+std::string mapMarks() {
+    std::string s;
+    for (const Garage& g : g_all)
+        if (g.blip && g.blipMine) s += labels::mark(g.blip, labels::garage());
+    return s;
+}
+
 // UI fiber, every frame (from homes::frame, which hands over E / D-pad right): true while a garage's door has the key.
 bool frame(double now) {
     if (!g_loaded) load();
@@ -445,7 +488,7 @@ void use(bool tap, bool hold) {
 void tick(double now) {
     if (!g_loaded) load();
     static double nextDoor = 0;
-    if (now >= nextDoor && game::exists(game::me())) nextDoor = now + 0.4, doorTick();
+    if (now >= nextDoor && game::exists(game::me())) nextDoor = now + 0.4, doorTick(now);
     static double nextBlips = 0;
     if (now >= nextBlips) nextBlips = now + 5.0, updateBlips();
     if (now < g_nextFind || g_finding || jobs::busy() || !game::exists(game::me())) return;
