@@ -41,6 +41,7 @@ namespace doors { void tick(double now); bool bizDoorSpot(const Vector3& me, Vec
 namespace biz { void shiftToggle(int i); bool deliverySpot(const Vector3& me, Vector3* at, std::string* label, std::string* tap); void deliver(); }  // businesses.cpp: delivery shifts
 namespace biz { bool atYourPlace(const Vector3& p); bool ownedNear(const Vector3& p, float r); std::string mapMarks(); }
 namespace homes { bool ownedNear(const Vector3& p, float r); }  // below
+namespace needs { bool on(); void set(bool to); std::string tag(const std::string& kind); std::string line(); std::string used(const std::string& kind, bool held); std::string slept(int hours, bool night); }  // needs.cpp
 namespace biz { int64_t held(); void hold(int64_t amount); int64_t takeHeld(int64_t most); }  // businesses.cpp: your savings, what BuckMe had no room for
 namespace homes {
 // the keys the prompts name, for the device in use (v1.16, defined by onKey)
@@ -1543,7 +1544,8 @@ void sleepHere() {
         PED::_RESTORE_PED_STAMINA(me, 100.f);
         WAIT(2000);
         TASK::CLEAR_PED_TASKS(me, TRUE, FALSE);
-        util::notify("Slept 8 hours. It's %02d:00", CLOCK::GET_CLOCK_HOURS());
+        const std::string rested = needs::slept(8, true);
+        util::notify("Slept 8 hours. It's %02d:00%s", CLOCK::GET_CLOCK_HOURS(), rested.c_str());
     });
 }
 void safeMove(int hi, bool deposit) {
@@ -2179,7 +2181,8 @@ void sleepInBed(const Bed b) {
         ENTITY::SET_ENTITY_COORDS_NO_OFFSET(me, from, FALSE, FALSE, FALSE, -1.0f);
         ENTITY::SET_ENTITY_HEADING(me, fromHd);
         util::log("homes: slept: lay at %.2f %.2f %.2f (bed top %.2f), %.2f at the end; back up at %.2f %.2f %.2f", lay.x, lay.y, lay.z, top.z, woke.z, from.x, from.y, from.z);
-        util::notify(hours == 3 ? "Napped. It's %02d:00" : "Good morning. It's %02d:00", CLOCK::GET_CLOCK_HOURS());
+        const std::string rested = needs::slept(hours, hours != 3);
+        util::notify(hours == 3 ? "Napped. It's %02d:00%s" : "Good morning. It's %02d:00%s", CLOCK::GET_CLOCK_HOURS(), rested.c_str());
     });
 }
 // ---- sitting on chairs and sofas, yours and the house's own (2026-12-16) ----
@@ -2568,7 +2571,7 @@ void lifeEffect(const std::string& kind, bool held) {
     const LifeUse* u = lifeUse(kind);
     const int mins = u ? (held && u->holdMinutes ? u->holdMinutes : u->minutes) : 0;
     if (mins > 0) CLOCK::ADD_TO_CLOCK_TIME(0, mins, 0);
-    if (!what.empty()) util::notify("%s", what.c_str());
+    if (!what.empty()) util::notify("%s%s", what.c_str(), needs::used(kind, held).c_str());
     util::log("homes: life: %s done (%s), health %d -> %d of %d, %d min on", kind.c_str(), held ? "hold" : "tap", hp, ENTITY::GET_ENTITY_HEALTH(me), mx, mins);
 }
 void lifeStart(const std::string& kind, bool hold, const Entity& e) {
@@ -2584,7 +2587,10 @@ void lifeStart(const std::string& kind, bool hold, const Entity& e) {
         }
         g_life = LifeNow{kind, held, util::now(), util::now() + (u->dark > 0 ? u->dark : 15.0), at};  // the mirror: 15 s
         util::log("homes: life: %s (%s) at %.2f %.2f %.2f", kind.c_str(), held ? u->hold : u->tap, at.x, at.y, at.z);
-        if (kind == "mirror") {  // the camera turned round, a metre and a bit in front of your face, looking at it
+        if (kind == "mirror") {
+            const std::string feel = needs::line();
+            if (!feel.empty()) util::notify("%s", feel.c_str());
+            // the camera turned round, a metre and a bit in front of your face, looking at it
             const float h = game::heading(me);
             const Vector3 face = game::vec(at.x, at.y, at.z + 0.65f);
             const Vector3 from = game::vec(face.x - std::sin(h) * 1.3f, face.y + std::cos(h) * 1.3f, face.z + 0.05f);
@@ -2723,7 +2729,7 @@ void rebuildSpots(double now) {
             }
             if (g_bedsFor != h.id || now - g_bedsAt > 3.0) findBeds(i), g_bedsAt = now;
             for (int b = 0; b < int(g_beds.size()); ++b) {
-                Spot sp{Use::Bed, g_beds[size_t(b)].at, 2.2f, i, b, "Bed", CLOCK::GET_CLOCK_HOURS() >= 20 || CLOCK::GET_CLOCK_HOURS() < 6 ? "Sleep till morning" : "Take a nap", ""};
+                Spot sp{Use::Bed, g_beds[size_t(b)].at, 2.2f, i, b, "Bed" + needs::tag("bed"), CLOCK::GET_CLOCK_HOURS() >= 20 || CLOCK::GET_CLOCK_HOURS() < 6 ? "Sleep till morning" : "Take a nap", ""};
                 if (g_carrying < 0 && g_beds[size_t(b)].piece >= 0) sp.hold = "Move it", sp.piece = g_beds[size_t(b)].piece;  // your own bed: it moves like other furniture
                 g_spots.push_back(sp);
             }
@@ -2824,12 +2830,12 @@ void rebuildSpots(double now) {
                         g_spots.push_back(sp);
                     } else if (!mine && game::exists(se) && ENTITY::IS_ENTITY_AN_OBJECT(se) && ENTITY::IS_ENTITY_VISIBLE(se) && lifeUse(lifeKind(game::modelOf(se)))) {
                         const LifeUse* u = lifeUse(lifeKind(game::modelOf(se)));  // something of the house's to use (v1.17)
-                        Spot sp{Use::Activity, game::vec(end[0], end[1], end[2]), 2.2f, i, -1, u->label, u->tap, u->hold};
+                        Spot sp{Use::Activity, game::vec(end[0], end[1], end[2]), 2.2f, i, -1, u->label + needs::tag(u->kind), u->tap, u->hold};
                         sp.e = se;
                         g_spots.push_back(sp);
                     } else if (!mine && game::exists(se) && ENTITY::IS_ENTITY_AN_OBJECT(se) && ENTITY::IS_ENTITY_VISIBLE(se) && bedKeys().count(game::modelOf(se))) {
                         // the house's own bed (2026-12-18: only beds you bought could be slept in, though the house's chairs could be sat on)
-                        Spot sp{Use::Bed, game::vec(end[0], end[1], end[2]), 2.2f, i, -1, "Bed",
+                        Spot sp{Use::Bed, game::vec(end[0], end[1], end[2]), 2.2f, i, -1, "Bed" + needs::tag("bed"),
                                 CLOCK::GET_CLOCK_HOURS() >= 20 || CLOCK::GET_CLOCK_HOURS() < 6 ? "Sleep till morning" : "Take a nap", spawnLabel(i)};
                         sp.e = se;
                         g_spots.push_back(sp);
@@ -2845,7 +2851,7 @@ void rebuildSpots(double now) {
                             g_spots.push_back({Use::Piece, seatedOn(g_pieces[size_t(k)].e) ? me : g_pieces[size_t(k)].at, 1.6f, i, k, g_pieces[size_t(k)].label,  // sitting: on you
                                                seatedOn(g_pieces[size_t(k)].e) ? "Stand up" : "Sit down", "Pick up and move"});
                         else if (const LifeUse* u = lifeUse(lifeKind(g_pieces[size_t(k)].key))) {  // yours to use (v1.17); hold moves it
-                            Spot sp{Use::Activity, g_pieces[size_t(k)].at, 1.8f, i, -1, g_pieces[size_t(k)].label, u->tap, "Pick up and move"};
+                            Spot sp{Use::Activity, g_pieces[size_t(k)].at, 1.8f, i, -1, g_pieces[size_t(k)].label + needs::tag(u->kind), u->tap, "Pick up and move"};
                             sp.e = g_pieces[size_t(k)].e, sp.piece = k;
                             g_spots.push_back(sp);
                         } else
@@ -5397,6 +5403,11 @@ Ped partnerAround(float within) {
     return game::dist(game::coords(p), game::coords(game::me())) < within ? p : Ped{};
 }
 std::string partnerLabel() { return partnerName(); }
+bool anyHome() {  // one of your own, let out or not
+    for (const Home& h : g_homes) if (owned(h)) return true;
+    return false;
+}
+bool seated() { return game::exists(g_seatedEnt); }  // needs.cpp: putting your feet up
 bool fixersOn() { return g_fixers; }  // the phone's "Fixer-Uppers" button
 void refundBank(int64_t amount) { refund(amount); }
 int64_t toBuckMe(int64_t amount) { return intoBuckMe(amount); }
@@ -5593,6 +5604,10 @@ std::string phoneAct(const std::string& act, const std::string& id) {
     if (act == "salemap") {  // (v1.18, issue #9) every home for sale on the map, or none
         g_showForSale = !g_showForSale, g_ini.seti("show_for_sale", g_showForSale ? 1 : 0), saveIni(), updateBlips();
         return g_showForSale ? "Homes for sale are on the map" : "Homes for sale are off the map";
+    }
+    if (act == "needs") {  // (v1.20) food, sleep, hygiene and fun, or not (needs.cpp)
+        needs::set(!needs::on());
+        return needs::on() ? "Needs are on" : "Needs are off";
     }
     if (act == "fixers") {  // (v1.19) offer homes that need repairs for 40% less, or not
         g_fixers = !g_fixers, g_ini.seti("fixer_uppers", g_fixers ? 1 : 0), saveIni();

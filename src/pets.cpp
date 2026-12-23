@@ -28,6 +28,7 @@ std::string firstOwnedHome();                           // "" if you own none
 bool petPlace(const std::string& id, Vector3* at);      // where a pet lives in that home (the spot you come in at)
 }
 
+namespace needs { void fun(int by); }  // needs.cpp
 namespace pets {
 struct PetSpot { Vector3 at; Entity e; int index; std::string label, tap, hold; };
 
@@ -343,6 +344,7 @@ void use(int i, bool hold, double now) {
     }
     p.trickUntil = now + 2.5, p.task = 4;
     util::notify("You pet %s", p.name.c_str());
+    needs::fun(10);
 }
 
 void buy(int k, const std::string& named) {

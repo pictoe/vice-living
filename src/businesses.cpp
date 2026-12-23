@@ -24,6 +24,7 @@ int64_t loansDay(std::vector<std::string>* news); void write(const Day& d);
 bool introduced(); void setIntroduced();
 }
 namespace phone { void touch(); }
+namespace needs { bool great(); }  // needs.cpp
 namespace garages { std::vector<std::pair<Vector3, std::string>> houseFronts(); }  // garages.cpp: customers' driveways
 namespace homes {  // homes.cpp: the most open flat ground near a place
 std::string payBack(int64_t amount);
@@ -605,6 +606,10 @@ void handOver() {
     } else {
         pay /= 2, ++g_shift.late, addRep(p, -1);
         how = homes::moneyText(pay) + ", half: it was late";
+    }
+    if (needs::great()) {  // looked after yourself (needs.cpp)
+        const int64_t more = (pay / 10 + 5) / 10 * 10;
+        if (more > 0) pay += more, how += util::fmt(", plus %s for feeling great", homes::moneyText(more).c_str());
     }
     g_shift.earned += pay;
     saveIni();
