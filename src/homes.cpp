@@ -3779,6 +3779,29 @@ bool hoverOn(const Entity& e) {
     g_hover = e;
     return true;
 }
+bool smallBox(const Box& b) { return b.ok && b.x1 - b.x0 <= 0.9f && b.y1 - b.y0 <= 0.9f && b.z1 - b.z0 <= 0.9f; }
+// The nearest of your small pieces (90 cm at most each way) whose box the line from `a` along `d` enters before `most` metres
+int smallOnLine(Vector3 a, Vector3 d, float most) {
+    int best = -1;
+    float bestT = most;
+    for (int k = 0; k < int(g_pieces.size()); ++k) {
+        const Piece& p = g_pieces[size_t(k)];
+        if (p.stored || p.home != g_homes[size_t(g_home)].id || !game::exists(p.e)) continue;
+        const Box b = modelBox(p.key);
+        if (!smallBox(b)) continue;
+        const float c = std::cos(p.heading), s = std::sin(p.heading), wx = a.x - p.at.x, wy = a.y - p.at.y;  // into the piece's own axes
+        const float o[3] = {wx * c + wy * s, -wx * s + wy * c, a.z - p.at.z}, v[3] = {d.x * c + d.y * s, -d.x * s + d.y * c, d.z};
+        const float lo[3] = {b.x0, b.y0, b.z0}, hi[3] = {b.x1, b.y1, b.z1};
+        float t0 = 0.f, t1 = bestT;
+        for (int i = 0; i < 3 && t0 <= t1; ++i) {
+            if (std::fabs(v[i]) < 1e-5f) { if (o[i] < lo[i] || o[i] > hi[i]) t0 = t1 + 1.f; continue; }
+            const float u = (lo[i] - o[i]) / v[i], w = (hi[i] - o[i]) / v[i];
+            t0 = std::max(t0, std::min(u, w)), t1 = std::min(t1, std::max(u, w));
+        }
+        if (t0 <= t1 && t0 > 0.05f) best = k, bestT = t0;
+    }
+    return best;
+}
 void aim() {
     const Vector3 d = dir();
     const Entity heldE = g_held >= 0 ? g_pieces[size_t(g_held)].e : Entity{};
@@ -3786,6 +3809,16 @@ void aim() {
     g_aim = probe(g_pos, game::vec(g_pos.x + d.x * 30.f, g_pos.y + d.y * 30.f, g_pos.z + d.z * 30.f), 17, game::exists(heldE) ? heldE : Entity(game::me()), 4);
     g_hover = Entity{}, g_hoverPiece = -1;
     if (g_held >= 0) return;
+    // The line meets a small thing of yours: that's the one (a book on a chair, not the chair whose box is around it).
+    if (g_aim.ok && game::exists(g_aim.e))
+        for (const Piece& p : g_pieces)
+            if (p.e == g_aim.e && smallBox(modelBox(p.key)) && hoverOn(g_aim.e)) return;
+    // A small thing of yours (a lamp, a vase) is picked by its box, a little before what the line meets: its own shape is so
+    // thin that the line slips past it to the sofa behind, or it hasn't got one yet just after it's placed.
+    if (const int k = smallOnLine(g_pos, d, g_aim.ok ? game::dist(g_pos, g_aim.at) : 30.f); k >= 0) {
+        g_hoverPiece = k, g_hover = g_pieces[size_t(k)].e;
+        return;
+    }
     if (g_aim.ok && game::exists(g_aim.e) && ENTITY::IS_ENTITY_AN_OBJECT(g_aim.e) && hoverOn(g_aim.e)) return;
     // (Things with no collision, issue #9d's floor clothes, meet no line and the game hands none of them to a script: they're
     // the house's mess, an interior entity set, and Tidy Up (T) takes them away.)
