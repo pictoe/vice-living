@@ -95,7 +95,9 @@ local unreleased = {} -- picture keys VISE refused to release yet
 local newest_seq = 0
 
 -- the small dot on an app's tile: something new is in there. Older VISE versions have no dots.
+local dots = {} -- id -> true: dots that are up, or go up once the app has its tile
 local function dot(id: string, on: boolean)
+	dots[id] = on or nil
 	local app = apps[id]
 	if not app or not app.tile or type(phone.app_dot) ~= "function" then return end
 	pcall(phone.app_dot, app.tile, on)
@@ -389,6 +391,7 @@ local function try_tiles()
 			apps[id] = { label = a.label, tile = tile, icon_key = icon_key }
 			tile_app[tile] = id
 			log("app " .. id .. " on the home screen")
+			if dots[id] then dot(id, true) end
 		end
 	end
 end
@@ -470,22 +473,30 @@ end
 vise.events.on("vice_living.phone.notes_ask", function()
 	vise.events.emit("vice_living.phone.notes", { v = 1, ok = can_note() })
 end)
+local notes_waiting = {} -- shown when the game moves on: one asked for in the pause menu would be over before anyone saw it
 vise.events.on("vice_living.phone.note", function(msg)
 	if type(msg) ~= "table" or type(msg.body) ~= "string" then return end
+	table.insert(notes_waiting, msg)
+end)
+-- One waiting note. With one of our apps on the phone's screen a message would be under it: a normal notice then.
+local function show_note(msg)
 	local from, sms = tostring(msg.from or "Vice Living"), msg.sms == true
 	local shown = false
 	local app = if type(msg.app) == "string" then apps[msg.app] else nil
 	local picture = if app and type(app.icon_key) == "string" and string.sub(app.icon_key, 1, 2) == "0x" then app.icon_key else 0
-	if can_note() then
+	if can_note() and not open_app and not closing then
 		local ok, r = pcall(vise.native.call, NOTIFY, "u32,buf,buf,buf,u32,u64,u32->u32", vise.joaat("vice_living_" .. from),
 			cstr(from, 47), cstr(from, 47), cstr(msg.body, 240), if sms then 1 else 0, picture, 7000)
 		shown = ok and type(r) == "number" and r > 0
 		if shown and not sms then pcall(vise.native.call, "VISE::" .. "_PHONE_PLAY_SOUND", "u32->b", 0x175D347A) end
-		say_once("note", "first note on the phone: " .. tostring(ok) .. " " .. tostring(r))
+		if not told.note then
+			told.note = true
+			log("first note on the phone: " .. tostring(ok) .. " " .. tostring(r))
+		end
 	end
-	if app and open_app ~= msg.app then dot(msg.app, true) end
+	if type(msg.app) == "string" and msg.app ~= "" and open_app ~= msg.app then dot(msg.app, true) end
 	if not shown then notice(tostring(msg.plain or msg.body)) end
-end)
+end
 
 -- ---- input ----------------------------------------------------------------------------------------------------------
 -- A press is the moment a button goes down by any of its ways in: a key and the pad press VISE makes of it count once.
@@ -553,6 +564,7 @@ local function tick(dt: number)
 		return
 	end
 	local moved = game_moved()
+	if moved and #notes_waiting > 0 then show_note(table.remove(notes_waiting, 1)) end
 	local polled = {}
 	for tile, id in tile_app do
 		local n = phone.app_poll(tile) -- always read, so a press while closing is not kept for later

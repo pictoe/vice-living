@@ -124,8 +124,10 @@ void heard(double now, const std::string& who, int64_t balance) {
 // newer), and in the corner of the screen everywhere else. One at a time: the phone shows only the newest.
 constexpr double kNoteGap = 6.0;
 bool g_notesOn = false;
-double g_nextAsk = 0, g_nextNote = 0;
-std::deque<std::string> g_notes;
+double g_nextAsk = 0, g_nextNote = 0, g_notesHeard = 0;  // the last answer from the phone script: silence means it's gone
+constexpr double kNotesSilence = 25.0;
+struct Note { std::string json, plain; };
+std::deque<Note> g_notes;
 
 void read(double now) {
     char name[160], json[4096];
@@ -138,7 +140,7 @@ void read(double now) {
         if (n == "vice_living.phone.notes") {
             const bool on = field(j, "ok") == "true";
             if (on != g_notesOn) util::log("bank: notes on the phone %s", on ? "on" : "off");
-            g_notesOn = on;
+            g_notesOn = on, g_notesHeard = now;
             continue;
         }
         if (n == "leonida_account.ready") {
@@ -179,19 +181,45 @@ bool send(const char* name, const std::string& json) { return emit(name, json); 
 
 // Game thread: something the player should hear. As a message on the phone from `from` (`text`: their own words, a text
 // message, or "" for a plain notification with `plain`); without the phone, `plain` in the corner of the screen.
-void tell(const std::string& from, const std::string& plain, const std::string& text) {
+// `first`: ahead of the ones still waiting.
+void tell(const std::string& from, const std::string& plain, const std::string& text, bool first) {
     const std::string body = text.empty() ? plain : text;
     if (!g_notesOn || body.size() > 240 || g_notes.size() >= 8) {  // (what a message on the phone holds)
         util::notify("%s", plain.c_str());
         return;
     }
     util::log("phone note from %s: %s", from.c_str(), body.c_str());
-    g_notes.push_back(util::fmt("{\"from\":\"%s\",\"body\":\"%s\",\"plain\":\"%s\",\"sms\":%s,\"app\":\"%s\"}", esc(from).c_str(), esc(body).c_str(), esc(plain).c_str(), text.empty() ? "false" : "true",
-                                from == "Vice Living" ? "" : from.rfind("Tenants, ", 0) == 0 ? "realestate" : "biz"));  // the app whose tile gets a dot
+    Note note{util::fmt("{\"from\":\"%s\",\"body\":\"%s\",\"plain\":\"%s\",\"sms\":%s,\"app\":\"%s\"}", esc(from).c_str(), esc(body).c_str(), esc(plain).c_str(), text.empty() ? "false" : "true",
+                                from == "Vice Living" ? "" : from.rfind("Tenants, ", 0) == 0 ? "realestate" : "biz"), plain};  // (app: whose tile gets a dot)
+    if (first) g_notes.push_front(std::move(note));
+    else g_notes.push_back(std::move(note));
 }
 int64_t balance() { return g_linked ? g_balance : -1; }
 std::string who() { return g_who; }
 bool allIncome() { g_loaded = false, load(); return util::lower(g_ini.get("income", "buckme")) == "bank"; }  // read again: edited by hand
+
+// The waiting notes, one at a time. Without the phone script (removed, or it stopped answering) they come up in the
+// corner of the screen after all.
+static void notes(double now) {
+    static double last = 0;
+    if (last && now - last > 1.0) g_notesHeard += now - last;  // the game stood still: nobody could answer
+    last = now;
+    if (vh::invoke<BOOL>(0x6F9A64F38E2B40A7ull)) {  // GET_IS_LOADING_SCREEN_ACTIVE: maybe another save, whose news this isn't
+        if (!g_notes.empty()) util::log("bank: loading, %zu notes dropped", g_notes.size()), g_notes.clear();
+        g_notesHeard = now;
+        return;
+    }
+    const bool up = g_ready();
+    if (g_notesOn && (!up || now - g_notesHeard > kNotesSilence)) util::log("bank: notes on the phone off (%s)", up ? "no answer" : "the link is down"), g_notesOn = false;
+    if (!g_notesOn && !g_notes.empty()) {
+        for (const Note& n : g_notes) util::notify("%s", n.plain.c_str());
+        g_notes.clear();
+    }
+    if (!up) return;
+    if (now >= g_nextAsk) g_nextAsk = now + 10.0, emit("vice_living.phone.notes_ask", "{\"v\":1}");
+    if (g_notes.empty() || now < g_nextNote) return;
+    g_nextNote = now + (emit("vice_living.phone.note", g_notes.front().json) ? g_notes.pop_front(), kNoteGap : 1.0);
+}
 
 void tick(double now) {
     if (!g_next) {
@@ -201,13 +229,8 @@ void tick(double now) {
         if (!g_next) return;
     }
     read(now);
+    notes(now);
     if (!g_ready()) return;
-    if (!g_notesOn && now >= g_nextAsk) g_nextAsk = now + 10.0, emit("vice_living.phone.notes_ask", "{\"v\":1}");
-    if (!g_notes.empty() && now >= g_nextNote) {
-        g_nextNote = now + kNoteGap;
-        emit("vice_living.phone.note", g_notes.front());
-        g_notes.pop_front();
-    }
     if (!g_linked && now >= g_nextHello) {
         g_nextHello = now + 10.0;
         emit("leonida_account.hello", "{\"v\":1,\"from\":\"Vice Living\"}");

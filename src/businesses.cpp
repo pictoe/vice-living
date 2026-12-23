@@ -8,7 +8,7 @@
 #include "kerosene.h"
 #include "labels.h"
 // bank.cpp: the link to Leonida Account
-namespace bank { bool linked(); bool allIncome(); bool add(int64_t, const std::string&); void tell(const std::string& from, const std::string& plain, const std::string& text); void news(const std::string& line); }
+namespace bank { bool linked(); bool allIncome(); bool add(int64_t, const std::string&); void tell(const std::string& from, const std::string& plain, const std::string& text, bool first = false); void news(const std::string& line); }
 #include <functional>
 #include <random>
 namespace economy {  // economy.cpp: prices that move, running costs, loans, the books
@@ -305,8 +305,8 @@ void payday(int days = 1) {
     if (sum.bills) part("bills " + homes::moneyText(-sum.bills));
     if (sum.loans) part("loans " + homes::moneyText(-sum.loans));
     if (old) part("overdue " + homes::moneyText(-(old + late)));
-    if (!paid) bank::tell("Vice Living", util::fmt("You can't cover today: %s. %s is overdue, and it grows 5%% a day for a week at most (Businesses app, Books and Loans).", what.c_str(), homes::moneyText(-net).c_str()), "");
-    else bank::tell("Vice Living", util::fmt("%s: %s%s (%s)", days > 1 ? util::fmt("The last %d days", days).c_str() : "Today", net > 0 ? "+" : "", homes::moneyText(net).c_str(), what.c_str()), "");
+    if (!paid) bank::tell("Vice Living", util::fmt("You can't cover today: %s. %s is overdue, and it grows 5%% a day for a week at most (Businesses app, Books and Loans).", what.c_str(), homes::moneyText(-net).c_str()), "", true);
+    else bank::tell("Vice Living", util::fmt("%s: %s%s (%s)", days > 1 ? util::fmt("The last %d days", days).c_str() : "Today", net > 0 ? "+" : "", homes::moneyText(net).c_str(), what.c_str()), "", true);
     util::log("businesses: uncollected now %lld", (long long)uncollected());
 }
 
