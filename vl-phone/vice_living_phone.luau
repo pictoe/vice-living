@@ -441,6 +441,41 @@ vise.events.on("vice_living.phone.to_page", function(msg)
 	end
 end)
 
+-- ---- notes on the game's phone (v1.20) ------------------------------------------------------------------------------
+-- News from Vice Living as a message on the phone: VISE 0.9.8 and newer have the call. It only shows them; nothing goes
+-- into the game's saved messages. Without it (or when the phone won't show one now) the words come as a normal notice.
+local NOTIFY = "VISE::" .. "_PHONE_NOTIFY"
+local notes_ok = nil
+local function can_note(): boolean
+	if notes_ok == nil then
+		local ok, hash = pcall(vise.native.resolve, NOTIFY)
+		notes_ok = ok and type(hash) == "string" and hash ~= ""
+	end
+	return notes_ok == true
+end
+local function cstr(text: string, most: number): buffer
+	text = string.sub((string.gsub(text, "%c", " ")), 1, most)
+	local b = buffer.create(#text + 1)
+	buffer.writestring(b, 0, text)
+	return b
+end
+vise.events.on("vice_living.phone.notes_ask", function()
+	vise.events.emit("vice_living.phone.notes", { v = 1, ok = can_note() })
+end)
+vise.events.on("vice_living.phone.note", function(msg)
+	if type(msg) ~= "table" or type(msg.body) ~= "string" then return end
+	local from, sms = tostring(msg.from or "Vice Living"), msg.sms == true
+	local shown = false
+	if can_note() then
+		local ok, r = pcall(vise.native.call, NOTIFY, "u32,buf,buf,buf,u32,u64,u32->u32", vise.joaat("vice_living_" .. from),
+			cstr(from, 47), cstr(from, 47), cstr(msg.body, 240), if sms then 1 else 0, 0, 7000)
+		shown = ok and type(r) == "number" and r > 0
+		if shown and not sms then pcall(vise.native.call, "VISE::" .. "_PHONE_PLAY_SOUND", "u32->b", 0x175D347A) end
+		say_once("note", "first note on the phone: " .. tostring(ok) .. " " .. tostring(r))
+	end
+	if not shown then notice(tostring(msg.plain or msg.body)) end
+end)
+
 -- ---- input ----------------------------------------------------------------------------------------------------------
 -- A press is the moment a button goes down by any of its ways in: a key and the pad press VISE makes of it count once.
 local function is_down(btn): boolean

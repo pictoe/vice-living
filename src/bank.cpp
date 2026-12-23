@@ -15,6 +15,7 @@
 // bank: Vice Living moves the game's own money (cash, BuckMe) itself, as before.
 #include "kerosene.h"
 #include <psapi.h>
+#include <deque>
 
 namespace bank {
 namespace {
@@ -119,6 +120,13 @@ void heard(double now, const std::string& who, int64_t balance) {
     if (balance >= 0) g_balance = balance;
 }
 
+// Notes for the phone (v1.20): news arrives as a message on the game's own phone where VISE can do that (0.9.8 and
+// newer), and in the corner of the screen everywhere else. One at a time: the phone shows only the newest.
+constexpr double kNoteGap = 6.0;
+bool g_notesOn = false;
+double g_nextAsk = 0, g_nextNote = 0;
+std::deque<std::string> g_notes;
+
 void read(double now) {
     char name[160], json[4096];
     for (int k = 0; k < 32; ++k) {
@@ -127,6 +135,12 @@ void read(double now) {
         if (r < 0) continue;
         const std::string n = name, j = json;
         if (num(j, "v", 1) != 1) continue;  // a protocol this version doesn't know
+        if (n == "vice_living.phone.notes") {
+            const bool on = field(j, "ok") == "true";
+            if (on != g_notesOn) util::log("bank: notes on the phone %s", on ? "on" : "off");
+            g_notesOn = on;
+            continue;
+        }
         if (n == "leonida_account.ready") {
             heard(now, field(j, "who"), num(j, "balance", -1));
         } else if (n == "leonida_account.reply") {
@@ -162,6 +176,18 @@ Reply waitFor(int id, double secs) {
 
 bool linked() { return g_linked; }
 bool send(const char* name, const std::string& json) { return emit(name, json); }  // to the scripts beside us (VISE), over the same link
+
+// Game thread: something the player should hear. As a message on the phone from `from` (`text`: their own words, a text
+// message, or "" for a plain notification with `plain`); without the phone, `plain` in the corner of the screen.
+void tell(const std::string& from, const std::string& plain, const std::string& text) {
+    const std::string body = text.empty() ? plain : text;
+    if (!g_notesOn || body.size() > 240 || g_notes.size() >= 8) {  // (what a message on the phone holds)
+        util::notify("%s", plain.c_str());
+        return;
+    }
+    util::log("phone note from %s: %s", from.c_str(), body.c_str());
+    g_notes.push_back(util::fmt("{\"from\":\"%s\",\"body\":\"%s\",\"plain\":\"%s\",\"sms\":%s}", esc(from).c_str(), esc(body).c_str(), esc(plain).c_str(), text.empty() ? "false" : "true"));
+}
 int64_t balance() { return g_linked ? g_balance : -1; }
 std::string who() { return g_who; }
 bool allIncome() { g_loaded = false, load(); return util::lower(g_ini.get("income", "buckme")) == "bank"; }  // read again: edited by hand
@@ -175,6 +201,12 @@ void tick(double now) {
     }
     read(now);
     if (!g_ready()) return;
+    if (!g_notesOn && now >= g_nextAsk) g_nextAsk = now + 10.0, emit("vice_living.phone.notes_ask", "{\"v\":1}");
+    if (!g_notes.empty() && now >= g_nextNote) {
+        g_nextNote = now + kNoteGap;
+        emit("vice_living.phone.note", g_notes.front());
+        g_notes.pop_front();
+    }
     if (!g_linked && now >= g_nextHello) {
         g_nextHello = now + 10.0;
         emit("leonida_account.hello", "{\"v\":1,\"from\":\"Vice Living\"}");
@@ -240,5 +272,12 @@ std::string lab(const std::string& sub, const std::string& arg) {
     if (sub == "take") { const int64_t n = _atoi64(arg.c_str()); jobs::post("bank take", [n] { std::string why; const int64_t t = take(n, "Vice Living test", &why); util::log("bank: take %lld -> %lld %s", (long long)n, (long long)t, why.c_str()); }); return "taking"; }
     if (sub == "add") { const int64_t n = _atoi64(arg.c_str()); jobs::post("bank add", [n] { add(n, "Vice Living test"); }); return "adding"; }
     return "bank state|hello|take N|add N";
+}
+
+// One line of the day's news: "sender\ntheir own words\nplain words", with "" for no words of their own; or plain words alone.
+void news(const std::string& line) {
+    const size_t a = line.find('\n'), b = a == std::string::npos ? a : line.find('\n', a + 1);
+    if (b == std::string::npos) return tell("Vice Living", line, "");
+    tell(line.substr(0, a), line.substr(b + 1), line.substr(a + 1, b - a - 1));
 }
 }  // namespace bank

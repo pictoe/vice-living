@@ -32,6 +32,7 @@ std::mutex g_lock;
 struct Event { std::string name, json; };
 std::deque<Event> g_in;  // events for Vice Living, oldest first
 const char kPrefix[] = "leonida_account.";
+const char kNotes[] = "vice_living.phone.notes";  // the script's answer: the game's phone can show our notes
 const char kToHost[] = "vice_living.phone.to_host";
 const char kFromHost[] = "vice_living.phone.host";
 
@@ -320,7 +321,8 @@ void VISE_CALL onEvent(void*, vise_str_view_t name, vise_str_view_t payload) {
         sendLine(payload.data, payload.len);
         return;
     }
-    if (name.len < sizeof(kPrefix) - 1 || memcmp(name.data, kPrefix, sizeof(kPrefix) - 1) != 0) return;
+    const auto starts = [&](const char* with, size_t n) { return name.len >= n && memcmp(name.data, with, n) == 0; };
+    if (!starts(kPrefix, sizeof(kPrefix) - 1) && !starts(kNotes, sizeof(kNotes) - 1)) return;
     std::lock_guard<std::mutex> g(g_lock);
     if (g_in.size() >= 64) g_in.pop_front();
     g_in.push_back({std::string(name.data, name.len), payload.data ? std::string(payload.data, payload.len) : std::string()});

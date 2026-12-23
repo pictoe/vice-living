@@ -5475,7 +5475,7 @@ void day(int64_t* rent, int64_t* bills, std::vector<std::string>* news) {
         if (!rented(h)) { *bills += billsOf(h); continue; }
         if (const int empty = emptyDays(h); empty > 0 && economy::tenantsOn()) {
             g_ini.seti("empty." + h.id, empty - 1), changed = true;
-            if (empty == 1) news->push_back("New tenants have moved into " + h.label + ". Rent comes in from tomorrow");
+            if (empty == 1) news->push_back("Tenants, " + h.label + "\nWe've moved in, thank you! The rent starts tomorrow.\n" + "New tenants have moved into " + h.label + ". Rent comes in from tomorrow");
             continue;
         }
         const int64_t r = rentOf(h);
@@ -5491,15 +5491,15 @@ void day(int64_t* rent, int64_t* bills, std::vector<std::string>* news) {
             const int days = ask == 0 ? 1 : ask == 1 ? 2 : 4;
             *rent += r;
             g_ini.seti("empty." + h.id, days), changed = true;
-            news->push_back(util::fmt("Your tenants left %s. It stands empty for %d day%s until new ones move in", h.label.c_str(), days, days == 1 ? "" : "s"));
+            news->push_back("Tenants, " + h.label + "\nWe've moved out. The keys are under the mat.\n" + util::fmt("Your tenants left %s. It stands empty for %d day%s until new ones move in", h.label.c_str(), days, days == 1 ? "" : "s"));
             util::log("homes: the tenants left %s, empty for %d days (asking %d)", h.id.c_str(), days, ask);
         } else if (roll < leave + 40) {
             g_ini.seti("late." + h.id, 1), changed = true;
-            news->push_back("Your tenants at " + h.label + " are late with the rent. They'll pay double tomorrow");
+            news->push_back("Tenants, " + h.label + "\nSorry, we're short today. You'll get double tomorrow, promise.\n" + "Your tenants at " + h.label + " are late with the rent. They'll pay double tomorrow");
         } else if (roll < leave + 70) {
             const int64_t cost = r / 2 / 10 * 10;
             *rent += r, *bills += cost;
-            news->push_back("Something broke at " + h.label + ". The repair is " + money(cost));
+            news->push_back("Tenants, " + h.label + "\nSomething broke here! We had it fixed, the bill is " + money(cost) + ".\n" + "Something broke at " + h.label + ". The repair is " + money(cost));
         } else *rent += r;
     }
     if (changed) saveIni();
