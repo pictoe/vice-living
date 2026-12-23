@@ -129,6 +129,53 @@ function groups(list, key) {
   for (const x of list) { const k = x[key] || 'Other'; if (!m.has(k)) m.set(k, []); m.get(k).push(x); }
   return m;
 }
+// ---- the economy (v1.19): what an area's prices do, loans, the books ----
+const eco = () => C.eco || { mode: 0, loans: [], books: [], market: {}, overdue: 0 };
+const signed = (n) => (n < 0 ? '-' : '+') + money(Math.abs(n));
+const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
+function market(area) {  // "Prices here: 8% above usual, up 2% this week"
+  const m = (eco().market || {})[area];
+  if (!m) return '';
+  const off = m[0] - 100, wk = m[1];
+  return `<div class="line">Prices in ${esc(area)}: ${off === 0 ? 'as usual' : `${Math.abs(off)}% ${off > 0 ? 'above' : 'below'} usual`}` +
+    `${wk ? `, ${wk > 0 ? 'up' : 'down'} ${Math.abs(wk)}% in a week` : ''}</div>`;
+}
+function loanBtn(kind, act, x, id) {  // a fifth now, the rest a day at a time
+  if (!x.down || (eco().loans || []).length >= 3) return '';
+  return btn(`Buy with a loan · ${money(x.down)} now · ${money(x.daily)} a day`, `confirm2(this, () => ask('${kind}','${act}',${id},'Buying with a loan'), 'Press again to borrow')`, 'sv-outline');
+}
+function owesLine(kind, x) {
+  const l = (eco().loans || []).find((y) => y.kind === kind && y.id === x.id);
+  return l ? `<a class="line" href="#books">Loan: ${money(l.left)} left · ${money(l.daily)} a day ›</a>` : '';
+}
+function booksRow() {
+  const e = eco(), last = (e.books || [])[e.books.length - 1];
+  return row('#books', 'Books and Loans', e.overdue > 0 ? money(e.overdue) + ' overdue' : last ? signed(net(last)) + ' last night' : '');
+}
+const net = (b) => b[1] - b[2] + b[3] - b[4] - b[5] - b[6];  // [day, takings, costs, rent, bills, loans, fees]
+function booksView() {
+  const e = eco(), books = [...(e.books || [])].reverse();
+  let b = '';
+  if (e.overdue > 0) b += `<div class="price">${money(e.overdue)} overdue</div><div class="note">It grows 5% a day for a week. It comes off your next day's income by itself.</div>` +
+    btn('Pay ' + money(e.overdue) + ' now', `confirm2(this, () => ask('eco','paybills','','Paying'), 'Press again to pay')`);
+  b += '<div class="sec">Last Night</div>';
+  if (!books.length) b += '<div class="empty">Nothing yet. The books close at midnight, once you own a home or a business.</div>';
+  else {
+    const t = books[0], part = [['Business takings', t[1]], ['Running costs', -t[2]], ['Rent from tenants', t[3]], ['Bills on your homes', -t[4]], ['Loan payments', -t[5]], ['Repairs and trouble', -t[6]]];
+    b += part.filter((p) => p[1]).map((p) => `<div class="line">${p[0]}: ${signed(p[1])}</div>`).join('') + `<div class="price">${signed(net(t))}</div>`;
+    if (books.length > 1) b += '<div class="sec">Days Before</div>' + books.slice(1, 8).map((d, i) => `<div class="line">${i ? days(i + 1) + ' before' : 'The night before'}: ${signed(net(d))}</div>`).join('');
+  }
+  b += '<div class="sec">Loans</div>' + ((e.loans || []).map((l) =>
+    `<div class="line">${esc(l.name)}: ${money(l.left)} left · ${money(l.daily)} a day · ${days(l.days)}</div>` +
+    btn('Pay it off · ' + money(l.left), `confirm2(this, () => ask('eco','payoff',${JSON.stringify(l.kind + '/' + l.id).replace(/"/g, '&quot;')},'Paying it off'), 'Press again to pay it off')`, 'sv-outline')).join('') ||
+    `<div class="note">${e.canLoan ? 'None. Homes and businesses can be bought with a fifth down.' : 'No loans in the Relaxed economy.'}</div>`);
+  const m = Object.entries(e.market || {}).sort((x, y) => y[1][1] - x[1][1]);
+  if (m.length) b += '<div class="sec">Prices by Area</div>' + m.map(([k, v]) => `<div class="line">${esc(k)}: ${v[0]}%${v[1] ? ` · ${v[1] > 0 ? '▲' : '▼'} ${Math.abs(v[1])}% in a week` : ''}</div>`).join('');
+  const say = ['Relaxed: fixed prices, no bills, costs or loans', 'Normal: prices move, bills, running costs, loans', 'Hard: less income, higher costs and bills'];
+  b += `<div class="sec">Economy</div><div class="note">Now ${say[e.mode] || ''}.</div>` +
+    [0, 1, 2].filter((k) => k !== e.mode).map((k) => btn(say[k], `confirm2(this, () => ask('eco','mode${k}','','Changing the economy'), 'Press again to change')`, 'sv-outline')).join('');
+  return page('Books and Loans', b, bank());
+}
 function hero(photo, title) {
   return `<div class="hero">${photo ? `<img src="${esc(photo)}" onerror="this.remove()">` : ''}<span>${esc((title || '?')[0])}</span></div>`;
 }
@@ -303,6 +350,7 @@ const VIEWS = {
   realestate(h) {
     const homes = C.homes || [];
     if (['garages', 'gar', 'mygar', 'garea'].includes(h[0])) return garagesView(h);
+    if (h[0] === 'books') return booksView();
     if (h[0] === 'home') {
       const x = homes.find((y) => y.id === h[1]);
       if (!x) return page('Gone', '<div class="empty">This home is not in the list any more.</div>');
@@ -313,20 +361,24 @@ const VIEWS = {
       const gar = (C.garages || []).filter((g) => g.home === x.id);
       if (gar.length) b += gar.map((g) => `<a class="line" href="#gar/${encodeURIComponent(g.id)}">With a ${g.spaces}-car garage${g.owned && g.cars.length ? ` · ${g.cars.length} parked` : ''} ›</a>`).join('');
       if (x.owned) {
-        b += `<div class="price">Yours${x.repair < 100 ? ` · ${x.repair}% repaired` : ''}${x.rented ? ' · Rented out' : ''}</div>`;
+        b += `<div class="price">Yours${x.repair < 100 ? ` · ${x.repair}% repaired` : ''}${x.rented ? ' · Rented out' : ''}</div>` + market(x.area) + owesLine('home', x);
         if (x.rented) {  // renting out (v1.13): tenants live there, so no going in
-          b += `<div class="note">Tenants pay ${money(x.rent)} every in-game day, at midnight.</div>` +
+          b += (x.empty ? `<div class="note">Empty: no tenants for ${days(x.empty)} yet. A lower rent finds them sooner.</div>`
+                        : `<div class="note">Tenants pay ${money(x.rent)} every in-game day, at midnight.</div>`) +
             btn('Go Outside', `ask('homes','go',${id},'Going outside')`) +
+            (x.asks ? [0, 1, 2].filter((k) => k !== x.ask).map((k) => btn(`Ask ${['low', 'normal', 'high'][k]} rent · ${money(x.asks[k])} a day${[' · they stay longest', '', ' · they leave sooner'][k]}`, `ask('homes','ask${k}',${id},'Setting the rent')`, 'sv-outline')).join('') : '') +
             btn('Stop renting it out', `confirm2(this, () => ask('homes','unrent',${id},'Asking the tenants to leave'), 'Press again: the tenants move out')`, 'sv-outline');
         } else {
+          if (x.bills) b += `<div class="line">Bills: ${money(x.bills)} a day</div>`;
           b += btn('Go Home', `ask('homes','enter',${id},'Going home')`) + btn('Go Outside', `ask('homes','go',${id},'Going outside')`, 'sv-outline');
           if (!x.story) b += btn('Rent it out · ' + money(x.rent) + ' a day', `confirm2(this, () => ask('homes','rent',${id},'Finding tenants'), 'Press again: no going in while rented')`, 'sv-outline');
         }
-        b += btn(x.sells ? 'Sell for ' + money(x.sells) : 'Sell for 70%', `confirm2(this, () => ask('homes','sell',${id},'Selling'))`, 'sv-destructive');
+        b += btn('Sell for ' + money(x.sells || 0), `confirm2(this, () => ask('homes','sell',${id},'Selling'))`, 'sv-destructive');
       } else {
-        b += `<div class="price">${money(x.price)}</div>` +
+        b += `<div class="price">${money(x.price)}</div>` + market(x.area) + (x.bills ? `<div class="line">Bills: ${money(x.bills)} a day · Rents for ${money(x.rent)}</div>` : '') +
           btn('Buy · ' + money(x.price), `confirm2(this, () => ask('homes','buy',${id},'Buying'), 'Press again to buy')`) +
-          btn('Buy as a fixer-upper · ' + money(x.fixer), `confirm2(this, () => ask('homes','fixer',${id},'Buying'), 'Press again to buy')`, 'sv-outline') +
+          loanBtn('homes', 'loan', x, id) +
+          (x.fixer ? btn('Buy as a fixer-upper · ' + money(x.fixer), `confirm2(this, () => ask('homes','fixer',${id},'Buying'), 'Press again to buy')`, 'sv-outline') : '') +
           btn('Look Inside', `ask('homes','look',${id},'Going inside')`, 'sv-outline') +
           btn('Go There', `ask('homes','go',${id},'Going there')`, 'sv-outline') +
           btn(x.map ? 'Take Off the Map' : 'Show on the Map', `ask('homes','map',${id},'Marking')`, 'sv-outline');
@@ -341,7 +393,7 @@ const VIEWS = {
     const mine = homes.filter((x) => x.owned).length;
     const reg = groups(homes.filter((x) => !x.owned), 'region');
     let b = row('#mine', 'My Homes', mine) + row('#area/*', 'All Listings', homes.length - mine) +
-      row('#garages', 'Garages', (C.garages || []).filter((g) => !g.owned && !g.home).length);
+      row('#garages', 'Garages', (C.garages || []).filter((g) => !g.owned && !g.home).length) + booksRow();
     b += '<div class="sec">By Area</div>' + [...reg].map(([k, v]) => row('#area/' + encodeURIComponent(k), k, v.length)).join('');
     b += btn(C.saleMap ? 'Take Homes For Sale Off the Map' : 'Show All Homes For Sale on the Map', `ask('homes','salemap','','Marking')`, 'sv-outline');
     page('Real Estate', b, bank());
@@ -446,13 +498,16 @@ const VIEWS = {
     const all = C.biz || [];
     const bc = (x) => card({ href: '#place/' + x.id, photo: APP.photos + x.id + '.jpg', title: x.name,
       price: x.owned ? 'Yours · ' + money(x.income) + ' a day' + (x.shift ? ' · On shift' : x.run ? ' · Run under way' : x.boost ? ' · Restocked' : '') : money(x.price), line: `${x.cat} · ${x.area}` });
+    if (h[0] === 'books') return booksView();
     if (h[0] === 'place') {
       const x = all.find((y) => y.id === h[1]);
       if (!x) return page('Gone', '');
       const id = JSON.stringify(x.id).replace(/"/g, '&quot;');
       let b = hero(APP.photos + x.id + '.jpg', x.name) + `<div class="line">${esc(x.cat)} · ${esc(x.area)}</div>` +
-        `<div class="price">${x.owned ? 'Yours' : money(x.price)}</div><div class="note">Pays ${money(x.income)} every in-game day, at midnight, into BuckMe.</div>`;
+        `<div class="price">${x.owned ? 'Yours' : money(x.price)}</div><div class="note">Makes about ${money(x.income)} an in-game day, at midnight, into BuckMe${eco().mode ? ', after its running costs. Weekends and luck move it' : ''}.</div>` + market(x.area);
       if (x.owned) {
+        if (x.costs) b += `<div class="line">Takes ${money(x.takes)} · costs ${money(x.costs)} a day</div>`;
+        b += owesLine('biz', x);
         // more to do (v1.13): upgrades, restock runs
         b += `<div class="line">Level ${x.lvl || 0} of 3${x.boost ? ` · Restocked, ${x.boost} day${x.boost === 1 ? '' : 's'} left` : ''}</div>`;
         // v1.17: rating and delivery shifts (worked at the business's door, not here)
@@ -470,9 +525,9 @@ const VIEWS = {
         b += x.mgr ? `<div class="line">Manager: keeps it stocked, takes 25% of its income</div>` + btn('Let the manager go', `confirm2(this, () => ask('biz','fire',${id},'Letting go'), 'Press again to let go')`, 'sv-outline')
                    : btn('Hire a manager · keeps it stocked · 25%', `confirm2(this, () => ask('biz','hire',${id},'Hiring'), 'Press again to hire')`, 'sv-outline');
         if (x.up) b += btn('Upgrade · ' + money(x.up) + ' · +20%', `confirm2(this, () => ask('biz','upgrade',${id},'Upgrading'), 'Press again to upgrade')`, 'sv-outline');
-        b += btn('Sell for 70%', `confirm2(this, () => ask('biz','sell',${id},'Selling'))`, 'sv-destructive');
+        b += btn('Sell for ' + money(x.sells || 0), `confirm2(this, () => ask('biz','sell',${id},'Selling'))`, 'sv-destructive');
       } else {
-        b += btn('Buy · ' + money(x.price), `confirm2(this, () => ask('biz','buy',${id},'Buying'), 'Press again to buy')`) + btn('Go There', `ask('biz','go',${id},'Going there')`, 'sv-outline') +
+        b += btn('Buy · ' + money(x.price), `confirm2(this, () => ask('biz','buy',${id},'Buying'), 'Press again to buy')`) + loanBtn('biz', 'loan', x, id) + btn('Go There', `ask('biz','go',${id},'Going there')`, 'sv-outline') +
           btn(x.map ? 'Take Off the Map' : 'Show on the Map', `ask('biz','map',${id},'Marking')`, 'sv-outline');
       }
       return page(x.name, b, bank());
@@ -483,7 +538,7 @@ const VIEWS = {
       return page(h[1], list.map(bc).join(''), `${list.length} for sale`);
     }
     const cats = groups(all.filter((x) => !x.owned), 'cat');
-    page('Businesses', row('#mine', 'My Businesses', all.filter((x) => x.owned).length) + `<div class="sec">For Sale</div>` +
+    page('Businesses', row('#mine', 'My Businesses', all.filter((x) => x.owned).length) + booksRow() + `<div class="sec">For Sale</div>` +
       [...cats].map(([k, v]) => row('#cat/' + encodeURIComponent(k), k, v.length)).join(''), `Income ${money(C.bizIncome || 0)} a day · ${bank()}`);
   },
 };

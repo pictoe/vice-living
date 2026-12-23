@@ -1652,7 +1652,7 @@ int buildMenu() {
             m.action("Leave Home", "Out the front door.", [hi] { leave(hi); });
         } else if (in >= 0) {
             const int hi = in;
-            m.info("Looking Around", g_homes[size_t(in)].label, [hi] { return money(g_homes[size_t(hi)].price); });
+            m.info("Looking Around", g_homes[size_t(in)].label, [hi] { return money(priceOf(g_homes[size_t(hi)])); });
             m.link("About This Home", g_home, "Price, buying.", [hi] { g_cur = hi; });
             m.action("Leave", "Back outside.", [hi] { leave(hi); });
         } else {
@@ -1666,7 +1666,7 @@ int buildMenu() {
             if (sale >= 0 && d < 45.f && !owned(g_homes[size_t(sale)])) {
                 const int hi = sale;
                 m.link("For Sale Here: " + g_homes[size_t(sale)].label, g_home, "The home you're next to is for sale.", [hi] { g_cur = hi; })
-                    .val([hi] { return money(g_homes[size_t(hi)].price); });
+                    .val([hi] { return money(priceOf(g_homes[size_t(hi)])); });
             }
         }
         int n = 0;
@@ -1697,7 +1697,7 @@ int buildMenu() {
         std::sort(idx.begin(), idx.end(), [](int a, int b) { return g_homes[size_t(a)].price < g_homes[size_t(b)].price; });
         for (int i : idx) {
             const Home& h = g_homes[size_t(i)];
-            m.link(h.label, g_home, kindLine(h), [i] { g_cur = i; }).val([i] { return money(g_homes[size_t(i)].price); }).photo(photoOf(h));
+            m.link(h.label, g_home, kindLine(h), [i] { g_cur = i; }).val([i] { return money(priceOf(g_homes[size_t(i)])); }).photo(photoOf(h));
         }
     };
     ui::get(g_mine).rebuild = [](ui::Menu& m) {
@@ -1727,7 +1727,7 @@ int buildMenu() {
         for (int i = 0; i < int(g_homes.size()); ++i) {
             const Home& h = g_homes[size_t(i)];
             if (owned(h) || h.district != g_curDistrict) continue;
-            m.link(h.label, g_home, kindLine(h), [i] { g_cur = i; }).val([i] { return money(g_homes[size_t(i)].price); }).photo(photoOf(h));
+            m.link(h.label, g_home, kindLine(h), [i] { g_cur = i; }).val([i] { return money(priceOf(g_homes[size_t(i)])); }).photo(photoOf(h));
         }
     };
     ui::get(g_repairs).rebuild = [](ui::Menu& m) {

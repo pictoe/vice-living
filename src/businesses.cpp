@@ -11,7 +11,7 @@ namespace bank { bool linked(); bool allIncome(); bool add(int64_t, const std::s
 #include <random>
 namespace economy {  // economy.cpp: prices that move, running costs, loans, the books
 struct Day { int64_t takings = 0, costs = 0, rent = 0, bills = 0, loans = 0, fees = 0; int64_t net() const; };
-int mode(); int incomePercent(); int costsPercent(); int chance(int n); int weekday(); int dateNumber();
+int mode(); bool loansOn(); int incomePercent(); int costsPercent(); int chance(int n); int weekday(); int dateNumber();
 int64_t priceNow(const std::string& district, int64_t base); std::string marketText(const std::string& district);
 void marketDay(const std::vector<std::string>& districts);
 int64_t overdue(); bool settle(int64_t amount); void clearOverdue(); int64_t lateFee();
@@ -121,7 +121,7 @@ std::string shownCat(const std::string& c) {
 }
 // ---- more to do (2026-12-19, #9): upgrades and restock runs ----
 // Upgrades: up to 3 levels, each +20% income, costing a quarter of the price times the level (paid counts them, so a sale
-// gives 70% of them back too). Restocked: +50% income for the next 3 paydays, after a run to a supplier and back.
+// gives 80% of them back too). Restocked: +50% income for the next 3 paydays, after a run to a supplier and back.
 constexpr int kMaxLevel = 3, kBoostDays = 3;
 int levelOf(const Place& p) { return std::min(kMaxLevel, std::max(0, g_ini.geti("lvl." + p.id, 0))); }
 int boostOf(const Place& p) { return std::max(0, g_ini.geti("boost." + p.id, 0)); }
@@ -709,7 +709,7 @@ void placePage(ui::Menu& m) {
     else
         m.action("Sell", "80% of today's price and of its upgrades, more with a good rating. Any loan on it is paid off first.", [i] { sell(i); })
             .val([i] { return homes::moneyText(worthOf(g_all[size_t(i)])); });
-    if (!owned(p))
+    if (!owned(p) && economy::loansOn())
         m.action("Buy With A Loan", "A fifth now, the rest in daily payments at midnight.", [i] { buy(i, true); })
             .val([i] { return homes::moneyText(economy::downPayment(priceOfPlace(g_all[size_t(i)]))) + " down"; });
 }
@@ -929,6 +929,8 @@ std::string phoneJson() {
         if (g_ini.geti("map." + p.id, 0) == 1) s += ",\"map\":true";
         if (owned(p))  // what it sells for, a day's takings and costs, what its loan still costs
             s += util::fmt(",\"sells\":%lld,\"takes\":%lld,\"costs\":%lld,\"owes\":%lld", (long long)worthOf(p), (long long)round100(takingsOf(p)), (long long)round100(costsOf(p)), (long long)economy::owes("biz", p.id));
+        else if (economy::loansOn())
+            s += util::fmt(",\"down\":%lld,\"daily\":%lld", (long long)economy::downPayment(priceOfPlace(p)), (long long)economy::loanDaily("biz", priceOfPlace(p)));
         if (owned(p))  // level, the next upgrade's cost (0: top level), restocked days left, the run under way for it
             s += util::fmt(",\"lvl\":%d,\"up\":%lld,\"boost\":%d,\"rep\":%d,\"prices\":%d,\"mgr\":%s,\"shift\":%s,\"run\":%s", levelOf(p), (long long)upgradeCost(p), boostOf(p), repOf(p), priceOf(p), hasManager(p) ? "true" : "false",
                            phone::js(g_shift.place == int(i) ? (g_shift.stage == 1 ? util::fmt("Order %d of %d: take it to the house in %s", g_shift.order, kOrders, g_shift.area.c_str())
