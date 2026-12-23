@@ -122,7 +122,7 @@ function page(title, body, sub) {
 }
 function bank() {
   if (!C || !(C.bank >= 0)) return '';
-  return 'BuckMe ' + money(C.bank) + (C.leonida >= 0 ? ' \u00b7 Bank ' + money(C.leonida) : '');  // Leonida Account, when it's in
+  return (C.cash >= 0 ? 'Cash ' + money(C.cash) + ' \u00b7 ' : '') + 'BuckMe ' + money(C.bank) + (C.leonida >= 0 ? ' \u00b7 Bank ' + money(C.leonida) : '');  // Leonida Account, when it's in
 }
 function groups(list, key) {
   const m = new Map();

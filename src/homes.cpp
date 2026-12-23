@@ -676,11 +676,12 @@ void saveFurniture() {
     util::writeFile(furnPath(), out);
 }
 
-// ---- money: pocket cash first, BuckMe for what it can't cover (the wallet holds at most $20,000) ----
+// ---- money: pocket cash first, BuckMe when it can't cover the price, then both together (the wallet holds at most $20,000) ----
 // With Leonida Account (bank.cpp, 2026-12-19): what neither covers comes partly from the bank account.
 // Since v1.11 the game's own removal takes the money (wallet::debit), as a purchase in a store does. Before, the new balance
 // was written by hand, and a hand-written BuckMe can make the game refuse bank transactions (ATM, store purchases charged to
 // BuckMe) until a reload. The old write is kept only for when the game's spending code isn't the expected one.
+void refund(int64_t amount);
 bool pay(int64_t price, std::string* how) {
     if (price <= 0) { *how = "free"; return true; }
     int64_t cash = 0, bal[4] = {};
@@ -693,31 +694,38 @@ bool pay(int64_t price, std::string* how) {
     }
     if (wallet::balances(bal) != wallet::Result::Ok) { *how = "your money can't be read now"; return false; }
     const int64_t bank = bal[1];
-    if ((game ? bank < price : bank - price < 1) && bank::linked()) {
-        // the larger of cash and BuckMe pays what it can, the bank account the rest (taken first: it's all or nothing).
-        // BuckMe keeps $1, as Leonida Account does: at $0 the game drops the account, and that mod's deposits fail until an
-        // ATM deposit (the game's own deposit, which Vice Living uses, still works then: tried 2026-12-19)
-        const bool fromCash = cash >= bank;
-        const int64_t have = std::max<int64_t>(0, (fromCash ? cash : bank) - (fromCash && game ? 0 : 1)), part = std::min(have, price), rest = price - part;
-        if (bank::balance() >= 0 && bank::balance() < rest) {
-            *how = util::fmt("not enough money: %s cash, %s in BuckMe, %s in the bank", money(cash).c_str(), money(bank).c_str(), money(bank::balance()).c_str());
+    if (game ? bank < price : bank - price < 1) {
+        // Neither covers it alone: cash first, then BuckMe, then the linked bank account (v1.19; before, cash and BuckMe never
+        // added up: $8,000 and $5,000 couldn't buy a $10,000 thing). BuckMe keeps $1, as Leonida Account does: at $0 the game
+        // drops the account, and that mod's deposits fail until an ATM deposit (tried 2026-12-19).
+        const int64_t c = std::min(price, std::max<int64_t>(0, game ? cash : cash - 1)), b = std::min(price - c, std::max<int64_t>(0, bank - 1)), rest = price - c - b;
+        const bool linked = bank::linked();
+        if (rest > 0 && (!linked || (bank::balance() >= 0 && bank::balance() < rest))) {
+            *how = util::fmt("not enough money: %s cash, %s in BuckMe", money(cash).c_str(), money(bank).c_str());
+            if (linked) *how += util::fmt(", %s in the bank", money(bank::balance()).c_str());
             return false;
         }
+        // The bank goes first (all or nothing), then BuckMe, then cash: whatever fails, what was taken can be paid back.
         std::string why;
-        if (bank::take(rest, "Vice Living purchase", &why) != rest) { *how = "the bank didn't pay: " + why; return false; }
-        if (part > 0) {
-            const wallet::Bucket b = fromCash ? wallet::Bucket::Wallet : wallet::Bucket::Bank;
-            const wallet::Result r = game ? wallet::debit(b, part) : wallet::set((fromCash ? cash : bank) - part, nullptr, nullptr, b);
-            if (r != wallet::Result::Ok) {
-                bank::add(rest, "Vice Living: purchase undone");
-                *how = std::string(fromCash ? "cash" : "BuckMe") + " couldn't be charged: " + wallet::text(r);
-                return false;
-            }
+        if (rest > 0 && bank::take(rest, "Vice Living purchase", &why) != rest) { *how = "the bank didn't pay: " + why; return false; }
+        const auto takeFrom = [&](wallet::Bucket from, int64_t has, int64_t part) {
+            return part <= 0 ? wallet::Result::Ok : game ? wallet::debit(from, part) : wallet::set(has - part, nullptr, nullptr, from);
+        };
+        wallet::Result r = takeFrom(wallet::Bucket::Bank, bank, b);
+        const bool fromBank = r == wallet::Result::Ok;
+        if (fromBank) r = takeFrom(wallet::Bucket::Wallet, cash, c);
+        if (r != wallet::Result::Ok) {
+            if (rest > 0) bank::add(rest, "Vice Living: purchase undone");
+            if (fromBank && b > 0) refund(b);
+            *how = std::string(fromBank ? "cash" : "BuckMe") + " couldn't be charged: " + wallet::text(r);
+            return false;
         }
-        *how = part > 0 ? util::fmt("%s from %s, %s from the bank", money(part).c_str(), fromCash ? "cash" : "BuckMe", money(rest).c_str()) : "paid from the bank";
+        std::string text;
+        const auto add = [&](int64_t part, const char* from) { if (part > 0) text += (text.empty() ? "" : ", ") + money(part) + " " + from; };
+        add(c, "in cash"), add(b, "from BuckMe"), add(rest, "from the bank");
+        *how = c + b > 0 ? text : "paid from the bank";
         return true;
     }
-    if (game ? bank < price : bank - price < 1) { *how = util::fmt("not enough money: %s cash, %s in BuckMe", money(cash).c_str(), money(bank).c_str()); return false; }
     const wallet::Result r = game ? wallet::debit(wallet::Bucket::Bank, price) : wallet::set(bank - price, nullptr, nullptr, wallet::Bucket::Bank);
     if (r != wallet::Result::Ok) { *how = std::string("BuckMe couldn't be charged: ") + wallet::text(r); return false; }
     *how = "charged to BuckMe";
@@ -1535,7 +1543,7 @@ void buy(int i, bool asFixer, bool loan = false) {
         ui::refresh();
     });
 }
-// What a home of yours sells for: 70% of what you paid, and half of what its furniture cost you (as The Sims' household value)
+// What a home's furniture adds to its sale: half of what it cost you (as The Sims' household value)
 int64_t furnitureValue(const Home& h) {
     int64_t v = 0;
     for (const Piece& p : g_pieces) if (p.home == h.id && !p.house && !p.buying) v += p.price / 2;
@@ -5129,9 +5137,10 @@ std::string cantAfford(int64_t price) {
     if (game ? cash >= price : cash - price >= 1) return "";
     if (wallet::balances(bal) != wallet::Result::Ok) return "";
     if (game ? bal[1] >= price : bal[1] - price >= 1) return "";
+    const int64_t both = std::max<int64_t>(0, game ? cash : cash - 1) + std::max<int64_t>(0, bal[1] - 1);  // BuckMe keeps $1
+    if (both >= price) return "";
     if (bank::linked()) {  // pay() takes the rest from the bank account
-        const int64_t have = std::max(game ? cash : cash - 1, bal[1] - 1);
-        if (bank::balance() < 0 || have + bank::balance() >= price) return "";
+        if (bank::balance() < 0 || both + bank::balance() >= price) return "";
         return util::fmt("Not enough money: %s cash, %s in BuckMe, %s in the bank", money(cash).c_str(), money(bal[1]).c_str(), money(bank::balance()).c_str());
     }
     return util::fmt("Not enough money: %s cash, %s in BuckMe", money(cash).c_str(), money(bal[1]).c_str());

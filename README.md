@@ -4,27 +4,49 @@ Buy homes, furniture, businesses, cars, clothes and pets from the game's own pho
 
 Vice Living adds seven apps to the iFruit phone's home screen: **Real Estate**, **Cars**, **Furniture**, **Businesses**, **Rearrange House**, **Boutique** and **Pets**. Each one lists what you can buy, with the price and the details.
 
-- **Homes:** buy one outright, or as a cheaper fixer-upper. You can look inside before you buy, go there, go inside once it's yours, and sell it for 70%. A trip from the phone starts when you put the phone away.
+- **Homes:** buy one outright, or as a cheaper fixer-upper. You can look inside before you buy, go there, go inside once it's yours, and sell it for 80% of what it's worth that day. A trip from the phone starts when you put the phone away.
 - **Furniture:** bought inside a home you own. It goes into that home's storage until you place it with Rearrange House.
 - **Cars, boats and aircraft:** a car is delivered beside you (or to the road outside when you're indoors), a boat onto the water, a helicopter or plane onto open ground near you. Each is kept with its paint and parts, and each one left out in the world has a marker on the map. Bring any of them to you, go to them, or sell them: 60% of what you paid, 10% of its price for one taken off the street. The [Mod Shop](#mod-shop) changes paint and parts on any of them.
 - **Garages:** about 140 house garages across the map that no mission uses, for sale under Real Estate > Garages. A garage on a home's lot comes with that home.
-- **Businesses:** shops, restaurants, gas stations, motels and clubs. Each pays its income into BuckMe every in-game day. Upgrade one three times, for 20% more income each time, or do a restock run for 50% more over the next three days (see below).
+- **Businesses:** shops, restaurants, gas stations, motels and clubs. Each pays what it made into BuckMe every in-game day. Upgrade one three times, for 20% more income each time, or do a restock run for 50% more over the next three days (see below).
 - **Clothes (Boutique):** every piece of the game's wardrobe, about 4,800 of them, the ones no store sells too. That covers T-shirts, shirts, hoodies, jackets, pants, dresses, swimwear, shoes, hats, glasses, masks, watches, jewellery and more. Jason's and Lucia's are listed apart, each piece with a photo of it worn. A piece you buy goes straight into the wardrobe of the lead you're playing, and you put it on at a wardrobe at home (it's offered first there) or in any clothes store's changing room. Another lead's pieces can be browsed but are bought as that lead.
 - **Pets:** 56 animals: 31 dogs, a cat, parrots, rabbits, iguanas, tortoises and a box turtle, and farm animals (chickens, ducks, turkeys, a goat, a sheep, a pig, a cow and a bull). Each has a photo. See [Pets](#pets).
 
-Big purchases are paid from BuckMe (the bank). Pocket cash covers the rest. Either way the money is taken through the game's own spending, as in a store. With [Leonida Account](#leonida-account) installed, its bank account covers what those two can't.
+You pay with pocket cash when it covers the price, else from BuckMe (the bank), else with both together. Either way the money is taken through the game's own spending, as in a store. Homes and businesses can also be bought [with a loan](#the-economy). With [Leonida Account](#leonida-account) installed, its bank account covers what those two can't.
 
 ## More to do with what you own
 
 - **Restock runs:** on one of your businesses in the Businesses app, press **Restock run**. A pink van on the map marks a supplier 0.4 to 2 km away. Go there, then bring the supplies back to the business within 20 minutes. It then makes 50% more for the next three paydays. **Cancel the run** stops it.
-- **Upgrades:** up to three levels per business, each one adding 20% to its income. Each level costs a quarter of the price, times the level. A sale gives back 70% of what you paid for it, upgrades included.
+- **Upgrades:** up to three levels per business, each one adding 20% to its income. Each level costs a quarter of the price, times the level. A sale pays 80% of what the place is worth that day, upgrades included, a bit more or less with its rating.
 - **The keys to your businesses:** the doors of a business you own open for you, staff-only ones too (a bank's back office, for one), and walking about inside doesn't get you a wanted level. At any of its doors, **E** / **D-pad right** locks the whole place up, or unlocks it again. It stays locked until you unlock it.
 - **Delivery shifts:** at a door of your business, **hold E** / **D-pad right** to work a shift. You have the first order: a red marker shows the customer's house, 0.3 to 1.5 km away. Get out at the driveway and press **E** to hand it over. Then go back to the business for the next one, five in a shift. Each order pays into the business's takings, plus a 30% tip if you're there early (the time is in the order's message). A late order pays half, and a customer gives up 5 minutes after the time. Hold the button at its door again to end the shift early.
 - **Rating:** every business has a rating from 0 to 5 stars, 3 to start. It moves its income from 30% less (no stars) to 20% more (5 stars). Orders on time, restocks, upgrades and good reviews raise it; late or dropped orders, bad reviews and break-ins lower it.
 - **Prices:** set a business's prices **low**, **normal** or **high** on its page. Low makes 15% less but customers like it (+0.1 star every day). High makes 20% more, and customers grumble (-0.1 star every day).
-- **A manager:** hire one on the business's page. They restock it themselves whenever its stock runs out, and take a quarter of its income for it. Let them go any time.
+- **A manager:** hire one on the business's page. They restock it themselves whenever its stock runs out. Their wage is about a quarter of the place's basic income, and grows with its upgrades. Let them go any time.
 - **Something happens:** about one day in four, something happens at one of your places, in the payday message: a glowing or a bad review (high prices and empty shelves bring more bad ones), a break-in that takes half the day's takings (none at a place you've locked up), or a health inspection at a restaurant or bar (an upgraded place, or one with a manager, passes; otherwise a fine).
-- **Renting out a home:** in Real Estate, **Rent it out** finds tenants for one of your homes. They pay about 1/150 of its price every in-game day at midnight, with your businesses' income. While they live there, you can't go in. **Stop renting it out** sends them away. Homes a story mission uses can't be rented, and a fixer-upper needs its repairs done first.
+- **Renting out a home:** in Real Estate, **Rent it out** finds tenants for one of your homes. They pay about 1% of what the home is worth every in-game day at midnight, with your businesses' income, and up to 30% more if you furnished it. Ask **low**, **normal** or **high** rent: low is 20% less and tenants stay long, high is 25% more and they leave sooner. Between tenants a home stands empty for a day or a few. Now and then the rent comes a day late, or something needs a repair. While they live there, you can't go in. **Stop renting it out** sends them away. Homes a story mission uses can't be rented, and a fixer-upper needs its repairs done first.
+
+## The economy
+
+Every midnight in the game, Vice Living adds up your day: what your businesses made, what they cost, rent, bills and loan payments. One message shows the total, and it goes into (or comes out of) your money. **Books and Loans**, in the Real Estate and Businesses apps, shows the last eight days line by line.
+
+- **Three modes:** pick **Relaxed**, **Normal** or **Hard** at the bottom of Books and Loans, or in the F menu under Homes.
+
+| | Relaxed | Normal | Hard |
+|---|---|---|---|
+| Business income | as listed | changes from day to day | the same, 15% less |
+| Running costs | none | yes | 40% higher |
+| Bills for your homes | none | yes | 50% higher |
+| Prices of homes and businesses | fixed | move | move |
+| Rent for your homes | about 0.7% of the price a day, always on time | about 1% a day; tenants come and go | the same |
+
+- **Good days and bad days:** shops and clubs are busier at the weekend than on a Tuesday, and no two days are the same.
+- **Prices by area:** each neighborhood's prices drift up and down, from 30% under to 35% over the listed price. Books and Loans shows where they stand and how the last week went, so you can buy low and sell high.
+- **Fixing up and selling:** a fixer-upper costs 60% of the price. Repair it, furnish it, and sell it for 80% of what it's worth that day, plus half of what the furniture cost. A home you sold that way isn't offered as a fixer-upper again for two weeks.
+- **Loans:** pay 20% down and the rest in daily payments: 60 days for a home (15% interest), 40 for a business (12%). You can have three at a time. Pay one off early and you save the interest that's left. Selling the place pays off its loan first.
+- **When you can't pay:** the rest is overdue. It grows 5% a day, for a week at most, and comes off your next income by itself. You can also pay it in Books and Loans. Nobody takes your home away.
+
+To change the numbers, open `ViceLiving\economy.ini` with the game closed. It sets income, prices, running costs and bills in percent, and turns moving prices, loans and tenants on or off.
 
 ## Setup
 
