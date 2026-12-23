@@ -19,7 +19,7 @@ A mod for GTA VI on PC. Optional extra in the same release: the **Character Crea
 1. Close the game.
 2. Download **ViceLiving.zip** from the [latest release](../../releases/latest) and unzip it anywhere.
 3. Double-click **Install.cmd** and give it your runner's folder: the one with `vodka.exe` (or your runner) and a `mods` folder in it. You can also drag that folder onto `Install.cmd`.
-4. Start the game, open the phone (**D-pad up** or the **Up arrow**) and find the seven Vice Living apps on its last home page (with VISE 0.6 to 0.8: behind VISE's **Next Page** tile).
+4. Start the game, open the phone (**D-pad up** or the **Up arrow**) and find the seven Vice Living apps. With VISE 0.9.5 or newer, **Real Estate** is on the first page and the other six are on the second: press **Down** past the last row. With VISE 0.6 to 0.8 they're behind VISE's **Next Page** tile.
 
 That's it. The installer works out where everything goes, checks every file, and keeps your homes, cars and furniture when you update. It never touches the game's own files.
 
@@ -40,7 +40,7 @@ Copied only `mods`? That works too: on the first start Vice Living puts its two 
 | | Needed for | Tested with |
 |---|---|---|
 | **A runner** that loads `.asi` mods, such as [VODKA](https://github.com/skuza-oss/vodka) | everything | VODKA 0.7.7 |
-| **ViceHook** in `mods\`, *or* VISE's own ViceHook bridge | loading Vice Living | ViceHook 0.3.2 (Kerosene's) and 0.14.2; the bridge in VISE 0.8, 0.9.5 and 0.9.8 |
+| **ViceHook** in `mods\`, *or* VISE's own ViceHook bridge | loading Vice Living | ViceHook 0.3.2 (Kerosene's), 0.14.2 and 0.29.2; the bridge in VISE 0.8, 0.9.5 and 0.9.8 |
 | **[VISE](https://github.com/letilav0/VISE)** 0.6 or newer | the phone apps | VISE 0.6.0, 0.8.0, 0.9.5 and 0.9.8 |
 | **Microsoft Edge WebView2** | drawing the apps | built into Windows 10 and 11 |
 
@@ -52,20 +52,21 @@ You **don't** need phone-kit or Kerosene: everything Vice Living uses from them 
 
 | App | What you can do |
 |---|---|
-| **Real Estate** | Buy homes outright or as cheaper fixer-uppers, look inside first, pay at once or with a loan, rent them out, sell them again. Also about 140 garages. |
-| **Cars** | Buy any car, bike, boat, helicopter or plane, delivered near you. Bring your vehicles to you, go to them, sell them, claim insurance, and open the **Mod Shop**. |
+| **Real Estate** | Buy homes outright or as cheaper fixer-uppers, look inside first, pay at once or with a loan, rent them out, sell them again, throw a party. Also about 140 garages. |
+| **Cars** | Buy any car, bike, boat, helicopter or plane, delivered near you. Bring your vehicles to you, go to them, sell them, claim insurance, and open the **Mod Shop**. Set your own prices in `my-prices.txt`. |
 | **Furniture** | Over 1,800 pieces, delivered to your home's storage. |
 | **Rearrange House** | A free camera over your home, as in The Sims: buy, move, turn, recolour or store anything, the house's own furniture too. Tidy away the mess a home comes with. |
 | **Businesses** | Shops, bars, clubs, motels and more that pay you every in-game day. Upgrade them, do restock runs, set their prices, hire a manager, and watch their star rating. |
 | **Boutique** | Every piece of clothing in the game (about 4,800), with a photo of each worn. |
 | **Pets** | 56 animals to keep at home or take with you; the big dogs fight on your side. |
 
-**Money:** every in-game midnight your businesses, rent, bills and loans are added up. **Books and Loans** (in Real Estate and Businesses) shows the result, your loans and savings, prices by area, and a **Relaxed**, **Normal** or **Hard** economy. [How it works](vice-living/README.md#the-economy)
+**Money:** every in-game midnight your businesses, rent, bills and loans are added up. **Books and Loans** (in Real Estate and Businesses) shows the result, your loans and savings, prices by area, and a **Relaxed**, **Normal** or **Hard** economy. To change the numbers yourself, edit `economy.ini` and `my-prices.txt`. [How it works](vice-living/README.md#the-economy)
 
 **Everything else happens in the world.** Look at something and a prompt shows what you can do. Press **E** (or **D-pad right**) to use it, and hold it for the second action. Prompts show your controller's buttons when you play on a pad.
 
 - **Your home:** the doors unlock for you (no kicking them in, no police), plus a safe, beds, chairs, wardrobes for your saved outfits, and repair jobs on fixer-uppers. Choose one to wake up in when the game starts and after you die.
-- **Life at home:** a drink or a snack from the fridge, a meal at the cooker, a shower or a bath, a workout on the gym equipment, a look in the mirror.
+- **Life at home:** a drink or a snack from the fridge, a meal at the cooker, a shower or a bath, a workout on the gym equipment, a look in the mirror. They fill up four needs (food, sleep, hygiene, fun). Nothing bad happens when one runs low, and one button in Real Estate turns needs off.
+- **House parties:** invite up to five guests to a home you own, from its page in Real Estate.
 - **Your garage:** its real door opens as you drive up. Drive in and press E to park; on foot, E takes a car out.
 - **Your businesses:** staff-only doors open for you, and E at any door locks the place up or opens it again. Hold E there to work a **delivery shift**: take orders to customers' houses for pay and tips.
 - **On the map:** what you own has its own icon and name. With VISE 0.9.8 the map key also has a **Vice Living** section.
@@ -82,7 +83,8 @@ About 40 seconds after the game starts, Vice Living checks its own setup and put
 
 | What happens | What to do |
 |---|---|
-| **No Vice Living apps on the phone** | With VISE 0.9 or newer they're on the last home page: press **Down** past the last row. With VISE 0.6 to 0.8, use the **Next Page** tile. Still none? Run `Install.cmd` again and check that VISE itself loads (a `vise.log` appears in the runner folder). |
+| **No Vice Living apps on the phone** | With VISE 0.9.5 or newer, Real Estate is on the first page and the other six are on the second: press **Down** past the last row. With VISE 0.6 to 0.8, use the **Next Page** tile. Still none? Run `Install.cmd` again and check that VISE itself loads (a `vise.log` appears in the runner folder). |
+| **A gamepad does nothing in the apps** | Update to v1.20 or newer, which reads PlayStation, Switch and Xbox pads itself. Still nothing? Open an issue with your pad's name, how it's connected, and `ViceHook.log` or `vise.log`. |
 | **The apps open but can't buy anything ("ViceLiving.asi isn't running")** | `ViceLiving.asi` is in the wrong folder for your setup: see the table under [Quick start](#quick-start). Running `Install.cmd` again fixes it. |
 | **An app stays dark** | WebView2 is missing, or an antivirus stopped `ViceLivingPhone.exe`. Pressing the app again restarts it. |
 | **Nothing from Vice Living happens in game** | Look for a `Vice Living ready` line in `mods\ViceHook.log` (or in `vise.log` with VISE's bridge). If it isn't there, the mod isn't loaded: check the folder as above. |

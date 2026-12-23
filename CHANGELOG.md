@@ -2,6 +2,37 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.20: needs, parties and phone messages
+
+### New: needs
+
+- **Food, sleep, hygiene and fun.** Jason and Lucia each have four needs that fall slowly while you play them. What's at home fills them up: the fridge and the stove, a bed, a shower or a bath, a workout, a seat, your pets. The prompt shows where you stand, like "Fridge (Food 15%)".
+- **No punishment.** Nothing bad happens when a need runs low; you get a message now and then. Keep all four up and you feel great: deliveries for your businesses pay 10% more.
+- **Turn it off** with one button on the first page of the Real Estate app.
+
+### New: house parties
+
+- **Throw a party** from an owned home's page while you're in it, for $250. Up to five guests come in, find a place in the room and dance, drink or chat for about six minutes. It's good for your Fun. Send everyone home when you like, or just leave. If nobody can come, you get your money back. There's no music yet.
+
+### New: messages on the game's phone
+
+- **News about your homes, tenants and businesses comes as a phone message** instead of a line in the corner, and the app it's about gets a dot. This needs VISE 0.9.8; without it, news shows in the corner as before.
+
+### Changed
+
+- **Car prices make sense** (issue #12, thanks m3rcyz109). Every car, bike, plane and helicopter now has a price that fits it, so a luxury saloon no longer costs as much as an old hatchback. Boats still go by their length.
+- **Set your own prices.** `my-prices.txt` in the ViceLiving data folder takes lines like `windsor2 | 400000`, and works while the game runs. A price of 0 takes a model off sale, and a line that isn't right is pointed out on screen. Prices, income and costs as a whole are still in `economy.ini`.
+- **Cars you already own keep their value.** Selling pays 60% of what you paid, or a tenth of today's price if that's more. A tenth of the price is also what a vehicle without papers brings, at most $100,000. An insurance claim never costs more than the vehicle itself.
+- **A second way to read a gamepad** (issue #14). The mod now also reads PlayStation (DualShock 4, DualSense) and Switch Pro pads straight from Windows, so its phone apps and prompts no longer depend on VISE for them. Xbox pads work as before. No PlayStation or Switch pad was available here, so this hasn't been tried on a real one: please report how yours does.
+- **One press is one press.** A button held down while an app opens no longer presses something in it, and "Press again" can't be set off by one long press.
+- **Things on a chair's seat or a shelf** move along when you move the furniture under them.
+
+### Fixed
+
+- **Names on the map** went missing when many homes were marked at once.
+- **Reloading the mods in the game** could stop Vice Living on newer versions of ViceHook. It now stops cleanly and comes back.
+- **A slow BuckMe deposit** could be counted as failed and paid a second time.
+
 ## v1.19: an economy
 
 ### New: the economy (issue #12)
