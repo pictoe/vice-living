@@ -14,6 +14,11 @@
 // The d-pad moves between focusable things (links, buttons, inputs, [data-focus]), A presses,
 // B goes back (out of a text field, then back in history, then out of the app). The keyboard
 // types into the focused text field.
+
+// The game takes the page's colours as linear light, so they came out pale on the phone (issue #13). true: the page is
+// put into linear light before it is drawn, and looks as it does in a browser. false: as before. Only in the phone host.
+const VL_LINEAR = true;
+
 (() => {
   if (window.phone) return;
   const wv = window.chrome && window.chrome.webview;
@@ -222,6 +227,39 @@
         fire(m.name, m.v);
       }
     });
+  }
+
+  // ---- colours for the game's screen -----------------------------------------------------
+  // A filter on the whole page: every colour and photo goes through one table (sRGB to linear). The
+  // filter has to be there before the first paint, so it goes in as soon as there is an <html>.
+  function linear() {
+    const root = document.documentElement;
+    if (!root) return false;
+    const table = Array.from({ length: 256 }, (_, i) => {
+      const c = i / 255;
+      return (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4).toFixed(5);
+    }).join(' ');
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('style', 'position:absolute;width:0;height:0');
+    svg.setAttribute('aria-hidden', 'true');
+    const filter = svg.appendChild(document.createElementNS(ns, 'filter'));
+    filter.id = 'vl-linear';
+    filter.setAttribute('color-interpolation-filters', 'sRGB');
+    const all = filter.appendChild(document.createElementNS(ns, 'feComponentTransfer'));
+    for (const c of ['R', 'G', 'B']) {
+      const f = all.appendChild(document.createElementNS(ns, 'feFunc' + c));
+      f.setAttribute('type', 'table');
+      f.setAttribute('tableValues', table);
+    }
+    root.append(svg);
+    root.classList.add('vl-linear');
+    root.style.filter = 'url(#vl-linear)';
+    return true;
+  }
+  if (VL_LINEAR && location.host === 'app.vice-living' && !linear()) {
+    const wait = new MutationObserver(() => { if (linear()) wait.disconnect(); });
+    wait.observe(document, { childList: true });
   }
 
   // ---- base look -----------------------------------------------------------------------

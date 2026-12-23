@@ -3,6 +3,7 @@
 // (GAME-INTERNALS.md 7), so this is our own: the places come from Kerosene\locations.txt (named, with their district),
 // prices and income are ours, steady per place. Income is paid at midnight (game clock) into BuckMe; what BuckMe can't
 // hold goes to your savings. Kept in Kerosene\businesses.ini: own.<id>=1, paid.<id>, uncollected, lastday.
+#include <utility>
 #include <set>
 #include "kerosene.h"
 #include "labels.h"
@@ -241,8 +242,11 @@ void payday(int days = 1) {
     std::vector<std::string> news, areas;
     homes::districts(&areas);
     for (const Place& p : g_all) if (std::find(areas.begin(), areas.end(), p.district) == areas.end()) areas.push_back(p.district);
+    // Places bought before v1.19 had no costs or bills: the first midnight only tells about them, the next one counts.
+    const bool firstTime = !economy::introduced() && economy::mode() != 0;
     economy::Day sum;
     int n = 0;
+    bool waived = false;  // the first midnight let costs or bills off: tell about them, also when nothing else moved today
     for (int k = 0; k < days; ++k) {
         economy::marketDay(areas);
         economy::Day d;
@@ -269,6 +273,7 @@ void payday(int days = 1) {
         }
         d.takings = std::max<int64_t>(0, d.takings);
         homes::day(&d.rent, &d.bills, &news);
+        if (firstTime && k == 0) waived |= d.costs > 0 || d.bills > 0, d.costs = d.bills = 0;
         d.loans = economy::loansDay(&news);
         economy::write(d);
         sum.takings += d.takings, sum.costs += d.costs, sum.rent += d.rent, sum.bills += d.bills, sum.loans += d.loans, sum.fees += d.fees;
@@ -282,16 +287,17 @@ void payday(int days = 1) {
     util::log("businesses: payday %lld from %d places, rent %lld from %d homes, bills %lld, loans %lld, overdue %lld + %lld, net %lld, %d day(s)", (long long)biz, n, (long long)sum.rent, homes::rentedCount(),
               (long long)sum.bills, (long long)sum.loans, (long long)old, (long long)late, (long long)net, days);
     phone::touch();
-    if (!n && !sum.rent && !sum.bills && !sum.loans && !old) return;
+    if (!n && !sum.rent && !sum.bills && !sum.loans && !old && !waived) return;
     bool paid = true;
     if (net >= 0) {
         if (old > 0) economy::clearOverdue();
         if (net > 0) deposit(net);
     } else paid = economy::settle(-net);
-    if (!economy::introduced() && economy::mode() != 0) {
+    if (firstTime) {
         economy::setIntroduced();
-        util::notify("New: your places have running costs and bills now, and prices move. The Businesses app shows it all under Books and Loans, and you can switch it to Relaxed there.");
+        util::notify("New: from the next midnight your places have running costs and bills, and prices move. The Businesses app shows it all under Books and Loans, and you can switch it to Relaxed there.");
     }
+    if (!n && !sum.rent && !sum.bills && !sum.loans && !old) return;  // (only the notice to show)
     std::string what;
     const auto part = [&](const std::string& t) { what += (what.empty() ? "" : ", ") + t; };
     if (n) part((n == 1 ? std::string("business ") : std::string("businesses ")) + homes::moneyText(biz));
@@ -299,7 +305,7 @@ void payday(int days = 1) {
     if (sum.bills) part("bills " + homes::moneyText(-sum.bills));
     if (sum.loans) part("loans " + homes::moneyText(-sum.loans));
     if (old) part("overdue " + homes::moneyText(-(old + late)));
-    if (!paid) util::notify("You can't cover today: %s. %s is overdue, and it grows 5%% a day until you pay it (Businesses app, Books and Loans).", what.c_str(), homes::moneyText(-net).c_str());
+    if (!paid) util::notify("You can't cover today: %s. %s is overdue, and it grows 5%% a day for a week at most (Businesses app, Books and Loans).", what.c_str(), homes::moneyText(-net).c_str());
     else util::notify("%s: %s%s (%s)", days > 1 ? util::fmt("The last %d days", days).c_str() : "Today", net > 0 ? "+" : "", homes::moneyText(net).c_str(), what.c_str());
     util::log("businesses: uncollected now %lld", (long long)uncollected());
 }
@@ -361,8 +367,9 @@ void buy(int i, bool loan = false) {
         if (!no.empty()) return util::notify("%s", no.c_str());
         std::string how;
         if (!homes::charge(now, &how)) return util::notify("Can't buy %s: %s", p.name.c_str(), how.c_str());
-        g_ini.seti("own." + p.id, 1), g_ini.set("paid." + p.id, std::to_string(price)), saveIni();
-        if (loan) economy::borrow("biz", p.id, p.name, price);
+        g_ini.seti("own." + p.id, 1), g_ini.set("paid." + p.id, std::to_string(price));
+        if (loan) economy::borrow("biz", p.id, p.name, price);  // first: a crash in between must not leave it yours for the down payment
+        saveIni();
         if (loan) util::notify("You own %s: %s down (%s) and %s a day for %d days. It makes about %s a day.", p.name.c_str(), homes::moneyText(now).c_str(), how.c_str(),
                                homes::moneyText(economy::loanDaily("biz", price)).c_str(), economy::loanDays("biz"), homes::moneyText(incomeOf(p)).c_str());
         else util::notify("You own %s (%s, %s). It makes about %s a day.", p.name.c_str(), homes::moneyText(price).c_str(), how.c_str(), homes::moneyText(incomeOf(p)).c_str());
@@ -796,6 +803,8 @@ int buildMenu() {
 void tick(double now) {
     static double next = 0, nextRun = 0;
     if (now >= nextRun && g_loaded) nextRun = now + 0.5, runTick(now), shiftTick(now);
+    static bool wasLoading = false;
+    if (vh::invoke<BOOL>(0x6F9A64F38E2B40A7ull)) wasLoading = true;  // GET_IS_LOADING_SCREEN_ACTIVE
     if (now < next) return;
     next = now + 2.0;
     if (!g_loaded) load();
@@ -806,8 +815,11 @@ void tick(double now) {
     static int lastDate = -1;
     const int date = economy::dateNumber();
     const int days = date > 0 && lastDate > 0 ? date - lastDate : date <= 0 && g_lastHour >= 0 && h < g_lastHour ? 1 : 0;
-    if (days >= 1 && days <= 7) jobs::post("Payday", [days] { payday(days); });  // the deposit waits for the game
-    else if (days) util::log("businesses: the date moved %d days, no payday", days);
+    const bool loaded = std::exchange(wasLoading, false);
+    if (loaded && days) util::log("businesses: a save was loaded, %d days on: no payday", days);
+    else if (days >= 1 && days <= 7) {
+        if (!jobs::post("Payday", [days] { payday(days); })) return;  // too much waiting: these days count next time
+    } else if (days) util::log("businesses: the date moved %d days, no payday", days);
     lastDate = date;
     g_lastHour = h;
 }
@@ -997,11 +1009,10 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         Place& p = g_all[size_t(i)];
         if (!owned(p)) return "You don't own it";
         g_ini.set("mgr." + p.id, act == "hire" ? "1" : "");
-        if (act == "hire" && boostOf(p) == 0) g_ini.seti("boost." + p.id, kBoostDays);  // their first job: stocking up
         saveIni();
         util::log("businesses: %s: manager %s", p.name.c_str(), act == "hire" ? "hired" : "let go");
         ui::refresh();
-        return act == "hire" ? util::fmt("A manager runs %s now: it makes %s a day, kept stocked.", p.name.c_str(), homes::moneyText(incomeOf(p)).c_str())
+        return act == "hire" ? util::fmt("A manager runs %s now: it makes %s a day, and they restock it at midnight whenever it runs out.", p.name.c_str(), homes::moneyText(incomeOf(p)).c_str())
                              : util::fmt("You let %s's manager go.", p.name.c_str());
     }
     if (act == "restock") return g_shift.place >= 0 ? "Finish your delivery shift first" : startRun(i);

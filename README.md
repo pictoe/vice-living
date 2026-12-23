@@ -109,7 +109,9 @@ Inside an app, use the D-pad (or the arrows), A (or Enter) and B (or R on a keyb
 
 Everything else happens in the world, with no menu. Look at something and its name appears with what you can do. Only the thing in the middle of your view is labelled. Press **E** or **D-pad right** to use it. Hold the button for the second action, where there is one. The prompts name the keys of what you used last: keyboard keys, or a controller's buttons (Cross, Circle, L1... on a PlayStation pad).
 
-- **Your keys:** the real doors of a home you own unlock as you come near and lock again when you've gone, so you walk in and out through the front door like the owner: no kicking it in, and no police. A wanted level that starts at your own home is cleared.
+- **Your keys:** the real doors of a home you own unlock as you come near and lock again when you've gone, so you walk in and out through the front door like the owner: no kicking it in, and no police.
+- **On the map:** homes, garages and businesses, yours and the ones for sale, have their own icons, and each marker carries the place's name ("(for sale)" if it isn't yours). With VISE 0.9.8 the map key also has a **Vice Living** section with everything you own.
+- **Guards and police:** near a home or garage you own, or a home you're looking at, private security leaves you alone. They still fight back if you start it. A wanted level you get just for being at a home, garage or business of yours is cleared; one you bring along, or earn there by shooting or hurting someone, stays. `guards_leave_you=0` in `ViceLiving\homes.ini` turns both off (with the game closed).
 - **Front door:** go outside. Outside your home, looking at the house offers **Go inside**. The first time, the place you stand becomes the front door.
 - **Wake up here:** hold the button at the front door inside one of your homes, or at one of the house's own beds. You then start in that home when the game starts and after you die. Hold it again to stop. One home at a time. When you die during a mission, the game's own respawn is kept.
 - **Safe:** stands against a wall near the way in. Tap to put all your cash in; hold to take it out. Selling the home pays out what's in it.
@@ -123,7 +125,7 @@ Everything else happens in the world, with no menu. Look at something and its na
 - **Life at home:** the home's own things work too. Look at one and press **E**: a **fridge** for a drink (heals a quarter; hold at the house's own fridge for a snack, which heals all of it), a **cooker** to cook a meal (heals all of it), a **sink** to wash up, a **shower** or **bath** to wash off blood and dirt, **gym equipment** (treadmill, weight bench, exercise bike, dumbbells) to work out and get your stamina back. The screen goes dark for a moment and a little time passes, as when you sleep. A **mirror** turns the camera round so you can see yourself for 15 seconds (**E** again, or walking off, puts it back sooner). A fridge, cooker, sink, shower, bath or mirror you buy in the Furniture app works the same way; holding the button moves it.
 - **Fixer-uppers:** every job puts its tool out in the room: a broom to sweep, a mop bucket, a toolbox, a drill, a spray bottle or a cleaning trolley. Use the tool to do the job. Each finished job leaves the home in better shape.
 
-The button does nothing while LB or RB is held, while the phone is out, or while the Kerosene or Character Creator menu is open. So their button combinations never trigger it.
+The button does nothing while LB or RB is held, while the phone is out, or while Kerosene's, ViceMenu's or Character Creator's menu is open. So their button combinations never trigger it.
 
 ## Pets
 

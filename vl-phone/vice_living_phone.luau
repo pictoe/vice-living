@@ -18,6 +18,10 @@
 -- * A tile VISE refuses (a closed phone answers "unavailable" on some versions) is asked for again, and a phone host
 --   that stopped is started again on the next tile press.
 -- * Anything that keeps the apps from working is said on screen once, not only in a log.
+-- * Nothing the game may still be drawing is let go (issue #13, a crash as the pause map closed over an open app). Pausing
+--   stops the game's drawing, not this script: frames kept coming in, and the one the game had drawn last was released
+--   under it. Now pictures are loaded, drawn and released only in ticks where the game moves on, some frames after
+--   their last use, and a screen of ours is freed only once it is off the handset for a while.
 -- * It also gives what you own its own section in the map's list (issue #9, v1.19; needs VISE 0.9.8, else nothing changes).
 
 local D = require("ui_kit_draw")
@@ -27,7 +31,11 @@ local phone = vise.gameui.phone
 local VERSION = "1.19"
 local W, H = 690, 1206
 local RT_FORMAT = 28 -- what Palmshift and vise-trailer allocate with
-local KEEP_FRAMES = 2 -- frames kept loaded behind the newest
+local FRAME_COUNT = "0x030EFF3E882056A7" -- MISC::GET_FRAME_COUNT: stands still while the game is paused
+local MAX_FRAMES = 5 -- frames loaded at once (VISE has room for 16 pictures, for every script together)
+local SAFE_TICKS, FRAME_SETTLE = 4, 0.1 -- a frame is let go this many ticks and seconds after its last draw, both at least
+local RESUME_HOLD = 0.5 -- and what was there before a pause this long after it
+local PAUSED = 0.25 -- the game standing still for longer than this was a pause
 local WARM_DRAWS = 3 -- draws into a new render target before it goes on the handset
 local HAND_WAIT = 8.0 -- how long the handset may take to reach the hand after a tile press
 local SETTLE = 0.5 -- the game draws a frame or two behind scripts: ours stays alive this long after the swap back
@@ -77,15 +85,19 @@ local told = {} -- things said on screen once
 
 local open_app: string? = nil -- the app on screen
 local opened_at = 0
-local open_seq = 0 -- frames up to this one belong to an earlier app
+local open_no = 0 -- counts openings: a frame belongs to the one it was loaded in
 local closing = false -- the screen is being given back (in the background: controls aren't held for it)
 local block_until = 0
-local frames = {} -- loaded frames, oldest first: {key, name, seq}
+local pending = nil -- the newest frame, not loaded yet: {path, seq, again, wait}
+local frames = {} -- loaded frames, oldest first: {key, name, open, tick, free_at}
+local frame_no = 0 -- names the pictures: never the same name twice
 local unreleased = {} -- picture keys VISE refused to release yet
 local newest_seq = 0
 
 local function new_rt() return { id = nil, entity = nil, original = nil, attached = false, draws = 0, restoring = false, settle = nil } end
 local rt = new_rt()
+local old_rts = {} -- screens of ours whose handset is gone: {id, free_at}
+local game = { count = nil, at = 0, ticks = 0, time = 0 } -- the game's own time: stands still while it is paused
 local calls = {} -- id -> {app, at}: calls waiting for another script's answer
 local held = {} -- button -> {down = bool, next = time of its next repeat}
 
@@ -102,26 +114,67 @@ local function retry_releases()
 	for _, key in still do release(key) end
 end
 
-local function drop_frames()
-	for _, f in frames do release(f.key) end
-	frames = {}
+-- True in a tick where the game draws a new frame. Only then is anything loaded, drawn or let go: while the pause menu
+-- is up this script still ticks, but the game keeps the last things it was told to draw, and draws them once more after.
+local function game_moved(): boolean
+	local ok, n = pcall(call, FRAME_COUNT, "->i32")
+	if ok and type(n) == "number" then
+		if n == game.count then return false end
+		game.count = n
+	end
+	local now = clock()
+	local gap = now - game.at
+	game.at = now
+	game.ticks += 1
+	game.time += math.min(gap, 0.1)
+	if gap > PAUSED then
+		for _, f in frames do f.free_at = math.max(f.free_at, game.time + RESUME_HOLD) end
+		for _, old in old_rts do old.free_at = game.time + SETTLE end
+		if rt.settle then rt.settle = game.time + SETTLE end
+	end
+	return true
 end
 
+local function used(f)
+	f.tick = game.ticks
+	f.free_at = math.max(f.free_at, game.time + FRAME_SETTLE)
+end
+
+-- Only remembered here, whenever it comes; load_newest() takes the last one.
 local function on_frame(path: string, seq: number)
 	if not open_app or seq <= newest_seq then return end
 	newest_seq = seq
-	local name = "vl_frame_" .. seq
-	local ok, key, why = pcall(vise.gameui.picture_load, path, name)
+	pending = { path = path, seq = seq, again = 0, wait = 0 }
+end
+
+local function load_newest()
+	local want = pending
+	if not want or #frames >= MAX_FRAMES or game.time < want.again then return end
+	frame_no += 1
+	local name = "vl_frame_" .. frame_no
+	local ok, key, why = pcall(vise.gameui.picture_load, want.path, name)
 	if not ok or type(key) ~= "string" then
-		log("frame " .. seq .. " not loaded: " .. tostring(if ok then why else key))
+		-- Asked again, ever slower: a still page isn't sent twice, and VISE may only be out of room for a moment.
+		if want.wait == 0 then log("frame " .. want.seq .. " not loaded: " .. tostring(if ok then why else key)) end
+		want.wait = math.min(want.wait + 0.1, 2)
+		want.again = game.time + want.wait
 		return
 	end
-	for _, f in frames do
-		if f.key == key then return end -- VISE gave back a cached picture: keep the one we have
-	end
-	table.insert(frames, { key = key, name = name, seq = seq }) -- ui_kit_draw's image() wants the name too
-	while #frames > KEEP_FRAMES + 1 do
-		release(table.remove(frames, 1).key)
+	pending = nil
+	local f = { key = key, name = name, open = open_no, tick = 0, free_at = 0 } -- ui_kit_draw's image() wants the name too
+	used(f)
+	table.insert(frames, f)
+end
+
+-- Lets go of the frames the game is done with. The open app's newest stays: a still page has no other.
+local function free_frames()
+	local newest = if open_app then frames[#frames] else nil
+	for i = #frames, 1, -1 do
+		local f = frames[i]
+		if not (f == newest and f.open == open_no) and game.ticks - f.tick >= SAFE_TICKS and game.time >= f.free_at then
+			table.remove(frames, i)
+			release(f.key)
+		end
 	end
 end
 
@@ -141,32 +194,49 @@ end
 local function screen_of(e) return call("HUD::_GET_ENTITY_RENDER_TARGET_ID", "h,i32->i32", e, 0) end
 local function set_screen(e, id) return call("GRAPHICS::_UPDATE_RENDER_TARGET_ON_ENTITY", "h,i32,i32->i32", e, 0, id) end
 
+local function free_rt(id: number) pcall(call, "GRAPHICS::_DEALLOCATE_RENDER_TARGET", "i32->", id) end
+
 -- Gives the phone its own screen back and frees ours; true when done. Runs in the background after an app closes.
 -- The game's screen always goes back on the handset first: reading the handset's screen id doesn't show ours (it keeps
 -- answering the game's id), so no read decides it. Freeing ours while the handset still pointed at it left the game's
 -- lock screen (a passcode keypad) on the phone. phone-kit waited for the read to change, for ever with the phone's
 -- controls taken when it never did (issue #7): here nothing waits on it.
+-- Only called in ticks where the game moves on, and timed by them: after a pause the wait starts again.
 local function give_back(): boolean
 	if not rt.id then return true end
-	local now = clock()
 	if not rt.restoring then
 		rt.restoring = true
-		if rt.attached and valid(rt.entity) then set_screen(rt.entity, rt.original) end
-		rt.settle = now + SETTLE
+		if rt.attached and valid(rt.entity) then
+			local ok, err = pcall(set_screen, rt.entity, rt.original)
+			if not ok then
+				-- The handset may still show ours: it is left alone, never freed under it.
+				log("could not give the screen back (" .. tostring(err) .. "); letting go")
+				rt = new_rt()
+				return true
+			end
+		end
+		rt.settle = game.time + SETTLE
 		return false
 	end
-	if now < rt.settle then return false end
-	pcall(call, "GRAPHICS::_DEALLOCATE_RENDER_TARGET", "i32->", rt.id)
+	if game.time < rt.settle then return false end
+	free_rt(rt.id)
 	rt = new_rt()
 	return true
 end
 
+local function free_old_rts()
+	for i = #old_rts, 1, -1 do
+		if game.time >= old_rts[i].free_at then free_rt(table.remove(old_rts, i).id) end
+	end
+end
+
 local function draw_page()
 	local f = frames[#frames]
-	if f and f.seq > open_seq then
+	if f and f.open == open_no then
+		used(f)
 		D.image(f :: any, 0, 0, D.width(), D.height())
 	else
-		D.rect(0, 0, D.width(), D.height(), { 11, 11, 12, 1 })
+		D.rect(0, 0, D.width(), D.height(), { 1, 1, 1, 1 })
 	end
 end
 
@@ -179,7 +249,7 @@ local function render(dt: number)
 	end
 	if rt.id and rt.entity ~= e then
 		if valid(rt.entity) then error("the phone changed") end
-		pcall(call, "GRAPHICS::_DEALLOCATE_RENDER_TARGET", "i32->", rt.id) -- the old handset is gone, and our screen with it
+		table.insert(old_rts, { id = rt.id, free_at = game.time + SETTLE }) -- the old handset is gone: ours goes too, in a while
 		rt = new_rt()
 	end
 	if not rt.id then
@@ -234,7 +304,7 @@ local function close(reason: string)
 	open_app = nil
 	let_go_home()
 	closing = rt.id ~= nil
-	if not closing then drop_frames() end
+	pending = nil
 	block_until = clock() + BLOCK_AFTER
 	for id in calls do calls[id] = nil end
 end
@@ -268,7 +338,8 @@ local function open(id: string)
 	end
 	open_app, opened_at = id, clock()
 	hold_home(apps[id] and apps[id].tile)
-	open_seq, newest_seq = newest_seq, newest_seq
+	open_no += 1
+	pending = nil
 	to_host({ t = "open", app = id })
 	log("opened " .. id)
 end
@@ -352,7 +423,7 @@ vise.events.on(EV_FROM_HOST, function(msg)
 		say_once("fatal:" .. host_why, "Vice Living's phone can't start: " .. host_why)
 	elseif t == "gone" then
 		host_ok = false
-		newest_seq, open_seq = 0, 0 -- a new host counts its frames from 1 again
+		newest_seq = 0 -- a new host counts its frames from 1 again
 		close("the phone host stopped")
 		log("the phone host stopped; see ViceLivingPhone.log in Vice Living's folder")
 	end
@@ -415,7 +486,6 @@ end
 
 -- ---- the tick -------------------------------------------------------------------------------------------------------
 local function tick(dt: number)
-	retry_releases()
 	local now = clock()
 	if status_asked < 0 or (status == nil and now - status_asked > 5) or (status and not status.asi and now - status_asked > 15) then
 		status_asked = now
@@ -436,6 +506,7 @@ local function tick(dt: number)
 		if open_app then close("game not available") end
 		return
 	end
+	local moved = game_moved()
 	local polled = {}
 	for tile, id in tile_app do
 		local n = phone.app_poll(tile) -- always read, so a press while closing is not kept for later
@@ -444,9 +515,11 @@ local function tick(dt: number)
 	if now < block_until then
 		for _, c in BLOCK do call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, c, false) end
 	end
-	if closing and give_back() then
-		closing = false
-		drop_frames() -- only now: the game may have been drawing the last one until the screen went back
+	if moved then
+		retry_releases()
+		if closing and give_back() then closing = false end
+		free_old_rts()
+		if not closing then free_frames() end -- until the screen went back the game may draw the last one
 	end
 	if phone.is_open() then
 		for id in polled do
@@ -468,7 +541,10 @@ local function tick(dt: number)
 			to_host({ t = "reply", id = id, ok = false, v = "no script answered" })
 		end
 	end
-	render(dt)
+	if moved then
+		load_newest()
+		render(dt)
+	end
 end
 
 local last_error = nil
@@ -477,12 +553,6 @@ vise.on_tick(function(dt)
 	if not ok then
 		if open_app then
 			close("error: " .. tostring(err))
-		elseif closing then
-			-- giving the screen back failed: drop our side of it rather than try for ever
-			log("could not give the screen back (" .. tostring(err) .. "); letting go")
-			pcall(call, "GRAPHICS::_DEALLOCATE_RENDER_TARGET", "i32->", rt.id or 0)
-			rt, closing = new_rt(), false
-			drop_frames()
 		elseif err ~= last_error then
 			log(tostring(err))
 		end
@@ -574,9 +644,9 @@ vise.on_unload(function(reason)
 		pcall(vise.gameui.map.row_remove, map_row)
 	end
 	if open_app then close("unloading") end
-	pcall(give_back)
-	drop_frames()
-	retry_releases()
+	-- The handset gets its own screen back; ours isn't freed, as nothing here ticks on to wait until the game is done with
+	-- it (3 MB, on a reload while an app is open). VISE lets the pictures go itself.
+	if not rt.restoring then pcall(give_back) end
 	if reason ~= "shutdown" then
 		for tile in tile_app do pcall(phone.app_remove, tile) end
 		for _, a in apps do

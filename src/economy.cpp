@@ -17,6 +17,7 @@ bool charge(int64_t price, std::string* how);
 std::string cantAfford(int64_t price);
 std::string moneyText(int64_t v);
 std::string payBack(int64_t amount);
+int64_t toBuckMe(int64_t amount);  // how much of it BuckMe took
 }
 namespace biz { int64_t held(); void hold(int64_t amount); int64_t takeHeld(int64_t most); }
 namespace phone { std::string js(const std::string& s); void touch(); }
@@ -175,16 +176,18 @@ bool settle(int64_t amount) {
     if (homes::cantAfford(amount).empty() && homes::charge(amount, &how)) {
         g_state.set("overdue", "0");
         g_state.seti("late", 0);
+        save();  // now: a crash before the next save would charge it again
         util::log("economy: %lld paid (%s)", (long long)amount, how.c_str());
         return true;
     }
     g_state.set("overdue", util::fmt("%lld", (long long)amount));
     g_state.seti("late", g_state.geti("late", 0) + 1);
+    save();
     util::log("economy: %lld can't be paid, overdue for %d days", (long long)amount, g_state.geti("late", 0));
     return false;
 }
 
-void clearOverdue() { load(); g_state.set("overdue", "0"); g_state.seti("late", 0); }
+void clearOverdue() { load(); g_state.set("overdue", "0"); g_state.seti("late", 0); save(); }
 
 int64_t lateFee() {  // 5% a day, for a week at most: it never runs away
     const int64_t o = overdue();
@@ -311,19 +314,19 @@ std::string phoneAct(const std::string& act, const std::string& id) {
             const int64_t due = overdue();
             std::string how;
             if (due <= 0 || !homes::charge(due, &how)) return;
-            clearOverdue(); save();
+            clearOverdue();
             util::notify("Your overdue bills are paid: %s (%s)", homes::moneyText(due).c_str(), how.c_str());
             phone::touch();
         });
         return "Paid " + homes::moneyText(o);
     }
-    if (act == "withdraw") {  // savings into BuckMe: what still doesn't fit goes back into them
+    if (act == "withdraw") {  // savings into BuckMe: what doesn't fit stays in them
         if (biz::held() <= 0) return "Your savings are empty";
         jobs::post("Moving your savings", [] {
-            const int64_t had = biz::takeHeld(biz::held());
+            const int64_t had = biz::held();
             if (had <= 0) return;
-            homes::payBack(had);
-            const int64_t moved = had - biz::held();
+            const int64_t moved = homes::toBuckMe(had);  // paid in first, then taken off: a crash in between loses nothing
+            if (moved > 0) biz::takeHeld(moved);
             util::notify(moved > 0 ? "%s moved out of your savings" : "BuckMe is full: your savings stay where they are", homes::moneyText(moved).c_str());
             phone::touch();
         });

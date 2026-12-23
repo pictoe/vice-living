@@ -23,7 +23,7 @@ namespace bank { bool send(const char* name, const std::string& json); bool link
 #include <atomic>
 extern HMODULE g_module;  // main.cpp
 
-namespace garages { bool frame(double now); void use(bool tap, bool hold); void homeSold(const std::string& homeId); std::string mapMarks(); }  // garages.cpp: at your garage's door
+namespace garages { bool frame(double now); void use(bool tap, bool hold); void homeSold(const std::string& homeId); std::string mapMarks(); std::string yoursWithin(const Vector3& p, float r); }  // garages.cpp: at your garage's door
 
 namespace economy {  // economy.cpp: prices that move, bills, tenants, loans
 int mode(); void setMode(int m); bool tenantsOn(); bool loansOn(); int billsPercent(); int chance(int n);
@@ -39,7 +39,8 @@ namespace phone { bool tripWaiting(); }  // phone.cpp: Look Inside / Go There wa
 namespace pets { struct PetSpot { Vector3 at; Entity e; int index; std::string label, tap, hold; }; std::vector<PetSpot> spots(); void useSpot(int index, bool hold); bool isPet(const Entity& e); }  // pets.cpp
 namespace doors { void tick(double now); bool bizDoorSpot(const Vector3& me, Vector3* at, std::string* label, std::string* tap, std::string* hold, int* place); void toggleBiz(int place); }
 namespace biz { void shiftToggle(int i); bool deliverySpot(const Vector3& me, Vector3* at, std::string* label, std::string* tap); void deliver(); }  // businesses.cpp: delivery shifts
-namespace biz { bool atYourPlace(const Vector3& p); std::string mapMarks(); }
+namespace biz { bool atYourPlace(const Vector3& p); bool ownedNear(const Vector3& p, float r); std::string mapMarks(); }
+namespace homes { bool ownedNear(const Vector3& p, float r); }  // below
 namespace biz { int64_t held(); void hold(int64_t amount); int64_t takeHeld(int64_t most); }  // businesses.cpp: your savings, what BuckMe had no room for
 namespace homes {
 // the keys the prompts name, for the device in use (v1.16, defined by onKey)
@@ -685,6 +686,14 @@ void saveFurniture() {
 // was written by hand, and a hand-written BuckMe can make the game refuse bank transactions (ATM, store purchases charged to
 // BuckMe) until a reload. The old write is kept only for when the game's spending code isn't the expected one.
 std::string refund(int64_t amount);
+// The game took the order to pay, but the balance wasn't seen to drop within a few seconds: that counts as paid. Before, a payment
+// that showed late was taken and the next account was charged as well, or the thing wasn't handed over.
+bool taken(wallet::Result r, bool game, int64_t amount) {
+    if (r == wallet::Result::Ok) return true;
+    if (!game || r != wallet::Result::Unconfirmed) return false;
+    util::log("homes: %lld was taken by the game, but the balance didn't show it yet: counted as paid", (long long)amount);
+    return true;
+}
 bool pay(int64_t price, std::string* how) {
     if (price <= 0) { *how = "free"; return true; }
     int64_t cash = 0, bal[4] = {};
@@ -692,7 +701,7 @@ bool pay(int64_t price, std::string* how) {
     const bool game = wallet::debitSupported();
     if (game ? cash >= price : cash - price >= 1) {
         const wallet::Result r = game ? wallet::debit(wallet::Bucket::Wallet, price) : wallet::set(cash - price);
-        if (r == wallet::Result::Ok) { *how = "paid in cash"; return true; }
+        if (taken(r, game, price)) { *how = "paid in cash"; return true; }
         util::log("homes: cash %lld for %lld: %s; trying BuckMe", (long long)cash, (long long)price, wallet::text(r));
     }
     if (wallet::balances(bal) != wallet::Result::Ok) { *how = "your money can't be read now"; return false; }
@@ -717,9 +726,9 @@ bool pay(int64_t price, std::string* how) {
             return part <= 0 ? wallet::Result::Ok : game ? wallet::debit(from, part) : wallet::set(has - part, nullptr, nullptr, from);
         };
         wallet::Result r = takeFrom(wallet::Bucket::Bank, bank, b);
-        const bool fromBank = r == wallet::Result::Ok;
+        const bool fromBank = taken(r, game, b);
         if (fromBank) r = takeFrom(wallet::Bucket::Wallet, cash, c);
-        if (r != wallet::Result::Ok) {
+        if (!fromBank || !taken(r, game, c)) {
             if (rest > 0) bank::add(rest, "Vice Living: purchase undone");
             if (fromBank && b > 0) refund(b);
             *how = std::string(fromBank ? "cash" : "BuckMe") + " couldn't be charged: " + wallet::text(r);
@@ -733,7 +742,7 @@ bool pay(int64_t price, std::string* how) {
         return true;
     }
     const wallet::Result r = game ? wallet::debit(wallet::Bucket::Bank, price) : wallet::set(bank - price, nullptr, nullptr, wallet::Bucket::Bank);
-    if (r != wallet::Result::Ok) { *how = std::string("BuckMe couldn't be charged: ") + wallet::text(r); return false; }
+    if (!taken(r, game, price)) { *how = std::string("BuckMe couldn't be charged: ") + wallet::text(r); return false; }
     *how = "charged to BuckMe";
     return true;
 }
@@ -742,8 +751,8 @@ bool pay(int64_t price, std::string* how) {
 // that grows with the story, so what really went in is read from the balance, never worked out: the rest goes to the linked
 // Leonida bank account, or into your savings (biz::hold) where there's none. Before v1.19 it was lost without a link.
 // Returns where the money went, for the message: "to BuckMe", "$90,000 to BuckMe, $10,000 to your savings".
-std::string refund(int64_t amount) {
-    if (amount <= 0) return "to BuckMe";
+int64_t intoBuckMe(int64_t amount) {  // as much of it as BuckMe takes; returns how much that was
+    if (amount <= 0) return 0;
     int64_t bal[4] = {}, before = -1, after = -1;
     if (wallet::balances(bal) == wallet::Result::Ok) before = bal[1];
     wallet::Result r = wallet::Result::Ok;
@@ -756,14 +765,19 @@ std::string refund(int64_t amount) {
     } else {
         r = wallet::Result::NotReady;
     }
+    if (r != wallet::Result::Ok) util::log("homes: BuckMe deposit of %lld: %s", (long long)amount, wallet::text(r));
     WAIT(r == wallet::Result::Unconfirmed ? 1500 : 300);  // the balance follows a moment after the deposit
     if (wallet::balances(bal) == wallet::Result::Ok) after = std::max(after, bal[1]);
-    const int64_t got = before < 0 || after < 0 ? (r == wallet::Result::Ok ? amount : 0) : std::min(amount, std::max<int64_t>(0, after - before)), rest = amount - got;
+    return before < 0 || after < 0 ? (r == wallet::Result::Ok ? amount : 0) : std::min(amount, std::max<int64_t>(0, after - before));
+}
+std::string refund(int64_t amount) {
+    if (amount <= 0) return "to BuckMe";
+    const int64_t got = intoBuckMe(amount), rest = amount - got;
     if (rest <= 0) return "to BuckMe";
     const bool linked = bank::linked();
     if (linked) bank::add(rest, "Vice Living");  // what the bank doesn't book now it keeps and tries again
     else biz::hold(rest);
-    util::log("homes: BuckMe took %lld of %lld (%s), %lld to %s", (long long)got, (long long)amount, wallet::text(r), (long long)rest, linked ? "the bank" : "savings");
+    util::log("homes: BuckMe took %lld of %lld, %lld to %s", (long long)got, (long long)amount, (long long)rest, linked ? "the bank" : "savings");
     const std::string where = linked ? "to the bank" : "to your savings";
     return got > 0 ? money(got) + " to BuckMe, " + money(rest) + " " + where : where;
 }
@@ -1598,14 +1612,14 @@ void sell(int i) {
         std::string how;
         if (left < 0 && !pay(-left, &how)) return util::notify("Can't sell %s: its loan is %s more than it brings in, and you can't cover that", h.label.c_str(), money(-left).c_str());
         if (owe > 0) economy::closeLoan("home", h.id);
-        if (fixer(h) && condition(h) >= 100) economy::noteFlip(h.id);
+        if (!g_ini.get("done." + h.id).empty()) economy::noteFlip(h.id);  // bought as a fixer-upper, repaired or not
         for (size_t k = g_pieces.size(); k-- > 0;)
             if (g_pieces[k].home == h.id) { game::deleteEntity(g_pieces[k].e); g_pieces.erase(g_pieces.begin() + long(k)); }
         saveFurniture();
         const int64_t safe = _atoi64(g_ini.get("safe." + h.id, "0").c_str());
-        const std::string where = left > 0 ? refund(left) : "to BuckMe";
         for (const char* k : {"own.", "paid.", "fixer.", "cond.", "done.", "safe.", "door.", "safeat.", "rent.", "ask.", "empty.", "late."}) g_ini.set(std::string(k) + h.id, "");
-        saveIni();
+        saveIni();  // no longer yours before the money comes: it can't be sold twice
+        const std::string where = left > 0 ? refund(left) : "to BuckMe";
         clearHomeThings(h.id);
         dropBlip(h);
         updateBlips();
@@ -2021,9 +2035,14 @@ bool otherMenuOpen() {
     static HMODULE km = nullptr, cm = nullptr;
     static int (*kero)() = nullptr, (*creator)() = nullptr;
     const HMODULE k = GetModuleHandleW(L"Kerosene.asi"), c = GetModuleHandleW(L"CharacterCreator.asi");
-    if (k != km) km = k, kero = k ? reinterpret_cast<int (*)()>(reinterpret_cast<void*>(GetProcAddress(k, "KeroseneMenuOpen"))) : nullptr;
+    if (k != km) g_keroOpen = false, km = k, kero = k ? reinterpret_cast<int (*)()>(reinterpret_cast<void*>(GetProcAddress(k, "KeroseneMenuOpen"))) : nullptr;
     if (c != cm) cm = c, creator = c ? reinterpret_cast<int (*)()>(reinterpret_cast<void*>(GetProcAddress(c, "CreatorMenuOpen"))) : nullptr;
-    if (!k) g_keroOpen = false;  // gone with its menu open: nobody will say it closed
+    // A menu that goes away while it's open never says it closed, so the note above goes with its module. ViceMenu has
+    // no known file name here: its note only holds while the menu bus that told us is still the same one.
+    static HMODULE bus = nullptr;
+    HMODULE b = GetModuleHandleW(L"ViceHook.dll");
+    if (!b) b = GetModuleHandleW(L"ViceHook.asi");
+    if (b != bus) bus = b, g_viceOpen = false;
     return g_keroOpen || g_viceOpen || (kero && askMenu(kero)) || (creator && askMenu(creator));
 }
 // D-pad right, or E (the game's own binding for D-pad right). Not with LB or RB held (the mods' combos), not with Ctrl or
@@ -4092,55 +4111,84 @@ void onKey(DWORD key, BOOL wasDown, BOOL isUp) {
         if (util::now() - g_keyDownAt < 0.7) g_tapQueued = true;
     }
 }
-// At your own home (inside it, or on its lot within 25 m of the front door) the game may still take you for a trespasser
-// and call the police (seen at a trailer: three stars, then shot on the porch). A wanted level that starts there is cleared;
-// one you bring home with you stays.
+// Where you are, if it's your own: inside a home of yours or on its lot (25 m of the front door), at a business of yours
+// (staff-only rooms too, v1.16, issue #9), in a garage of yours or within 30 m of it. "" anywhere else.
+std::string yourPlace(const Vector3& p) {
+    for (const Home& h : g_homes)
+        if (owned(h) && game::dist(p, h.origin) < 40.f && (insideHome(h, p) || game::dist(p, h.origin) < 25.f)) return h.label;
+    if (biz::atYourPlace(p)) return "your business";
+    return garages::yoursWithin(p, 30.f);
+}
+// At your own place the game may still take you for a trespasser and call the police (seen at a trailer: three stars, then
+// shot on the porch; issue #9: a garage in a guarded yard). A wanted level that starts there is cleared. One you bring with
+// you stays (from more than 120 m off: the yard round a garage counts as arriving), and so does one you earned: you shot, dragged a driver out or hurt someone in the last minute (looked for
+// within 250 m of your places). homes.ini guards_leave_you=0: off, as with the guards below.
+int wantedLevel() { return PLAYER::GET_PLAYER_WANTED_LEVEL(game::me()); }  // by ped: with the player's index it always says 0 (seen with two stars up)
+double g_shotAt = -1e9, g_crimeAt = -1e9;  // you last fired a gun; you last fired, dragged a driver out or hurt someone
 void homeWanted(double now) {
-    static double next = 0;
-    static bool atHome = false;
+    static double next = 0, nextHurt = 0, wantedAt = -1e9;
+    static bool wasAround = false;
     static int arrived = 0;
+    const Ped self = game::me();
+    if (PED::IS_PED_SHOOTING(self)) g_shotAt = g_crimeAt = now;
+    if (PED::IS_PED_JACKING(self)) g_crimeAt = now;
     if (now < next) return;
     next = now + 0.5;
-    const Vector3 me = game::coords(game::me());
-    bool here = false;
-    for (const Home& h : g_homes)
-        if (owned(h) && game::dist(me, h.origin) < 40.f && (insideHome(h, me) || game::dist(me, h.origin) < 25.f)) { here = true; break; }
-    if (!here && biz::atYourPlace(me)) here = true;  // a business of yours, staff-only rooms too (v1.16, issue #9)
-    const int lv = vh::invoke<int>(0xF6740262543ACD06ull, game::player());  // GET_PLAYER_WANTED_LEVEL: the player's index, not the ped
-    if (here && !atHome) arrived = lv;
-    atHome = here;
-    if (!here) return;
-    if (lv > arrived && arrived == 0) {
-        util::log("homes: wanted level %d at your own home: cleared", lv);
-        vh::invoke<void>(0x6D738559B1B46693ull, game::player());  // CLEAR_PLAYER_WANTED_LEVEL, by index and by ped (Kerosene does both)
-        PLAYER::CLEAR_PLAYER_WANTED_LEVEL(game::me());
-    } else if (lv < arrived) {
-        arrived = lv;
+    if (g_ini.geti("guards_leave_you", 1) != 1) { wasAround = false; return; }
+    const Vector3 me = game::coords(self);
+    const std::string place = yourPlace(me);
+    const bool here = !place.empty();
+    if (now >= nextHurt) {
+        nextHurt = now + 1.0;
+        if (here || ownedNear(me, 250.f) || biz::ownedNear(me, 250.f) || !garages::yoursWithin(me, 250.f).empty())
+            for (const Ped& p : game::nearbyPeds(60.f, 40))
+                if (ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(p, self, TRUE, FALSE)) { g_crimeAt = now; break; }
     }
+    const int lv = wantedLevel();
+    const bool around = here || ownedNear(me, 120.f) || biz::ownedNear(me, 120.f) || !garages::yoursWithin(me, 120.f).empty();
+    if (around && !wasAround) arrived = lv;
+    wasAround = around;
+    if (lv > 0) wantedAt = now;
+    if (lv == 0 && arrived > 0 && now - wantedAt > 60.0) arrived = 0;  // you lost the police a minute ago: a new level is judged afresh
+    if (around && lv > 0 && arrived == 0 && now - g_crimeAt < 60.0 && !here) arrived = lv;  // earned in the street outside: it stays
+    if (!here || lv == 0 || arrived > 0) return;
+    if (now - g_crimeAt < 60.0) {
+        arrived = lv;
+        util::log("homes: wanted level %d at %s stays: you shot, dragged a driver out or hurt someone %.0f s ago", lv, place.c_str(), now - g_crimeAt);
+        return;
+    }
+    util::log("homes: wanted level %d at %s, just for being there (trespassing %d): cleared", lv, place.c_str(),
+              vh::invoke<BOOL>(0xC5A271146D698CDFull, self, 0) ? 1 : 0);
+    vh::invoke<void>(0x6D738559B1B46693ull, game::player());  // CLEAR_PLAYER_WANTED_LEVEL, by index and by ped (Kerosene does both)
+    PLAYER::CLEAR_PLAYER_WANTED_LEVEL(self);
 }
 // Private security around gated homes takes you for an intruder and goes after you, at a home you own or came to look at
-// (issue #9). Near one of those, anyone who isn't police or part of a mission stops chasing you, as long as you started
-// nothing: not after you fired a gun in the last minute, hurt them, or while you're wanted. homes.ini guards_leave_you=0: off.
+// (issue #9), or at a garage of yours in a guarded yard. Near one of those, anyone who isn't police or part of a mission
+// stops chasing you, as long as you started nothing: not after you fired a gun in the last minute, hurt them, or while
+// you're wanted. homes.ini guards_leave_you=0: off.
 void calmGuards(double now) {
-    static double next = 0, shotAt = -1e9;
+    static double next = 0;
     static std::vector<Ped> calmed;  // told to ignore what goes on around them, until you leave or start something
     static std::string at;
     const Ped me = game::me();
-    if (PED::IS_PED_SHOOTING(me)) shotAt = now;
     if (now < next) return;
     next = now + 0.5;
     const Vector3 pos = game::coords(me);
     const Home* site = nullptr;
-    if (g_ini.geti("guards_leave_you", 1) == 1 && now - shotAt > 60.0 && vh::invoke<int>(0xF6740262543ACD06ull, game::player()) == 0)
+    std::string yard;  // the garage of yours here, when no home of yours is
+    if (g_ini.geti("guards_leave_you", 1) == 1 && now - g_shotAt > 60.0 && wantedLevel() == 0) {
         for (const Home& h : g_homes) {
             const float d = game::dist(pos, h.origin);
             if (d < (owned(h) ? 120.f : 50.f) && (!site || owned(h))) site = &h;
         }
-    if (!site) {
+        if (!site || !owned(*site)) yard = garages::yoursWithin(pos, 120.f);
+    }
+    if (!site && yard.empty()) {
         for (const Ped& p : calmed) if (ENTITY::DOES_ENTITY_EXIST(p)) PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, FALSE);
         calmed.clear(), at.clear();
         return;
     }
+    const std::string label = yard.empty() ? site->label : yard, spot = yard.empty() ? site->id : yard;
     for (const Ped& p : game::nearbyPeds(60.f, 40)) {
         const engine::Handle h = toHandle(p);
         if (!engine::ped::inCombatWith(h, toHandle(me)) || engine::ped::isPlayer(h) || !engine::ped::isHuman(h) || engine::ped::isDown(h)) continue;
@@ -4150,8 +4198,9 @@ void calmGuards(double now) {
         if (std::find(calmed.begin(), calmed.end(), p) == calmed.end()) calmed.push_back(p);
         if (calmed.size() > 40) calmed.erase(calmed.begin());
         util::log("homes: guards: model %08X, group %08X came after you near %s: called off", unsigned(ENTITY::GET_ENTITY_MODEL(p)),
-                  unsigned(vh::invoke<uint32_t>(0x9D26A0FB82422FB7ull, p)), site->label.c_str());
-        if (at != site->id) at = site->id, util::notify(owned(*site) ? "Security knows you live here" : "Security lets you look around");
+                  unsigned(vh::invoke<uint32_t>(0x9D26A0FB82422FB7ull, p)), label.c_str());
+        if (at != spot)
+            at = spot, util::notify(!yard.empty() ? "Security knows your garage is here" : owned(*site) ? "Security knows you live here" : "Security lets you look around");
     }
 }
 namespace {
@@ -5238,6 +5287,15 @@ std::string lab(const std::string& sub, const std::string& arg) {
             for (size_t k = 0; k < v.size() && k < 14; ++k) o += "; " + v[k].second;
             return o;
         }
+        if (arg.rfind("stars", 0) == 0) {  // stars N [index]: the wanted level raised to N, as a restricted area does (by your ped, or by player index)
+            const int n = arg.size() > 6 ? std::clamp(atoi(arg.c_str() + 6), 1, 5) : 1;
+            if (arg.find("index") != std::string::npos) vh::invoke<void>(0x88C97E5E37D82C5Full, game::player(), n);  // VI_RAISE_PLAYER_WANTED_LEVEL
+            else vh::invoke<void>(0x88C97E5E37D82C5Full, me, n);
+            const std::string place = yourPlace(game::coords(me));
+            const double ago = util::now() - g_crimeAt;
+            return util::fmt("asked for %d; wanted %d now; at your place: %s; last crime %s", n, wantedLevel(),
+                             place.empty() ? "no" : place.c_str(), ago > 1e8 ? "none" : util::fmt("%.0f s ago", ago).c_str());
+        }
         static const struct { uint64_t hash; const char* name; } kIgnore[] = {
             {0x3C5C1656AED113D2ull, "law ignore"}, {0xE34DDDDEB5DCE9F9ull, "ambient law ignore"}, {0x8A9EF83DB9739893ull, "force law ignore"},
             {0x3DB4761858FD0535ull, "all law ignore"}, {0x7B8DBF7F6AEE79EDull, "suppress reactions"}, {0xC1633965659D7DBAull, "peds ignore crimes"},
@@ -5252,7 +5310,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
         }
         o += "trespassing";
         for (int k = 0; k < 4; ++k) o += util::fmt(" %d", vh::invoke<BOOL>(0xC5A271146D698CDFull, me, k) ? 1 : 0);
-        return o + util::fmt("; threatened %d; wanted %d", vh::invoke<BOOL>(0x6B0928717A6B6325ull, me) ? 1 : 0, vh::invoke<int>(0xF6740262543ACD06ull, game::player()));
+        return o + util::fmt("; threatened %d; wanted %d", vh::invoke<BOOL>(0x6B0928717A6B6325ull, me) ? 1 : 0, wantedLevel());
     }
     if (sub == "where") {
         const int i = homeYouAreIn();
@@ -5295,6 +5353,7 @@ Ped partnerAround(float within) {
 std::string partnerLabel() { return partnerName(); }
 bool fixersOn() { return g_fixers; }  // the phone's "Fixer-Uppers" button
 void refundBank(int64_t amount) { refund(amount); }
+int64_t toBuckMe(int64_t amount) { return intoBuckMe(amount); }
 std::string payBack(int64_t amount) { return refund(amount); }  // the same, and says where it went ("to BuckMe")
 std::string moneyText(int64_t v) { return money(v); }
 bool payFor(int64_t price, std::string* how) { return pay(price, how); }  // for clothes.cpp
@@ -5440,7 +5499,7 @@ void day(int64_t* rent, int64_t* bills, std::vector<std::string>* news) {
         } else if (roll < leave + 70) {
             const int64_t cost = r / 2 / 10 * 10;
             *rent += r, *bills += cost;
-            news->push_back("Something broke at " + h.label + ": the repair cost you " + money(cost));
+            news->push_back("Something broke at " + h.label + ". The repair is " + money(cost));
         } else *rent += r;
     }
     if (changed) saveIni();
