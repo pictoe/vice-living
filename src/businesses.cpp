@@ -5,6 +5,7 @@
 // hold goes to your savings. Kept in Kerosene\businesses.ini: own.<id>=1, paid.<id>, uncollected, lastday.
 #include <set>
 #include "kerosene.h"
+#include "labels.h"
 // bank.cpp: the link to Leonida Account
 namespace bank { bool linked(); bool allIncome(); bool add(int64_t, const std::string&); }
 #include <functional>
@@ -320,7 +321,19 @@ float groundUnder(const Place& p) {
     return end[2];
 }
 
-// Owned places get the same blip as a home for sale (style and icon as homes.cpp uses them), once their height is known.
+uint32_t iconOf(const Place& p) {
+    if (p.category == "Gas Stations") return labels::kPump;
+    if (p.category == "Food & Drink") return labels::kCutlery;
+    if (p.category == "Entertainment & Leisure") return labels::kCocktail;
+    if (p.category == "Hotels & Motels") return labels::house();
+    if (p.category == "Services") {
+        const std::string n = util::lower(p.name);
+        for (const char* w : {"auto", "car ", "cars", "motor", "tire", "repair", "garage", "body shop", "custom"})
+            if (n.find(w) != std::string::npos) return labels::kCarKey;
+    }
+    return labels::kBasket;
+}
+// Owned places are green like your homes, those for sale white and smaller; they go up once their height is known.
 void updateBlips() {
     if (!engine::blips::available()) return;
     for (Place& p : g_all) {
@@ -331,9 +344,10 @@ void updateBlips() {
         if (!want) { if (p.blip) engine::blips::remove(p.blip), p.blip = 0; continue; }
         if (knownZ(p) == 0.f) learnZ(p, groundUnder(p));
         if (!p.blip && knownZ(p) != 0.f) {
-            p.blip = engine::blips::addAt(engine::Vec3{p.at.x, p.at.y, knownZ(p)}, util::joaat("blip_style_store"));
-            engine::blips::setIcon(p.blip, util::joaat("blip_app_property"));
+            p.blip = engine::blips::addAt(engine::Vec3{p.at.x, p.at.y, knownZ(p)}, util::joaat(owned(p) ? "blip_style_safehouse" : "blip_style_store"));
+            engine::blips::setIcon(p.blip, iconOf(p));
             engine::blips::setScale(p.blip, owned(p) ? 0.8f : 0.6f);
+            labels::nameBlip(p.blip, "place_" + p.id, owned(p) ? p.name : p.name + " (for sale)", !owned(p));
         }
     }
 }
@@ -701,6 +715,14 @@ void placePage(ui::Menu& m) {
 }
 
 }  // namespace
+
+// Your businesses' markers, for the "Vice Living" section of the map's list (homes.cpp sends it)
+std::string mapMarks() {
+    std::string s;
+    for (const Place& p : g_all)
+        if (p.blip && p.blipMine) s += labels::mark(p.blip, iconOf(p));
+    return s;
+}
 
 // Your savings (v1.19): money BuckMe had no room for. It pays for things too, and can be moved back (economy.cpp withdraw).
 int64_t held() { if (!g_loaded) load(); return std::max<int64_t>(0, uncollected()); }

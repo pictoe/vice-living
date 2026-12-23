@@ -10,6 +10,7 @@
 //    gone. Drive in and stop: E parks it there. On foot, E takes a car out inside the garage, facing the open door.
 // State: garages.ini (own.<id>=1, paid.<id>, door.<id>=x,y,z,heading). The cars: garage.txt's tenth column.
 #include "kerosene.h"
+#include "labels.h"
 #include "doors.h"
 #include <map>
 
@@ -228,8 +229,9 @@ void updateBlips() {
         if (!g.blip) {
             g.blipMine = mine;
             g.blip = engine::blips::addAt(toVec3(centre(g)), util::joaat(mine ? "blip_style_safehouse" : "blip_style_store"));
-            engine::blips::setIcon(g.blip, util::joaat("blip_car"));
+            engine::blips::setIcon(g.blip, labels::garage());
             if (!mine) engine::blips::setScale(g.blip, 0.7f);
+            labels::nameBlip(g.blip, "garage_" + g.id, mine ? g.label : g.label + " (for sale)", !mine);
         }
     }
 }
@@ -361,6 +363,14 @@ void takeOut(const Here h, int car) {
 }
 
 }  // namespace
+
+// Your garages' markers, as biz::mapMarks
+std::string mapMarks() {
+    std::string s;
+    for (const Garage& g : g_all)
+        if (g.blip && g.blipMine) s += labels::mark(g.blip, labels::garage());
+    return s;
+}
 
 // UI fiber, every frame (from homes::frame, which hands over E / D-pad right): true while a garage's door has the key.
 bool frame(double now) {

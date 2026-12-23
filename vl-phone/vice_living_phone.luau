@@ -18,12 +18,13 @@
 -- * A tile VISE refuses (a closed phone answers "unavailable" on some versions) is asked for again, and a phone host
 --   that stopped is started again on the next tile press.
 -- * Anything that keeps the apps from working is said on screen once, not only in a log.
+-- * It also gives what you own its own section in the map's list (issue #9, v1.19; needs VISE 0.9.8, else nothing changes).
 
 local D = require("ui_kit_draw")
 local N = vise.native
 local phone = vise.gameui.phone
 
-local VERSION = "1.16"
+local VERSION = "1.19"
 local W, H = 690, 1206
 local RT_FORMAT = 28 -- what Palmshift and vise-trailer allocate with
 local KEEP_FRAMES = 2 -- frames kept loaded behind the newest
@@ -489,7 +490,89 @@ vise.on_tick(function(dt)
 	end
 end)
 
+-- ---- the map's list: "Vice Living" (issue #9) -----------------------------------------------------------------------
+-- ViceLiving.asi puts the markers up and names them; it says which are yours here, and they move to a row of their own.
+local EV_PLACES = "vice_living.map.places"
+local MAP_STYLE = vise.joaat("blip_style_safehouse")
+local map_row = nil -- our row; false: this VISE has none
+local map_styles = {} -- icon -> style in our row
+local map_todo, map_done = {}, {} -- marker -> "icon:name" (icon 0: it only gets its name)
+local map_names = {} -- words -> the label VISE gave us for them; false: it has none
+local map_parts = {}
+
+local function map_style(icon: number)
+	if map_row == nil then
+		local m = vise.gameui.map
+		if not (m and m.row_add and m.style_add) then
+			map_row = false
+			return nil
+		end
+		local row, err = m.row_add("vl_places", { label = "Vice Living", image = "vl_map_homes.png", glyph = true })
+		map_row = row or false
+		log(row and "the map's list has a Vice Living section" or ("no section in the map's list: " .. tostring(err)))
+	end
+	if not map_row then return nil end
+	if map_styles[icon] == nil then
+		map_styles[icon] = vise.gameui.map.style_add(string.format("vl_%08x", icon), { parent = MAP_STYLE, sprite = icon, category = map_row }) or false
+	end
+	return map_styles[icon] or nil
+end
+
+vise.events.on(EV_PLACES, function(msg)
+	if type(msg) ~= "table" or type(msg.list) ~= "string" then return end
+	if msg.part == 1 then map_parts = {} end
+	map_parts[msg.part] = msg.list
+	local all = {}
+	for i = 1, msg.of do
+		if not map_parts[i] then return end
+		for id, what in string.gmatch(map_parts[i], "(%-?%d+):(%d+:[^;]*);") do all[tonumber(id)] = what end
+	end
+	map_parts = {}
+	map_todo = {}
+	for id in map_done do
+		if not all[id] then map_done[id] = nil end
+	end
+	for id, what in all do
+		if map_done[id] ~= what then map_todo[id] = what end
+	end
+end)
+
+local function set_marker(id: number, style: number, icon: number)
+	call("MAP::_BLIP_SET_STYLE", "i32,u32->", id, style)
+	call("MAP::SET_BLIP_SPRITE", "i32,u32,b->", id, icon, true)
+end
+-- What the marker says. A label the game doesn't know shows as a blank, so only one VISE gave us is ever used.
+local function name_marker(id: number, words: string)
+	if words == "" then return end
+	if map_names[words] == nil then
+		local g = vise.gameui
+		local ok, hash = pcall(function() return g.text_key(words) end)
+		map_names[words] = ok and type(hash) == "number" and hash ~= 0 and hash or false
+	end
+	if map_names[words] then call("MAP::_BLIP_SET_TEXT_BY_HASH", "i32,u32->", id, map_names[words]) end
+end
+vise.on_tick(function()
+	local id, what = next(map_todo)
+	if not id then return end
+	map_todo[id] = nil -- one a tick, once: a marker that fails stays where the game had it
+	local ok, err = pcall(function()
+		local icon, words = string.match(what, "^(%d+):(.*)$")
+		icon = tonumber(icon)
+		local style = icon ~= 0 and map_row ~= false and map_style(icon)
+		if style then set_marker(id, style, icon) end
+		name_marker(id, words)
+	end)
+	if ok then map_done[id] = what else log("map marker: " .. tostring(err)) end
+end)
+
 vise.on_unload(function(reason)
+	if reason ~= "shutdown" and map_row then
+		for id, what in map_done do
+			local icon = tonumber(string.match(what, "^%d+"))
+			if icon ~= 0 then pcall(set_marker, id, MAP_STYLE, icon) end
+		end
+		pcall(vise.gameui.map.row_remove, map_row)
+	end
 	if open_app then close("unloading") end
 	pcall(give_back)
 	drop_frames()

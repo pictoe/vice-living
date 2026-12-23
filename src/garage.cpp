@@ -16,6 +16,7 @@
 // garages.cpp)|wrecked (1)
 #include "kerosene.h"
 #include "doors.h"
+#include "labels.h"
 
 namespace garages { std::string labelOf(const std::string& id); }  // garages.cpp
 namespace vehicles {  // vehspot.cpp
@@ -550,6 +551,7 @@ void updateBlips(const Vehicle& mine) {
         if (!c.blip) {
             c.blip = engine::blips::addAt(toVec3(at), util::joaat("blip_style_personal_vehicle"));
             if (c.blip) engine::blips::setIcon(c.blip, util::joaat("blip_car"));
+            labels::nameBlip(c.blip, "car_" + c.name, c.name);  // two of the same car share one label
         } else {
             engine::blips::moveTo(c.blip, toVec3(at));
         }

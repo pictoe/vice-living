@@ -12,16 +12,18 @@
 #include "kerosene.h"
 #include "doors.h"
 // bank.cpp: the link to Leonida Account
-namespace bank { bool linked(); int64_t balance(); int64_t take(int64_t, const std::string&, std::string*); bool add(int64_t, const std::string&); }
+namespace bank { bool send(const char* name, const std::string& json); bool linked(); int64_t balance(); int64_t take(int64_t, const std::string&, std::string*); bool add(int64_t, const std::string&); }
 #include "keys.h"
+#include "labels.h"
 #include <cmath>
 #include <algorithm>
 #include <map>
 #include <functional>
 #include <set>
 #include <atomic>
+extern HMODULE g_module;  // main.cpp
 
-namespace garages { bool frame(double now); void use(bool tap, bool hold); void homeSold(const std::string& homeId); }  // garages.cpp: at your garage's door
+namespace garages { bool frame(double now); void use(bool tap, bool hold); void homeSold(const std::string& homeId); std::string mapMarks(); }  // garages.cpp: at your garage's door
 
 namespace economy {  // economy.cpp: prices that move, bills, tenants, loans
 int mode(); void setMode(int m); bool tenantsOn(); bool loansOn(); int billsPercent(); int chance(int n);
@@ -37,7 +39,7 @@ namespace phone { bool tripWaiting(); }  // phone.cpp: Look Inside / Go There wa
 namespace pets { struct PetSpot { Vector3 at; Entity e; int index; std::string label, tap, hold; }; std::vector<PetSpot> spots(); void useSpot(int index, bool hold); bool isPet(const Entity& e); }  // pets.cpp
 namespace doors { void tick(double now); bool bizDoorSpot(const Vector3& me, Vector3* at, std::string* label, std::string* tap, std::string* hold, int* place); void toggleBiz(int place); }
 namespace biz { void shiftToggle(int i); bool deliverySpot(const Vector3& me, Vector3* at, std::string* label, std::string* tap); void deliver(); }  // businesses.cpp: delivery shifts
-namespace biz { bool atYourPlace(const Vector3& p); }
+namespace biz { bool atYourPlace(const Vector3& p); std::string mapMarks(); }
 namespace biz { int64_t held(); void hold(int64_t amount); int64_t takeHeld(int64_t most); }  // businesses.cpp: your savings, what BuckMe had no room for
 namespace homes {
 // the keys the prompts name, for the device in use (v1.16, defined by onKey)
@@ -778,10 +780,38 @@ void updateBlips() {
         if (!h.blip) h.blipMine = mine;
         if (!h.blip) {
             h.blip = engine::blips::addAt(toVec3(centre(h)), util::joaat(mine ? "blip_style_safehouse" : "blip_style_store"));
-            engine::blips::setIcon(h.blip, util::joaat(mine ? "blip_safehouse" : "blip_app_property"));
+            engine::blips::setIcon(h.blip, labels::house());
             if (!mine) engine::blips::setScale(h.blip, 0.7f);
+            labels::nameBlip(h.blip, "home_" + h.id, mine ? h.label : h.label + " (for sale)", !mine);
         }
     }
+}
+// What you own, for the "Vice Living" section of the map's list: sent when it changes, and now and then for a script that
+// was loaded again. Without VISE 0.9.8 nobody listens and the markers stay in the game's own lists.
+void sendMapSection(double now) {
+    static std::string s_sent;
+    static double s_at = -100;
+    std::string all;
+    for (const Home& h : g_homes)
+        if (h.blip && h.blipMine) all += labels::mark(h.blip, labels::house());
+    all += garages::mapMarks() + biz::mapMarks();
+    const std::string mine = ";" + all;  // the rest only gets its name: places for sale you asked to see, your parked cars
+    for (auto it = labels::names().begin(); it != labels::names().end();) {
+        if (!engine::blips::exists(it->first)) { it = labels::names().erase(it); continue; }
+        if (mine.find(";" + std::to_string(it->first) + ":") == std::string::npos) all += labels::mark(it->first, 0);
+        ++it;
+    }
+    if (all == s_sent && now - s_at < 15.0) return;
+    s_sent = all, s_at = now;
+    const size_t kPart = 25;  // markers in one message: small ones, whatever you own
+    std::vector<std::string> parts(1);
+    size_t n = 0;
+    for (size_t p = 0, e; (e = all.find(';', p)) != std::string::npos; p = e + 1) {
+        if (n && n % kPart == 0) parts.emplace_back();
+        parts.back() += all.substr(p, e + 1 - p), ++n;
+    }
+    for (size_t i = 0; i < parts.size(); ++i)
+        bank::send("vice_living.map.places", util::fmt("{\"part\":%d,\"of\":%d,\"list\":\"%s\"}", int(i) + 1, int(parts.size()), parts[i].c_str()));
 }
 void dropBlip(Home& h) { if (h.blip) engine::blips::remove(h.blip); }
 
@@ -1864,7 +1894,7 @@ void tick(double now) {
         if (game::exists(p) && p != me && !ENTITY::IS_ENTITY_VISIBLE(p)) ENTITY::SET_ENTITY_VISIBLE(p, TRUE);
     }
     static double blipsAt = 0;
-    if (now - blipsAt > 5.0) blipsAt = now, updateBlips();
+    if (now - blipsAt > 5.0) blipsAt = now, updateBlips(), sendMapSection(now);
     const Vector3 at = game::coords(me);
     // Your home is yours: passers-by the street put inside (population 1-5, GTA's random kinds) are sent off. Never a
     // story character, a scene's cast, your partner or anyone Kerosene made.
@@ -1962,13 +1992,39 @@ int askMenu(int (*f)()) {
     return f();
 #endif
 }
+// Other menus say on ViceHook's event bus when they open and close: Kerosene 0.13.4 and newer (it has no KeroseneMenuOpen,
+// that's our own fork's), and ViceHook's own ViceMenu. Without this, D-pad right in Kerosene's menu also pressed the prompt
+// behind it (found 2026-12-23 with 0.14.5). Looked up while running: a ViceHook older than 0.12 has no bus.
+std::atomic<bool> g_keroOpen{false}, g_viceOpen{false};
+void onMenuEvent(const char* name, const char*, void* ctx) {
+    const bool open = name && std::strstr(name, "menu_opened");
+    if (static_cast<std::atomic<bool>*>(ctx)->exchange(open) != open) util::log("homes: %s (%s)", open ? "another menu is open: prompts wait" : "the other menu closed", name);
+}
+void watchMenus() {  // script thread, once
+    static bool done = false;
+    if (done) return;
+    done = true;
+    using Sub = int (*)(HMODULE, const char*, void (*)(const char*, const char*, void*), void*);
+    Sub sub = nullptr;
+    for (const wchar_t* n : {L"ViceHook.dll", L"ViceHook.asi"})
+        if (HMODULE m = GetModuleHandleW(n); m && !sub) sub = reinterpret_cast<Sub>(reinterpret_cast<void*>(GetProcAddress(m, "eventSubscribe")));
+    int ok = 0;
+    if (sub) {
+        ok += sub(g_module, "kerosene.menu_opened", onMenuEvent, &g_keroOpen) > 0;
+        ok += sub(g_module, "kerosene.menu_closed", onMenuEvent, &g_keroOpen) > 0;
+        ok += sub(g_module, "menu_opened", onMenuEvent, &g_viceOpen) > 0;
+        ok += sub(g_module, "menu_closed", onMenuEvent, &g_viceOpen) > 0;
+    }
+    util::log("homes: other menus: %s", ok == 4 ? "they tell us when they open" : sub ? "the event bus said no" : "no event bus in this ViceHook");
+}
 bool otherMenuOpen() {
     static HMODULE km = nullptr, cm = nullptr;
     static int (*kero)() = nullptr, (*creator)() = nullptr;
     const HMODULE k = GetModuleHandleW(L"Kerosene.asi"), c = GetModuleHandleW(L"CharacterCreator.asi");
     if (k != km) km = k, kero = k ? reinterpret_cast<int (*)()>(reinterpret_cast<void*>(GetProcAddress(k, "KeroseneMenuOpen"))) : nullptr;
     if (c != cm) cm = c, creator = c ? reinterpret_cast<int (*)()>(reinterpret_cast<void*>(GetProcAddress(c, "CreatorMenuOpen"))) : nullptr;
-    return (kero && askMenu(kero)) || (creator && askMenu(creator));
+    if (!k) g_keroOpen = false;  // gone with its menu open: nobody will say it closed
+    return g_keroOpen || g_viceOpen || (kero && askMenu(kero)) || (creator && askMenu(creator));
 }
 // D-pad right, or E (the game's own binding for D-pad right). Not with LB or RB held (the mods' combos), not with Ctrl or
 // Alt, not while the phone is out or another mod's menu is open.
@@ -4062,6 +4118,42 @@ void homeWanted(double now) {
         arrived = lv;
     }
 }
+// Private security around gated homes takes you for an intruder and goes after you, at a home you own or came to look at
+// (issue #9). Near one of those, anyone who isn't police or part of a mission stops chasing you, as long as you started
+// nothing: not after you fired a gun in the last minute, hurt them, or while you're wanted. homes.ini guards_leave_you=0: off.
+void calmGuards(double now) {
+    static double next = 0, shotAt = -1e9;
+    static std::vector<Ped> calmed;  // told to ignore what goes on around them, until you leave or start something
+    static std::string at;
+    const Ped me = game::me();
+    if (PED::IS_PED_SHOOTING(me)) shotAt = now;
+    if (now < next) return;
+    next = now + 0.5;
+    const Vector3 pos = game::coords(me);
+    const Home* site = nullptr;
+    if (g_ini.geti("guards_leave_you", 1) == 1 && now - shotAt > 60.0 && vh::invoke<int>(0xF6740262543ACD06ull, game::player()) == 0)
+        for (const Home& h : g_homes) {
+            const float d = game::dist(pos, h.origin);
+            if (d < (owned(h) ? 120.f : 50.f) && (!site || owned(h))) site = &h;
+        }
+    if (!site) {
+        for (const Ped& p : calmed) if (ENTITY::DOES_ENTITY_EXIST(p)) PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, FALSE);
+        calmed.clear(), at.clear();
+        return;
+    }
+    for (const Ped& p : game::nearbyPeds(60.f, 40)) {
+        const engine::Handle h = toHandle(p);
+        if (!engine::ped::inCombatWith(h, toHandle(me)) || engine::ped::isPlayer(h) || !engine::ped::isHuman(h) || engine::ped::isDown(h)) continue;
+        if (ENTITY::IS_ENTITY_A_MISSION_ENTITY(p) || ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(p, me, TRUE, FALSE)) continue;
+        engine::ped::clearTasks(h, false);
+        PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, TRUE);
+        if (std::find(calmed.begin(), calmed.end(), p) == calmed.end()) calmed.push_back(p);
+        if (calmed.size() > 40) calmed.erase(calmed.begin());
+        util::log("homes: guards: model %08X, group %08X came after you near %s: called off", unsigned(ENTITY::GET_ENTITY_MODEL(p)),
+                  unsigned(vh::invoke<uint32_t>(0x9D26A0FB82422FB7ull, p)), site->label.c_str());
+        if (at != site->id) at = site->id, util::notify(owned(*site) ? "Security knows you live here" : "Security lets you look around");
+    }
+}
 namespace {
 // ---- a home to wake up in (v1.18, issue #9): when the game starts, and after you die ----
 // Chosen in the world: hold E at its front door inside, or at one of the house's own beds. One home, or none.
@@ -4154,6 +4246,8 @@ void frame(double now) {
     notePad();
     if (!g_loaded) return;
     homeWanted(now);
+    watchMenus();
+    calmGuards(now);
     wakeTick(now);
     lifeTick(now);
     doors::tick(now);  // your homes' and businesses' real doors: open for you
@@ -4185,7 +4279,7 @@ void frame(double now) {
         drawText("Put the phone away (B, or R) to go", 0.5f, 0.088f, 0.018f, 0xFFFFFFFF, 1);
     }
     if (PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(game::me(), FALSE) || otherMenuOpen() || g_working || ENTITY::IS_ENTITY_DEAD(game::me())) {  // their buttons then; at work
-        g_useWas = false, g_tapQueued = false, g_holdFired = true;
+        g_useWas = false, g_tapQueued = false, g_holdFired = true, g_promptNow.clear();
         return;
     }  // at work: nothing to offer until it's done
     if (garages::frame(now)) {  // at your garage's door: E / D-pad right is the garage's
@@ -5111,6 +5205,54 @@ std::string lab(const std::string& sub, const std::string& arg) {
             }
         }
         return g_homes[size_t(i)].id + o;
+    }
+    if (sub == "law") {  // law | law N 0|1: what the game holds against you here; try one of its "ignore" switches (tests)
+        const Ped me = game::me();
+        if (arg == "guard") {  // a stranger 18 m ahead, no part of any mission, comes after you as a guard would
+            const Vector3 at = game::offset(me, 0.f, 18.f, 0.f);
+            jobs::post("homes guard", [at] {
+                Ped e{};
+                std::string why;
+                if (!vspawn::ped(util::modelKey("a_m_y_aa_genpop_casual_mixed_mid_00"), at, game::heading(game::me()) + 3.14159265f, &e, &why))
+                    return util::log("homes: guard didn't come (%s)", why.c_str());
+                PED::SET_PED_FLEE_ATTRIBUTES(e, 0, FALSE);
+                PED::SET_PED_COMBAT_ATTRIBUTES(e, 5, TRUE), PED::SET_PED_COMBAT_ATTRIBUTES(e, 46, TRUE);
+                engine::ped::fight(toHandle(e), toHandle(game::me()));
+                Entity ref = e;
+                ENTITY::SET_ENTITY_AS_NO_LONGER_NEEDED(reinterpret_cast<Any>(&ref));  // the town's again: not a mission's
+                util::log("homes: a guard comes after you (mission entity %d)", ENTITY::IS_ENTITY_A_MISSION_ENTITY(e) ? 1 : 0);
+            });
+            return "guard coming";
+        }
+        if (arg == "peds") {  // who is around, nearest first: distance, model, relationship group, gun, fighting you
+            std::vector<std::pair<float, std::string>> v;
+            for (const Ped& p : game::nearbyPeds(90.f, 60)) {
+                const engine::Handle h = toHandle(p);
+                if (engine::ped::isPlayer(h) || !engine::ped::isHuman(h) || engine::ped::isDown(h)) continue;
+                const float d = game::dist(game::coords(p), game::coords(me));
+                v.push_back({d, util::fmt("%.0f:%08X/%08X%s%s", d, unsigned(ENTITY::GET_ENTITY_MODEL(p)), unsigned(vh::invoke<uint32_t>(0x9D26A0FB82422FB7ull, p)),
+                                          engine::weapon::isGun(engine::weapon::held(h)) ? " gun" : "", engine::ped::inCombatWith(h, toHandle(me)) ? " FIGHTS" : "")});
+            }
+            std::sort(v.begin(), v.end());
+            std::string o = util::fmt("me %08X; %d peds", unsigned(vh::invoke<uint32_t>(0x9D26A0FB82422FB7ull, me)), int(v.size()));
+            for (size_t k = 0; k < v.size() && k < 14; ++k) o += "; " + v[k].second;
+            return o;
+        }
+        static const struct { uint64_t hash; const char* name; } kIgnore[] = {
+            {0x3C5C1656AED113D2ull, "law ignore"}, {0xE34DDDDEB5DCE9F9ull, "ambient law ignore"}, {0x8A9EF83DB9739893ull, "force law ignore"},
+            {0x3DB4761858FD0535ull, "all law ignore"}, {0x7B8DBF7F6AEE79EDull, "suppress reactions"}, {0xC1633965659D7DBAull, "peds ignore crimes"},
+            {0x3CDC5451252F7504ull, "police ignore"}, {0x76DA47ADCB9CF589ull, "everyone ignore"}};
+        std::string o;
+        if (!arg.empty()) {
+            const int n = atoi(arg.c_str());
+            const bool on = arg.size() > 2 && arg.back() == '1';
+            if (n < 0 || n >= int(sizeof kIgnore / sizeof kIgnore[0])) return "no such switch";
+            vh::invoke<void>(kIgnore[n].hash, me, on ? 1 : 0);
+            o = util::fmt("%s %s; ", kIgnore[n].name, on ? "on" : "off");
+        }
+        o += "trespassing";
+        for (int k = 0; k < 4; ++k) o += util::fmt(" %d", vh::invoke<BOOL>(0xC5A271146D698CDFull, me, k) ? 1 : 0);
+        return o + util::fmt("; threatened %d; wanted %d", vh::invoke<BOOL>(0x6B0928717A6B6325ull, me) ? 1 : 0, vh::invoke<int>(0xF6740262543ACD06ull, game::player()));
     }
     if (sub == "where") {
         const int i = homeYouAreIn();

@@ -996,6 +996,7 @@ void checkSetup(double now) {
         if (runner.empty()) return;
         DeleteFileW((runner + L"\\plugins\\ViceLivingLink.asi.old").c_str());
         if (CreateDirectoryW((runner + L"\\scripts").c_str(), nullptr) || GetLastError() == ERROR_ALREADY_EXISTS) {
+            placeCopy(file("phone\\vl_map_homes.png"), runner + L"\\scripts\\vl_map_homes.png");  // the picture of our row in the map's list
             const std::string r = placeCopy(file("phone\\vice_living_phone.luau"), runner + L"\\scripts\\vice_living_phone.luau");
             if (!r.empty()) util::log("phone apps: scripts\\vice_living_phone.luau %s from ViceLiving\\phone", r.c_str());
         }
