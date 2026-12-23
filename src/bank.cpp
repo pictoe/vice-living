@@ -186,7 +186,8 @@ void tell(const std::string& from, const std::string& plain, const std::string& 
         return;
     }
     util::log("phone note from %s: %s", from.c_str(), body.c_str());
-    g_notes.push_back(util::fmt("{\"from\":\"%s\",\"body\":\"%s\",\"plain\":\"%s\",\"sms\":%s}", esc(from).c_str(), esc(body).c_str(), esc(plain).c_str(), text.empty() ? "false" : "true"));
+    g_notes.push_back(util::fmt("{\"from\":\"%s\",\"body\":\"%s\",\"plain\":\"%s\",\"sms\":%s,\"app\":\"%s\"}", esc(from).c_str(), esc(body).c_str(), esc(plain).c_str(), text.empty() ? "false" : "true",
+                                from == "Vice Living" ? "" : from.rfind("Tenants, ", 0) == 0 ? "realestate" : "biz"));  // the app whose tile gets a dot
 }
 int64_t balance() { return g_linked ? g_balance : -1; }
 std::string who() { return g_who; }
@@ -262,16 +263,23 @@ bool add(int64_t amount, const std::string& note) {
     return false;
 }
 
-// dev commands: bank state | take N | add N | hello
+void news(const std::string& line);
+// dev commands: bank state | take N | add N | hello | note [sender|their words|plain words]
 std::string lab(const std::string& sub, const std::string& arg) {
     if (sub == "state")
         return util::fmt("link %s, bus %s, bank %s (%s), balance %lld, pending %lld, income to %s", g_next ? "found" : "not found",
                          g_ready && g_ready() ? "up" : "down", g_linked ? "answering" : "silent", g_who.c_str(), (long long)g_balance,
                          (long long)pending(), allIncome() ? "bank" : "BuckMe (overflow to bank)");
+    if (sub == "note") {
+        std::string l = arg.empty() ? "Tenants, House 1|Sorry, we're short today. You'll get double tomorrow, promise.|Your tenants at House 1 are late with the rent." : arg;
+        for (char& c : l) if (c == '|') c = '\n';
+        news(l);
+        return g_notesOn ? "to the phone" : "in the corner (no phone notes here)";
+    }
     if (sub == "hello") { g_nextHello = 0, g_linked = false; return "asking"; }
     if (sub == "take") { const int64_t n = _atoi64(arg.c_str()); jobs::post("bank take", [n] { std::string why; const int64_t t = take(n, "Vice Living test", &why); util::log("bank: take %lld -> %lld %s", (long long)n, (long long)t, why.c_str()); }); return "taking"; }
     if (sub == "add") { const int64_t n = _atoi64(arg.c_str()); jobs::post("bank add", [n] { add(n, "Vice Living test"); }); return "adding"; }
-    return "bank state|hello|take N|add N";
+    return "bank state|hello|take N|add N|note [sender|words|plain]";
 }
 
 // One line of the day's news: "sender\ntheir own words\nplain words", with "" for no words of their own; or plain words alone.

@@ -321,8 +321,8 @@ void VISE_CALL onEvent(void*, vise_str_view_t name, vise_str_view_t payload) {
         sendLine(payload.data, payload.len);
         return;
     }
-    const auto starts = [&](const char* with, size_t n) { return name.len >= n && memcmp(name.data, with, n) == 0; };
-    if (!starts(kPrefix, sizeof(kPrefix) - 1) && !starts(kNotes, sizeof(kNotes) - 1)) return;
+    const bool bank = name.len >= sizeof(kPrefix) - 1 && memcmp(name.data, kPrefix, sizeof(kPrefix) - 1) == 0;
+    if (!bank && !(name.len == sizeof(kNotes) - 1 && memcmp(name.data, kNotes, name.len) == 0)) return;
     std::lock_guard<std::mutex> g(g_lock);
     if (g_in.size() >= 64) g_in.pop_front();
     g_in.push_back({std::string(name.data, name.len), payload.data ? std::string(payload.data, payload.len) : std::string()});

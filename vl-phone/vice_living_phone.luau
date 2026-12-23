@@ -94,6 +94,13 @@ local frame_no = 0 -- names the pictures: never the same name twice
 local unreleased = {} -- picture keys VISE refused to release yet
 local newest_seq = 0
 
+-- the small dot on an app's tile: something new is in there. Older VISE versions have no dots.
+local function dot(id: string, on: boolean)
+	local app = apps[id]
+	if not app or not app.tile or type(phone.app_dot) ~= "function" then return end
+	pcall(phone.app_dot, app.tile, on)
+end
+
 local function new_rt() return { id = nil, entity = nil, original = nil, attached = false, draws = 0, restoring = false, settle = nil } end
 local rt = new_rt()
 local old_rts = {} -- screens of ours whose handset is gone: {id, free_at}
@@ -341,6 +348,7 @@ local function open(id: string)
 	open_no += 1
 	pending = nil
 	to_host({ t = "open", app = id })
+	dot(id, false)
 	log("opened " .. id)
 end
 
@@ -466,13 +474,16 @@ vise.events.on("vice_living.phone.note", function(msg)
 	if type(msg) ~= "table" or type(msg.body) ~= "string" then return end
 	local from, sms = tostring(msg.from or "Vice Living"), msg.sms == true
 	local shown = false
+	local app = if type(msg.app) == "string" then apps[msg.app] else nil
+	local picture = if app and type(app.icon_key) == "string" and string.sub(app.icon_key, 1, 2) == "0x" then app.icon_key else 0
 	if can_note() then
 		local ok, r = pcall(vise.native.call, NOTIFY, "u32,buf,buf,buf,u32,u64,u32->u32", vise.joaat("vice_living_" .. from),
-			cstr(from, 47), cstr(from, 47), cstr(msg.body, 240), if sms then 1 else 0, 0, 7000)
+			cstr(from, 47), cstr(from, 47), cstr(msg.body, 240), if sms then 1 else 0, picture, 7000)
 		shown = ok and type(r) == "number" and r > 0
 		if shown and not sms then pcall(vise.native.call, "VISE::" .. "_PHONE_PLAY_SOUND", "u32->b", 0x175D347A) end
 		say_once("note", "first note on the phone: " .. tostring(ok) .. " " .. tostring(r))
 	end
+	if app and open_app ~= msg.app then dot(msg.app, true) end
 	if not shown then notice(tostring(msg.plain or msg.body)) end
 end)
 
