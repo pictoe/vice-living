@@ -21,6 +21,10 @@ inline SetFn setter() {
                 r = reinterpret_cast<SetFn>(reinterpret_cast<void*>(GetProcAddress(m, "textLabelSet")));
                 vise = vise || GetProcAddress(m, "vise_compat_vicehook_init");
             }
+        // With VISE running, our script names every marker anyway (vice_living_phone.luau, name_marker), also beside ViceHook's
+        // own ViceHook.dll. Naming them here too was never tested in that setup, and a crash on Show on the Map was reported
+        // from it (issue #14): one way only. A VISE too old for text_key leaves the marker its general name.
+        vise = vise || GetModuleHandleW(L"vise_core.dll");
         if (vise) r = nullptr;
         util::log("labels: map markers %s", vise ? "get their names from our script (VISE)" : r ? "can carry our own names" : "keep the game's names (this ViceHook has no textLabelSet)");
         return r;

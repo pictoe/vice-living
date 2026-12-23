@@ -40,6 +40,7 @@ local WARM_DRAWS = 3 -- draws into a new render target before it goes on the han
 local HAND_WAIT = 8.0 -- how long the handset may take to reach the hand after a tile press
 local SETTLE = 0.5 -- the game draws a frame or two behind scripts: ours stays alive this long after the swap back
 local BLOCK_AFTER = 0.3 -- controls stay taken this long after an app closes, so the closing press doesn't reach the phone
+local LEAD_SETTLE = 2.0 -- another character is played for this long before the apps are asked for again
 local REPEAT_DELAY, REPEAT_EVERY = 0.35, 0.07 -- a held direction repeats, like a menu list
 local EV_TO_HOST, EV_FROM_HOST = "vice_living.phone.to_host", "vice_living.phone.host"
 
@@ -364,8 +365,9 @@ local function try_tiles()
 	for _, id in order do
 		local a = wanted[id]
 		if not a then continue end
-		local icon_key = nil
-		if type(a.icon) == "string" then
+		local icon_key = a.key -- a tile asked for again (below) still has its picture
+		a.key = nil
+		if not icon_key and type(a.icon) == "string" then
 			local ok, key = pcall(vise.gameui.picture_load, a.icon, "vl_icon_" .. id)
 			if ok and type(key) == "string" then icon_key = key end
 		end
@@ -378,11 +380,42 @@ local function try_tiles()
 			if icon_key then release(icon_key) end
 		else
 			wanted[id] = nil
-			apps[id] = { label = a.label, tile = tile, icon_key = icon_key }
+			apps[id] = { label = a.label, tile = tile, icon_key = icon_key, icon = a.icon }
 			tile_app[tile] = id
 			log("app " .. id .. " on the home screen")
 		end
 	end
+end
+
+-- Issue #14: after switching between Jason and Lucia the apps were gone from the phone. A tile was only ever asked for
+-- once, so one lost in the switch never came back. When the player has had another model for a moment, and the phone is
+-- away, every tile is taken off and asked for again.
+local lead_model, lead_new, lead_at = nil, nil, 0
+local function watch_lead(now: number)
+	local ped = call("PLAYER::PLAYER_PED_ID", "->h")
+	if not valid(ped) then return end
+	local model = call("ENTITY::GET_ENTITY_MODEL", "h->u32", ped)
+	if type(model) ~= "number" or model == 0 then return end
+	if lead_model == nil then lead_model = model end
+	if model == lead_model then
+		lead_new = nil
+		return
+	end
+	if model ~= lead_new then lead_new, lead_at = model, now end
+	if now - lead_at < LEAD_SETTLE or open_app or closing or phone.is_open() then return end
+	lead_model, lead_new = model, nil
+	local n = 0
+	for _, id in order do
+		local a = apps[id]
+		if not a then continue end
+		pcall(phone.app_remove, a.tile)
+		tile_app[a.tile] = nil
+		apps[id] = nil
+		wanted[id] = { label = a.label, icon = a.icon, key = a.icon_key }
+		n += 1
+	end
+	log("playing someone else now: asking for " .. n .. " apps again")
+	try_tiles()
 end
 
 local function register(list)
@@ -507,6 +540,7 @@ local function tick(dt: number)
 		return
 	end
 	local moved = game_moved()
+	if moved then pcall(watch_lead, now) end -- never in the way of the apps themselves
 	local polled = {}
 	for tile, id in tile_app do
 		local n = phone.app_poll(tile) -- always read, so a press while closing is not kept for later
