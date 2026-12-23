@@ -30,8 +30,11 @@ button.row { width: 100%; text-align: left; font: inherit; color: inherit; curso
 a.line { display: block; color: inherit; text-decoration: none; opacity: .9; }
 .price { font-size: 26px; font-weight: 800; margin: 6px 2px 12px; color: var(--sv-primary, #3dd68c); }
 .note { font-size: 13px; opacity: .6; margin: 10px 2px; }
-.sv-button { margin-bottom: 8px; }
-.sv-button.sv-destructive { background: #b3262b; color: #fff; }  /* the kit's pale red hid its white words */
+.sv-button { margin-bottom: 8px; height: auto; min-height: 38px; padding: 8px 12px; white-space: normal; }  /* long texts wrap */
+/* The game draws the phone paler than a browser does: the kit's green words on green couldn't be read. */
+.sv-button:not(.sv-outline):not(.sv-destructive) { color: #03130b; font-weight: 700; }
+a, button, input, .row, .card { scroll-margin: 14px; }  /* the chosen one isn't cut off at the screen's edge */
+.sv-button.sv-destructive { background: #8c1218; color: #fff; font-weight: 700; }  /* the kit's pale red hid its white words */
 .price.owed { color: #ff7a70; }
 .line.sum { display: flex; justify-content: space-between; gap: 12px; }
 .empty { opacity: .6; text-align: center; padding: 40px 12px; font-size: 15px; }

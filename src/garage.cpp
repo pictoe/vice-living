@@ -32,6 +32,7 @@ namespace modshop { void forget(); }  // modshop.cpp: the list of cars changed (
 #include <cmath>
 
 namespace homes {
+std::string payBack(int64_t amount);  // into BuckMe, what it has no room for elsewhere; says where it went
 std::string cantAfford(int64_t price);  // homes.cpp: why a price can't be paid now, "" if it can
 }
 
@@ -343,9 +344,9 @@ void sell(int i) {
         if (g_cur >= int(g_cars.size())) g_cur = -1;
         modshop::forget();
         save();
-        homes::refundBank(back);
+        const std::string where = homes::payBack(back);
         util::log("garage: sold %s for %lld", name.c_str(), (long long)back);
-        util::notify("Sold %s: %s back to BuckMe", name.c_str(), homes::moneyText(back).c_str());
+        util::notify("Sold %s: %s back %s", name.c_str(), homes::moneyText(back).c_str(), where.c_str());
         ui::refresh();
     });
 }
@@ -473,9 +474,9 @@ int buildMenu() {
                     const std::string name = g_cars[size_t(ci)].name;
                     unmake(ci);
                     g_cars.erase(g_cars.begin() + ci);
-                    homes::refundBank(back);
+                    const std::string where = homes::payBack(back);
                     save();
-                    util::notify("Sold %s: %s into BuckMe", name.c_str(), homes::moneyText(back).c_str());
+                    util::notify("Sold %s: %s back %s", name.c_str(), homes::moneyText(back).c_str(), where.c_str());
                     ui::pop();
                 });
             });

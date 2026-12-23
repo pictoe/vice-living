@@ -2,7 +2,7 @@
 // barbers, garages...) and they pay you every in-game day. The game has no business you can own in free roam
 // (GAME-INTERNALS.md 7), so this is our own: the places come from Kerosene\locations.txt (named, with their district),
 // prices and income are ours, steady per place. Income is paid at midnight (game clock) into BuckMe; what BuckMe can't
-// hold waits under Uncollected. Kept in Kerosene\businesses.ini: own.<id>=1, paid.<id>, uncollected, lastday.
+// hold goes to your savings. Kept in Kerosene\businesses.ini: own.<id>=1, paid.<id>, uncollected, lastday.
 #include <set>
 #include "kerosene.h"
 // bank.cpp: the link to Leonida Account
@@ -24,6 +24,7 @@ bool introduced(); void setIntroduced();
 namespace phone { void touch(); }
 namespace garages { std::vector<std::pair<Vector3, std::string>> houseFronts(); }  // garages.cpp: customers' driveways
 namespace homes {  // homes.cpp: the most open flat ground near a place
+std::string payBack(int64_t amount);
 std::string cantAfford(int64_t price);  // homes.cpp: why a price can't be paid now, "" if it can
 void day(int64_t* rent, int64_t* bills, std::vector<std::string>* news);  // homes.cpp: one midnight for your homes
 void districts(std::vector<std::string>* out);  // homes.cpp: the areas its homes are in
@@ -83,7 +84,7 @@ std::string unquote(std::string s) {
     return s;
 }
 std::wstring iniPath() { return util::dataDir() + L"businesses.ini"; }
-void saveIni() { g_ini.save(iniPath(), "Vice Living: your businesses (Businesses page). own.<place id>=1, paid.<id>: price paid, uncollected: income BuckMe couldn't hold"); }
+void saveIni() { g_ini.save(iniPath(), "Vice Living: your businesses (Businesses page). own.<place id>=1, paid.<id>: price paid, uncollected: your savings, money BuckMe had no room for"); }
 bool owned(const Place& p) { return g_ini.geti("own." + p.id, 0) == 1; }
 
 void load() {
@@ -178,25 +179,11 @@ int64_t dailyTotal() {
 }
 int64_t uncollected() { return _atoi64(g_ini.get("uncollected", "0").c_str()); }
 
-// Into BuckMe up to its cap; the rest waits. True if anything went in. With Leonida Account (bank.cpp) the rest goes to the
-// bank account instead, or all of it with bank.ini income=bank.
-bool deposit(int64_t amount) {
-    if (bank::linked()) {  // all to the bank account, or into BuckMe with what it doesn't take going there (homes.cpp refund)
-        if (bank::allIncome()) bank::add(amount, "Vice Living: business income");
-        else homes::refundBank(amount);
-        return true;
-    }
-    int64_t bal[4] = {};
-    if (wallet::balances(bal) != wallet::Result::Ok) {
-        g_ini.set("uncollected", std::to_string(uncollected() + amount)), saveIni();
-        return false;
-    }
-    const int64_t room = std::max<int64_t>(0, wallet::kBuckMeCap - bal[1]);
-    const int64_t in = std::min(room, amount);
-    if (in > 0) homes::refundBank(in);
-    g_ini.set("uncollected", std::to_string(uncollected() + (amount - in)));
-    saveIni();
-    return in > 0;
+// Income: into BuckMe, what it has no room for into your savings or the linked bank account (homes.cpp refund); all of it to
+// the bank account with bank.ini income=bank.
+void deposit(int64_t amount) {
+    if (bank::linked() && bank::allIncome()) bank::add(amount, "Vice Living: business income");
+    else homes::payBack(amount);
 }
 
 // Something happens at one of your places (v1.17), at most one a payday, about one payday in four: a review, a break-in
@@ -380,13 +367,10 @@ void sell(int i) {
         if (owe > 0) economy::closeLoan("biz", p.id);
         for (const char* k : {"own.", "paid.", "lvl.", "boost.", "rep.", "price.", "mgr."}) g_ini.set(std::string(k) + p.id, "");
         saveIni();
-        if (left > 0) {
-            if (bank::linked()) homes::refundBank(left);  // a sale isn't income: BuckMe, what it can't take into the bank account
-            else deposit(left);
-        }
+        const std::string where = left > 0 ? homes::payBack(left) : "to BuckMe";  // a sale isn't income: BuckMe first
         if (owe > 0) util::notify("Sold %s for %s: %s paid off its loan, %s", p.name.c_str(), homes::moneyText(back).c_str(), homes::moneyText(owe).c_str(),
-                                  left >= 0 ? (homes::moneyText(left) + " back to BuckMe").c_str() : (homes::moneyText(-left) + " of it from you").c_str());
-        else util::notify("Sold %s: %s back to BuckMe", p.name.c_str(), homes::moneyText(back).c_str());
+                                  left >= 0 ? (homes::moneyText(left) + " back " + where).c_str() : (homes::moneyText(-left) + " of it from you").c_str());
+        else util::notify("Sold %s: %s back %s", p.name.c_str(), homes::moneyText(back).c_str(), where.c_str());
         updateBlips();
         phone::touch();
         ui::refresh();
@@ -718,6 +702,18 @@ void placePage(ui::Menu& m) {
 
 }  // namespace
 
+// Your savings (v1.19): money BuckMe had no room for. It pays for things too, and can be moved back (economy.cpp withdraw).
+int64_t held() { if (!g_loaded) load(); return std::max<int64_t>(0, uncollected()); }
+void hold(int64_t amount) {
+    if (amount <= 0) return;
+    g_ini.set("uncollected", std::to_string(held() + amount)), saveIni();
+}
+int64_t takeHeld(int64_t most) {
+    const int64_t n = std::min(held(), std::max<int64_t>(0, most));
+    if (n > 0) g_ini.set("uncollected", std::to_string(held() - n)), saveIni();
+    return n;
+}
+
 int buildMenu() {
     g_main = ui::create("Businesses", "biz");
     g_mine = ui::create("My Businesses", "biz");
@@ -731,16 +727,6 @@ int buildMenu() {
         int n = 0;
         for (const Place& p : g_all) n += owned(p) ? 1 : 0;
         m.info("Income", "What your businesses pay each in-game day, at midnight.", [] { return homes::moneyText(dailyTotal()) + " a day"; });
-        if (uncollected() > 0)
-            m.action("Collect", "Income BuckMe couldn't hold when it was paid (BuckMe has a cap).", [] {
-                jobs::post("Collecting", [] {
-                    const int64_t u = uncollected();
-                    g_ini.set("uncollected", "0"), saveIni();
-                    deposit(u);
-                    util::notify(uncollected() > 0 ? "BuckMe is full: %s still waiting" : "Collected", homes::moneyText(uncollected()).c_str());
-                    ui::refresh();
-                });
-            }).val([] { return homes::moneyText(uncollected()); });
         m.link("My Businesses", g_mine, "The places you own.").val([n] { return std::to_string(n); });
         m.link("For Sale", g_sale, "Shops, restaurants and bars, gas stations, motels, clubs, services.");
     };

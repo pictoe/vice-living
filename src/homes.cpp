@@ -38,6 +38,7 @@ namespace pets { struct PetSpot { Vector3 at; Entity e; int index; std::string l
 namespace doors { void tick(double now); bool bizDoorSpot(const Vector3& me, Vector3* at, std::string* label, std::string* tap, std::string* hold, int* place); void toggleBiz(int place); }
 namespace biz { void shiftToggle(int i); bool deliverySpot(const Vector3& me, Vector3* at, std::string* label, std::string* tap); void deliver(); }  // businesses.cpp: delivery shifts
 namespace biz { bool atYourPlace(const Vector3& p); }
+namespace biz { int64_t held(); void hold(int64_t amount); int64_t takeHeld(int64_t most); }  // businesses.cpp: your savings, what BuckMe had no room for
 namespace homes {
 // the keys the prompts name, for the device in use (v1.16, defined by onKey)
 bool padInUse();
@@ -681,7 +682,7 @@ void saveFurniture() {
 // Since v1.11 the game's own removal takes the money (wallet::debit), as a purchase in a store does. Before, the new balance
 // was written by hand, and a hand-written BuckMe can make the game refuse bank transactions (ATM, store purchases charged to
 // BuckMe) until a reload. The old write is kept only for when the game's spending code isn't the expected one.
-void refund(int64_t amount);
+std::string refund(int64_t amount);
 bool pay(int64_t price, std::string* how) {
     if (price <= 0) { *how = "free"; return true; }
     int64_t cash = 0, bal[4] = {};
@@ -695,14 +696,16 @@ bool pay(int64_t price, std::string* how) {
     if (wallet::balances(bal) != wallet::Result::Ok) { *how = "your money can't be read now"; return false; }
     const int64_t bank = bal[1];
     if (game ? bank < price : bank - price < 1) {
-        // Neither covers it alone: cash first, then BuckMe, then the linked bank account (v1.19; before, cash and BuckMe never
-        // added up: $8,000 and $5,000 couldn't buy a $10,000 thing). BuckMe keeps $1, as Leonida Account does: at $0 the game
+        // Neither covers it alone: your savings first, then cash, BuckMe and the linked bank account (v1.19; before, cash and
+        // BuckMe never added up: $8,000 and $5,000 couldn't buy a $10,000 thing). BuckMe keeps $1, as Leonida Account does: at $0 the game
         // drops the account, and that mod's deposits fail until an ATM deposit (tried 2026-12-19).
-        const int64_t c = std::min(price, std::max<int64_t>(0, game ? cash : cash - 1)), b = std::min(price - c, std::max<int64_t>(0, bank - 1)), rest = price - c - b;
+        const int64_t s = std::min(price, biz::held()), c = std::min(price - s, std::max<int64_t>(0, game ? cash : cash - 1));
+        const int64_t b = std::min(price - s - c, std::max<int64_t>(0, bank - 1)), rest = price - s - c - b;
         const bool linked = bank::linked();
         if (rest > 0 && (!linked || (bank::balance() >= 0 && bank::balance() < rest))) {
             *how = util::fmt("not enough money: %s cash, %s in BuckMe", money(cash).c_str(), money(bank).c_str());
             if (linked) *how += util::fmt(", %s in the bank", money(bank::balance()).c_str());
+            if (s > 0) *how += util::fmt(", %s in savings", money(s).c_str());
             return false;
         }
         // The bank goes first (all or nothing), then BuckMe, then cash: whatever fails, what was taken can be paid back.
@@ -722,8 +725,9 @@ bool pay(int64_t price, std::string* how) {
         }
         std::string text;
         const auto add = [&](int64_t part, const char* from) { if (part > 0) text += (text.empty() ? "" : ", ") + money(part) + " " + from; };
-        add(c, "in cash"), add(b, "from BuckMe"), add(rest, "from the bank");
-        *how = c + b > 0 ? text : "paid from the bank";
+        add(s, "from your savings"), add(c, "in cash"), add(b, "from BuckMe"), add(rest, "from the bank");
+        if (s > 0) biz::takeHeld(s);  // last: only taken once everything else has been paid
+        *how = s + c + b > 0 ? text : "paid from the bank";
         return true;
     }
     const wallet::Result r = game ? wallet::debit(wallet::Bucket::Bank, price) : wallet::set(bank - price, nullptr, nullptr, wallet::Bucket::Bank);
@@ -731,35 +735,35 @@ bool pay(int64_t price, std::string* how) {
     *how = "charged to BuckMe";
     return true;
 }
-// Into BuckMe. Worker fiber. Since 0.12.0 as the game's own deposit (wallet::creditBank): writing the bank number by hand
-// can make the game refuse bank transactions until a reload. The old write only where the deposit can't run.
-void refund(int64_t amount) {
-    if (amount <= 0) return;
-    // With Leonida Account (bank.cpp, 2026-12-19): what BuckMe doesn't take (the game's account limit grows with the story)
-    // goes into the bank account. Judged by the balance a moment after the game's deposit, never by a guess at the limit.
-    if (bank::linked() && wallet::bankCreditSupported()) {
-        int64_t before = 0, after = 0;
-        const wallet::Result r = wallet::creditBank(amount, &before, &after);
-        if (r == wallet::Result::Ok) {
-            WAIT(300);
-            int64_t b[4] = {};
-            if (wallet::balances(b) == wallet::Result::Ok) after = std::max(after, b[1]);
-            const int64_t got = std::max<int64_t>(0, after - before);
-            if (got < amount) bank::add(amount - got, "Vice Living");
-        } else if (r == wallet::Result::AccountFull || r == wallet::Result::AtLimit || r == wallet::Result::Refused) {
-            bank::add(amount, "Vice Living");
-        } else {
-            util::log("homes: BuckMe deposit of %lld: %s", (long long)amount, wallet::text(r));
-        }
-        return;
-    }
+// Into BuckMe, as the game's own deposit (wallet::creditBank): writing the bank number by hand can make the game refuse bank
+// transactions until a reload; the old write only where the deposit can't run. Worker fiber. The game's account has a limit
+// that grows with the story, so what really went in is read from the balance, never worked out: the rest goes to the linked
+// Leonida bank account, or into your savings (biz::hold) where there's none. Before v1.19 it was lost without a link.
+// Returns where the money went, for the message: "to BuckMe", "$90,000 to BuckMe, $10,000 to your savings".
+std::string refund(int64_t amount) {
+    if (amount <= 0) return "to BuckMe";
+    int64_t bal[4] = {}, before = -1, after = -1;
+    if (wallet::balances(bal) == wallet::Result::Ok) before = bal[1];
+    wallet::Result r = wallet::Result::Ok;
     if (wallet::bankCreditSupported()) {
-        const wallet::Result r = wallet::creditBank(amount);
-        if (r != wallet::Result::Ok) util::log("homes: BuckMe deposit of %lld: %s", (long long)amount, wallet::text(r));
-        return;
+        int64_t b = 0, a = 0;
+        r = wallet::creditBank(amount, &b, &a);
+        if (r == wallet::Result::Ok) before = b, after = a;
+    } else if (before >= 0) {
+        r = wallet::set(std::min(wallet::kBuckMeCap, before + amount), nullptr, nullptr, wallet::Bucket::Bank);
+    } else {
+        r = wallet::Result::NotReady;
     }
-    int64_t bal[4] = {};
-    if (wallet::balances(bal) == wallet::Result::Ok) wallet::set(std::min(wallet::kBuckMeCap, bal[1] + amount), nullptr, nullptr, wallet::Bucket::Bank);
+    WAIT(r == wallet::Result::Unconfirmed ? 1500 : 300);  // the balance follows a moment after the deposit
+    if (wallet::balances(bal) == wallet::Result::Ok) after = std::max(after, bal[1]);
+    const int64_t got = before < 0 || after < 0 ? (r == wallet::Result::Ok ? amount : 0) : std::min(amount, std::max<int64_t>(0, after - before)), rest = amount - got;
+    if (rest <= 0) return "to BuckMe";
+    const bool linked = bank::linked();
+    if (linked) bank::add(rest, "Vice Living");  // what the bank doesn't book now it keeps and tries again
+    else biz::hold(rest);
+    util::log("homes: BuckMe took %lld of %lld (%s), %lld to %s", (long long)got, (long long)amount, wallet::text(r), (long long)rest, linked ? "the bank" : "savings");
+    const std::string where = linked ? "to the bank" : "to your savings";
+    return got > 0 ? money(got) + " to BuckMe, " + money(rest) + " " + where : where;
 }
 
 // ---- blips ----
@@ -1569,7 +1573,7 @@ void sell(int i) {
             if (g_pieces[k].home == h.id) { game::deleteEntity(g_pieces[k].e); g_pieces.erase(g_pieces.begin() + long(k)); }
         saveFurniture();
         const int64_t safe = _atoi64(g_ini.get("safe." + h.id, "0").c_str());
-        if (left > 0) refund(left);
+        const std::string where = left > 0 ? refund(left) : "to BuckMe";
         for (const char* k : {"own.", "paid.", "fixer.", "cond.", "done.", "safe.", "door.", "safeat.", "rent.", "ask.", "empty.", "late."}) g_ini.set(std::string(k) + h.id, "");
         saveIni();
         clearHomeThings(h.id);
@@ -1577,7 +1581,7 @@ void sell(int i) {
         updateBlips();
         garages::homeSold(h.id);  // its garage, if it has one, goes with it
         g_selPiece = -1;
-        util::notify("Sold %s: %s back to BuckMe%s%s", h.label.c_str(), money(back).c_str(), furn ? util::fmt(", %s of it for the furniture", money(furn).c_str()).c_str() : "",
+        util::notify("Sold %s: %s back %s%s%s", h.label.c_str(), money(back).c_str(), where.c_str(), furn ? util::fmt(", %s of it for the furniture", money(furn).c_str()).c_str() : "",
                      safe ? util::fmt(" (and %s from its safe)", money(safe).c_str()).c_str() : "");
         if (owe > 0) util::notify("%s of it paid off the loan", money(owe).c_str());
         phone::touch();
@@ -5131,13 +5135,15 @@ std::string cantAfford(int64_t price) {
     if (game ? cash >= price : cash - price >= 1) return "";
     if (wallet::balances(bal) != wallet::Result::Ok) return "";
     if (game ? bal[1] >= price : bal[1] - price >= 1) return "";
-    const int64_t both = std::max<int64_t>(0, game ? cash : cash - 1) + std::max<int64_t>(0, bal[1] - 1);  // BuckMe keeps $1
+    const int64_t both = std::max<int64_t>(0, game ? cash : cash - 1) + std::max<int64_t>(0, bal[1] - 1) + biz::held();  // BuckMe keeps $1
     if (both >= price) return "";
+    std::string no = util::fmt("Not enough money: %s cash, %s in BuckMe", money(cash).c_str(), money(bal[1]).c_str());
     if (bank::linked()) {  // pay() takes the rest from the bank account
         if (bank::balance() < 0 || both + bank::balance() >= price) return "";
-        return util::fmt("Not enough money: %s cash, %s in BuckMe, %s in the bank", money(cash).c_str(), money(bal[1]).c_str(), money(bank::balance()).c_str());
+        no += util::fmt(", %s in the bank", money(bank::balance()).c_str());
     }
-    return util::fmt("Not enough money: %s cash, %s in BuckMe", money(cash).c_str(), money(bal[1]).c_str());
+    if (biz::held() > 0) no += util::fmt(", %s in savings", money(biz::held()).c_str());
+    return no;
 }
 Ped partnerAround(float within) {
     const Ped p = partnerPed(false);
@@ -5145,7 +5151,9 @@ Ped partnerAround(float within) {
     return game::dist(game::coords(p), game::coords(game::me())) < within ? p : Ped{};
 }
 std::string partnerLabel() { return partnerName(); }
+bool fixersOn() { return g_fixers; }  // the phone's "Fixer-Uppers" button
 void refundBank(int64_t amount) { refund(amount); }
+std::string payBack(int64_t amount) { return refund(amount); }  // the same, and says where it went ("to BuckMe")
 std::string moneyText(int64_t v) { return money(v); }
 bool payFor(int64_t price, std::string* how) { return pay(price, how); }  // for clothes.cpp
 // For pets.cpp (2026-12-20)
@@ -5338,6 +5346,10 @@ std::string phoneAct(const std::string& act, const std::string& id) {
     if (act == "salemap") {  // (v1.18, issue #9) every home for sale on the map, or none
         g_showForSale = !g_showForSale, g_ini.seti("show_for_sale", g_showForSale ? 1 : 0), saveIni(), updateBlips();
         return g_showForSale ? "Homes for sale are on the map" : "Homes for sale are off the map";
+    }
+    if (act == "fixers") {  // (v1.19) offer homes that need repairs for 40% less, or not
+        g_fixers = !g_fixers, g_ini.seti("fixer_uppers", g_fixers ? 1 : 0), saveIni();
+        return g_fixers ? "Homes are offered as fixer-uppers too" : "No more fixer-uppers on offer";
     }
     if (act == "rearrange") {
         const int in = homeYouAreIn();

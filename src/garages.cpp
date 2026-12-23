@@ -26,6 +26,7 @@ bool takeOut(int i, Vector3 at, float heading);                                 
 int releaseFrom(const std::string& gid);
 }
 namespace homes {  // homes.cpp: a garage on a home's lot comes with the home
+std::string payBack(int64_t amount);
 std::string cantAfford(int64_t price);  // homes.cpp: why a price can't be paid now, "" if it can
 bool ownsHome(const std::string& id);
 std::string homeLabel(const std::string& id);
@@ -269,8 +270,8 @@ void sell(int i) {
     for (const char* k : {"own.", "paid.", "test."}) g_ini.set(std::string(k) + g.id, "");
     saveIni();
     if (g.blip) engine::blips::remove(g.blip);
-    homes::refundBank(back);
-    util::notify("Sold %s: %s back to BuckMe", g.label.c_str(), homes::moneyText(back).c_str());
+    const std::string where = homes::payBack(back);
+    util::notify("Sold %s: %s back %s", g.label.c_str(), homes::moneyText(back).c_str(), where.c_str());
 }
 // Next to it, then the door (found now if it isn't known yet). Never onto its roof.
 Vector3 offFrom(const Garage& g, int k) {  // 25 m off it: k 0 north, 1 east, 2 south, 3 west

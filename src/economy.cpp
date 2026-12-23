@@ -8,6 +8,7 @@
 // player's), and economy-state.ini, which is ours.
 #include "kerosene.h"
 
+#include <cmath>
 #include <ctime>
 #include <random>
 
@@ -15,7 +16,9 @@ namespace homes {
 bool charge(int64_t price, std::string* how);
 std::string cantAfford(int64_t price);
 std::string moneyText(int64_t v);
+std::string payBack(int64_t amount);
 }
+namespace biz { int64_t held(); void hold(int64_t amount); int64_t takeHeld(int64_t most); }
 namespace phone { std::string js(const std::string& s); void touch(); }
 
 namespace economy {
@@ -292,7 +295,7 @@ std::string phoneJson() {
     return s + "}}";
 }
 
-// The phone's requests: mode0-2, payoff (id: "home/ID" or "biz/ID"), paybills.
+// The phone's requests: mode0-2, payoff (id: "home/ID" or "biz/ID"), payextra ("home/ID/AMOUNT"), paybills, withdraw.
 std::string phoneAct(const std::string& act, const std::string& id) {
     load();
     if (act.compare(0, 4, "mode") == 0 && act.size() == 5) {
@@ -313,6 +316,43 @@ std::string phoneAct(const std::string& act, const std::string& id) {
             phone::touch();
         });
         return "Paid " + homes::moneyText(o);
+    }
+    if (act == "withdraw") {  // savings into BuckMe: what still doesn't fit goes back into them
+        if (biz::held() <= 0) return "Your savings are empty";
+        jobs::post("Moving your savings", [] {
+            const int64_t had = biz::takeHeld(biz::held());
+            if (had <= 0) return;
+            homes::payBack(had);
+            const int64_t moved = had - biz::held();
+            util::notify(moved > 0 ? "%s moved out of your savings" : "BuckMe is full: your savings stay where they are", homes::moneyText(moved).c_str());
+            phone::touch();
+        });
+        return "Moving your savings to BuckMe";
+    }
+    if (act == "payextra") {  // part of a loan early: the days stay, the daily payment goes down with it
+        const size_t slash = id.find('/'), last = id.rfind('/');
+        if (slash == std::string::npos || last == slash) return "Unknown request";
+        const std::string kind = id.substr(0, slash), what = id.substr(slash + 1, last - slash - 1);
+        const int64_t amount = num(id.substr(last + 1));
+        if (amount <= 0) return "Unknown request";
+        const int64_t left = owes(kind, what);
+        if (left <= 0) return "There is no loan on that";
+        if (amount >= left) return phoneAct("payoff", kind + "/" + what);
+        const std::string no = homes::cantAfford(amount);
+        if (!no.empty()) return no;
+        jobs::post("Paying off part of a loan", [kind, what, amount] {
+            std::string how;
+            if (owes(kind, what) <= amount || !homes::charge(amount, &how)) return;
+            for (Loan& l : g_loans)
+                if (l.kind == kind && l.id == what) {
+                    l.daily = std::max<int64_t>(1, (int64_t)std::ceil(double(l.daily) * double(l.left - amount) / double(l.left)));
+                    l.left -= amount;
+                    util::notify("%s paid off the loan (%s): %s left, %s a day", homes::moneyText(amount).c_str(), how.c_str(), homes::moneyText(l.left).c_str(), homes::moneyText(l.daily).c_str());
+                }
+            saveLoans(); save();
+            phone::touch();
+        });
+        return util::fmt("%s paid off the loan", homes::moneyText(amount).c_str());
     }
     if (act == "payoff") {
         const size_t slash = id.find('/');
@@ -348,7 +388,11 @@ std::string lab(const std::string& sub, const std::string& arg) {
     }
     if (sub == "overdue") { g_state.set("overdue", util::fmt("%lld", (long long)num(arg))); g_state.seti("late", num(arg) > 0 ? 1 : 0); save(); return util::fmt("overdue %lld", (long long)overdue()); }
     if (sub == "state") return util::fmt("mode %d, day %d, overdue %lld, %d loans costing %lld a day", mode(), day(), (long long)overdue(), (int)g_loans.size(), (long long)loansTotal());
+    if (sub == "savings") {  // savings [amount]: what they hold, or set it
+        if (!arg.empty()) { biz::takeHeld(biz::held()); biz::hold(num(arg)); }
+        return util::fmt("savings %lld", (long long)biz::held());
+    }
     if (sub == "json") return phoneJson();
-    return "economy: state date add mode index overdue json";
+    return "economy: state date add mode index overdue savings json";
 }
 }  // namespace economy

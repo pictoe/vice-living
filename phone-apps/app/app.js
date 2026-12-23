@@ -122,7 +122,8 @@ function page(title, body, sub) {
 }
 function bank() {
   if (!C || !(C.bank >= 0)) return '';
-  return (C.cash >= 0 ? 'Cash ' + money(C.cash) + ' \u00b7 ' : '') + 'BuckMe ' + money(C.bank) + (C.leonida >= 0 ? ' \u00b7 Bank ' + money(C.leonida) : '');  // Leonida Account, when it's in
+  return (C.cash >= 0 ? 'Cash ' + money(C.cash) + ' \u00b7 ' : '') + 'BuckMe ' + money(C.bank) + (C.leonida >= 0 ? ' \u00b7 Bank ' + money(C.leonida) : '') +  // Leonida Account, when it's in
+    (C.savings > 0 ? ' \u00b7 Savings ' + money(C.savings) : '');
 }
 function groups(list, key) {
   const m = new Map();
@@ -164,13 +165,20 @@ function booksView(h) {
   if (h[1] === 'nights') {
     if (!books.length) return page('Last Night', '<div class="empty">Nothing yet. The books close at midnight, once you own a home or a business.</div>');
     const t = books[0], part = [['Business takings', t[1]], ['Running costs', -t[2]], ['Rent from tenants', t[3]], ['Bills on your homes', -t[4]], ['Loan payments', -t[5]], ['Repairs and trouble', -t[6]]];
-    b += `<div class="price">${signed(net(t))}</div>` + part.filter((p) => p[1]).map((p) => `<div class="line sum"><span>${p[0]}</span><b>${signed(p[1])}</b></div>`).join('');
+    b += `<div class="price${net(t) < 0 ? ' owed' : ''}">${signed(net(t))}</div>` + part.filter((p) => p[1]).map((p) => `<div class="line sum"><span>${p[0]}</span><b>${signed(p[1])}</b></div>`).join('');
     if (books.length > 1) b += '<div class="sec">Days Before</div>' + books.slice(1, 8).map((d, i) => `<div class="line sum"><span>${i ? days(i + 1) + ' before' : 'The night before'}</span><b>${signed(net(d))}</b></div>`).join('');
     return page('Last Night', b);
   }
+  if (h[1] === 'savings') return page('Savings', `<div class="price">${money(C.savings || 0)}</div>` +
+    `<div class="note">What BuckMe can't hold waits here. Homes and businesses can be paid from it too.</div>` +
+    (C.savings > 0 ? btn('Move to BuckMe', `ask('eco','withdraw','','Moving it')`) : ''), bank());
   if (h[1] === 'loans') {
+    const arg = (l, more) => JSON.stringify(l.kind + '/' + l.id + (more ? '/' + more : '')).replace(/"/g, '&quot;');
+    // Paying extra keeps the days and lowers each day's payment.
+    const extra = (l) => [10000, 50000, 250000].filter((n) => n < l.left).slice(-2).map((n) =>
+      btn('Pay extra \u00b7 ' + money(n), `confirm2(this, () => ask('eco','payextra',${arg(l, n)},'Paying extra'), 'Press again to pay')`, 'sv-outline')).join('');
     b += loans.map((l) => `<div class="sec">${esc(l.name)}</div><div class="line">${money(l.left)} left · ${money(l.daily)} a day · ${days(l.days)}</div>` +
-      btn('Pay it off · ' + money(l.left), `confirm2(this, () => ask('eco','payoff',${JSON.stringify(l.kind + '/' + l.id).replace(/"/g, '&quot;')},'Paying it off'), 'Press again to pay it off')`, 'sv-outline')).join('');
+      btn('Pay it off · ' + money(l.left), `confirm2(this, () => ask('eco','payoff',${arg(l)},'Paying it off'), 'Press again to pay')`, 'sv-outline') + extra(l)).join('');
     b += `<div class="note">${!e.canLoan ? 'New loans are switched off in economy.ini.' : loans.length >= 3 ? 'Three loans is the most you can have.' :
       'Homes and businesses can be bought with a fifth down: "Buy with a loan" is on their page. Three loans at most.'}</div>`;
     return page('Loans', b, bank());
@@ -193,6 +201,7 @@ function booksView(h) {
     btn('Pay ' + money(e.overdue) + ' now', `confirm2(this, () => ask('eco','paybills','','Paying'), 'Press again to pay')`);
   b += row('#books/nights', 'Last Night', books.length ? signed(net(books[0])) : 'Nothing yet') +
     row('#books/loans', 'Loans', loans.length ? money(loans.reduce((n, l) => n + l.left, 0)) + ' left' : 'None');
+  if (C.savings > 0) b += row('#books/savings', 'Savings', money(C.savings));
   if (areas.length) b += row('#books/prices', 'Prices by Area', '');
   b += row('#books/mode', 'Economy', MODES[e.mode][0]);
   return page('Books and Loans', b, bank());
@@ -422,7 +431,8 @@ const VIEWS = {
     let b = row('#mine', 'My Homes', mine) + row('#area/*', 'All Listings', homes.length - mine) +
       row('#garages', 'Garages', (C.garages || []).filter((g) => !g.owned && !g.home).length) + booksRow();
     b += '<div class="sec">By Area</div>' + [...reg].map(([k, v]) => row('#area/' + encodeURIComponent(k), k, v.length)).join('');
-    b += btn(C.saleMap ? 'Take Homes For Sale Off the Map' : 'Show All Homes For Sale on the Map', `ask('homes','salemap','','Marking')`, 'sv-outline');
+    b += btn(C.saleMap ? 'Take Homes For Sale Off the Map' : 'Show All Homes For Sale on the Map', `ask('homes','salemap','','Marking')`, 'sv-outline') +
+      btn(C.fixers ? 'No Fixer-Uppers, Please' : 'Offer Fixer-Uppers Too', `ask('homes','fixers','','Changing the listings')`, 'sv-outline');
     page('Real Estate', b, bank());
   },
 
@@ -693,7 +703,9 @@ function confirm2(el, fn, text) {
   if (el.dataset.armed) { fn(); return; }
   const was = el.textContent;
   el.dataset.armed = '1';
-  el.textContent = text ? text + ' · ' + was.replace(/^Buy( as a fixer-upper)? · /, '') : 'Press again to sell';
+  // What comes after the button's first "·" (the price) stays; a button without one says only the new text.
+  const price = was.replace(/^Sell for /, '· ').split('· ').slice(1).join('· ');
+  el.textContent = (text || 'Press again to sell') + (price ? ' · ' + price : '');
   setTimeout(() => { delete el.dataset.armed; el.textContent = was; }, 4000);
 }
 
