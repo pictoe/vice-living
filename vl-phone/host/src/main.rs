@@ -49,7 +49,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 pub const W: i32 = 690;
 pub const H: i32 = 1206;
 const ZOOM: f64 = 2.0;
-const FRAME_SLOTS: u64 = 8;
+/// Frame files kept. Each has a name of its own: the game may still hold a picture made from an older one.
+const FRAMES_KEPT: u64 = 32;
 const CAPTURE_EVERY: Duration = Duration::from_millis(33);
 const HOST_NAME: &str = "app.vice-living";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -702,14 +703,16 @@ fn done_capture(bytes: Option<Vec<u8>>) {
         }
         h.last_hash = hash;
         h.seq += 1;
-        let name = format!("f{}.jpg", h.seq % FRAME_SLOTS);
-        Some((h.frames.clone(), name, bytes, h.seq))
+        Some((h.frames.clone(), format!("f{}.jpg", h.seq), bytes, h.seq))
     })
     .flatten();
     let Some((dir, name, bytes, seq)) = next else { return };
     if let Err(e) = write_atomic(&dir, &name, &bytes) {
         log(format!("cannot write a frame: {e}"));
         return;
+    }
+    if seq > FRAMES_KEPT {
+        let _ = std::fs::remove_file(dir.join(format!("f{}.jpg", seq - FRAMES_KEPT)));
     }
     send(json!({"t": "frame", "path": format!("vice_living/frames/{name}"), "seq": seq, "bytes": bytes.len()}));
     let finished = with_host(|h| {

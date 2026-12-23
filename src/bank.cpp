@@ -161,6 +161,7 @@ Reply waitFor(int id, double secs) {
 }  // namespace
 
 bool linked() { return g_linked; }
+bool send(const char* name, const std::string& json) { return emit(name, json); }  // to the scripts beside us (VISE), over the same link
 int64_t balance() { return g_linked ? g_balance : -1; }
 std::string who() { return g_who; }
 bool allIncome() { g_loaded = false, load(); return util::lower(g_ini.get("income", "buckme")) == "bank"; }  // read again: edited by hand

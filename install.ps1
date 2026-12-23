@@ -70,6 +70,7 @@ elseif (-not $vise) {
     Say '  Everything else (homes, furniture, cars, businesses in the world) works without it.' 'Yellow'
 } else {
     Copy-Checked (Join-Path $here 'plugins\ViceLivingLink.asi') (Join-Path $Runner 'plugins\ViceLivingLink.asi')
+    Copy-Checked (Join-Path $here 'scripts\vl_map_homes.png') (Join-Path $Runner 'scripts\vl_map_homes.png')
     Copy-Checked (Join-Path $here 'scripts\vice_living_phone.luau') (Join-Path $Runner 'scripts\vice_living_phone.luau')
     $n = (Get-ChildItem (Join-Path $mods 'ViceLiving\phone') -Recurse -File -Include *.jpg -EA SilentlyContinue).Count
     Say "  phone apps: Real Estate, Cars, Furniture, Businesses, Rearrange House, Boutique, Pets ($n photos)" 'Green'

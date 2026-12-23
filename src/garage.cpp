@@ -16,6 +16,7 @@
 // garages.cpp)|wrecked (1)
 #include "kerosene.h"
 #include "doors.h"
+#include "labels.h"
 
 namespace garages { std::string labelOf(const std::string& id); }  // garages.cpp
 namespace vehicles {  // vehspot.cpp
@@ -32,6 +33,7 @@ namespace modshop { void forget(); }  // modshop.cpp: the list of cars changed (
 #include <cmath>
 
 namespace homes {
+std::string payBack(int64_t amount);  // into BuckMe, what it has no room for elsewhere; says where it went
 std::string cantAfford(int64_t price);  // homes.cpp: why a price can't be paid now, "" if it can
 }
 
@@ -343,9 +345,9 @@ void sell(int i) {
         if (g_cur >= int(g_cars.size())) g_cur = -1;
         modshop::forget();
         save();
-        homes::refundBank(back);
+        const std::string where = homes::payBack(back);
         util::log("garage: sold %s for %lld", name.c_str(), (long long)back);
-        util::notify("Sold %s: %s back to BuckMe", name.c_str(), homes::moneyText(back).c_str());
+        util::notify("Sold %s: %s back %s", name.c_str(), homes::moneyText(back).c_str(), where.c_str());
         ui::refresh();
     });
 }
@@ -473,9 +475,9 @@ int buildMenu() {
                     const std::string name = g_cars[size_t(ci)].name;
                     unmake(ci);
                     g_cars.erase(g_cars.begin() + ci);
-                    homes::refundBank(back);
+                    const std::string where = homes::payBack(back);
                     save();
-                    util::notify("Sold %s: %s into BuckMe", name.c_str(), homes::moneyText(back).c_str());
+                    util::notify("Sold %s: %s back %s", name.c_str(), homes::moneyText(back).c_str(), where.c_str());
                     ui::pop();
                 });
             });
@@ -549,6 +551,7 @@ void updateBlips(const Vehicle& mine) {
         if (!c.blip) {
             c.blip = engine::blips::addAt(toVec3(at), util::joaat("blip_style_personal_vehicle"));
             if (c.blip) engine::blips::setIcon(c.blip, util::joaat("blip_car"));
+            labels::nameBlip(c.blip, "car_" + c.name, c.name);  // two of the same car share one label
         } else {
             engine::blips::moveTo(c.blip, toVec3(at));
         }

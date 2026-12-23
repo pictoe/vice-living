@@ -29,12 +29,14 @@ using std::min;
 
 namespace clothes { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id);  // clothes.cpp
 int count(); bool itemAt(int i, uint32_t* id, char* who, std::string* cat); }
+namespace economy { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id); }  // economy.cpp
 namespace pets { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id);  // pets.cpp
 int kindCount(); bool kindAt(int i, std::string* model, uint64_t* key, std::string* cat); }
 namespace garages { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id);  // garages.cpp
 int count(); std::string idOf(int i); Vector3 nearOf(int i, int k); bool photoView(int i, bool find, Vector3* stand, Vector3* cam, Vector3* look); }
 
-namespace homes { void dropRearrangeWait(); }
+namespace homes { void dropRearrangeWait(); bool fixersOn(); }
+namespace biz { int64_t held(); }  // businesses.cpp: your savings
 namespace bank { int64_t balance(); }  // bank.cpp: Leonida Account's balance, -1 without it
 namespace phone {
 namespace {
@@ -824,8 +826,8 @@ long long g_lastSeq = 0;
 void writeCatalog() {
     int64_t b[4] = {};
     const bool money = wallet::balances(b) == wallet::Result::Ok;
-    const std::string s = "{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() + "," + garages::phoneJson() + "," + pets::phoneJson() +
-                          util::fmt(",\"cash\":%lld,\"bank\":%lld,\"leonida\":%lld}", money ? (long long)b[0] : -1LL, money ? (long long)b[1] : -1LL,
+    const std::string s = "{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() + "," + garages::phoneJson() + "," + pets::phoneJson() + "," + economy::phoneJson() +
+                          util::fmt(",\"fixers\":%s,\"savings\":%lld,\"cash\":%lld,\"bank\":%lld,\"leonida\":%lld}", homes::fixersOn() ? "true" : "false", (long long)biz::held(), money ? (long long)b[0] : -1LL, money ? (long long)b[1] : -1LL,
                                     (long long)bank::balance());  // Leonida Account's balance, -1 without it (bank.cpp)
     static bool s_shopFile = false;  // the Mod Shop's list (v1.16) is there from the start: written when it opens
     if (!s_shopFile) {
@@ -859,7 +861,7 @@ std::string dispatch(const std::string& what, const std::string& act, const std:
     return what == "homes" ? homes::phoneAct(act, id) : what == "garage" ? garage::phoneAct(act, id)
          : what == "biz" ? biz::phoneAct(act, id) : what == "clothes" ? clothes::phoneAct(act, id)
          : what == "garages" ? garages::phoneAct(act, id) : what == "pets" ? pets::phoneAct(act, id)
-         : what == "shop" ? modshop::phoneAct(act, id) : std::string("Unknown request");
+         : what == "eco" ? economy::phoneAct(act, id) : what == "shop" ? modshop::phoneAct(act, id) : std::string("Unknown request");
 }
 bool phoneOut() { return PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(game::me(), FALSE) != FALSE; }
 void tripTick(double now) {
@@ -921,6 +923,9 @@ void readRequests(double now) {
 }  // namespace
 
 bool tripWaiting() { return !g_trip.what.empty(); }
+
+// Something the apps show has changed: write the catalogue on the next tick.
+void touch() { g_nextCatalog = 0; }
 
 // The Mod Shop's list for the vehicle it's open for (modshop.cpp): phone\modshop.json.
 void writeShop(const std::string& json) {
@@ -991,6 +996,7 @@ void checkSetup(double now) {
         if (runner.empty()) return;
         DeleteFileW((runner + L"\\plugins\\ViceLivingLink.asi.old").c_str());
         if (CreateDirectoryW((runner + L"\\scripts").c_str(), nullptr) || GetLastError() == ERROR_ALREADY_EXISTS) {
+            placeCopy(file("phone\\vl_map_homes.png"), runner + L"\\scripts\\vl_map_homes.png");  // the picture of our row in the map's list
             const std::string r = placeCopy(file("phone\\vice_living_phone.luau"), runner + L"\\scripts\\vice_living_phone.luau");
             if (!r.empty()) util::log("phone apps: scripts\\vice_living_phone.luau %s from ViceLiving\\phone", r.c_str());
         }

@@ -12,23 +12,36 @@
 #include "kerosene.h"
 #include "doors.h"
 // bank.cpp: the link to Leonida Account
-namespace bank { bool linked(); int64_t balance(); int64_t take(int64_t, const std::string&, std::string*); bool add(int64_t, const std::string&); }
+namespace bank { bool send(const char* name, const std::string& json); bool linked(); int64_t balance(); int64_t take(int64_t, const std::string&, std::string*); bool add(int64_t, const std::string&); }
 #include "keys.h"
+#include "labels.h"
 #include <cmath>
 #include <algorithm>
 #include <map>
 #include <functional>
 #include <set>
 #include <atomic>
+extern HMODULE g_module;  // main.cpp
 
-namespace garages { bool frame(double now); void use(bool tap, bool hold); void homeSold(const std::string& homeId); }  // garages.cpp: at your garage's door
+namespace garages { bool frame(double now); void use(bool tap, bool hold); void homeSold(const std::string& homeId); std::string mapMarks(); std::string yoursWithin(const Vector3& p, float r); }  // garages.cpp: at your garage's door
 
+namespace economy {  // economy.cpp: prices that move, bills, tenants, loans
+int mode(); void setMode(int m); bool tenantsOn(); bool loansOn(); int billsPercent(); int chance(int n);
+int64_t priceNow(const std::string& district, int64_t base); std::string marketText(const std::string& district);
+int64_t downPayment(int64_t price); int loanDays(const std::string& kind); int64_t loanDaily(const std::string& kind, int64_t price);
+std::string cantBorrow(int64_t price); void borrow(const std::string& kind, const std::string& id, const std::string& name, int64_t price);
+int64_t owes(const std::string& kind, const std::string& id); void closeLoan(const std::string& kind, const std::string& id);
+void noteFlip(const std::string& id); bool justFlipped(const std::string& id);
+}
+namespace phone { void touch(); }
 namespace phone { bool tripWaiting(); }  // phone.cpp: Look Inside / Go There waiting for the phone to be put away
 
 namespace pets { struct PetSpot { Vector3 at; Entity e; int index; std::string label, tap, hold; }; std::vector<PetSpot> spots(); void useSpot(int index, bool hold); bool isPet(const Entity& e); }  // pets.cpp
 namespace doors { void tick(double now); bool bizDoorSpot(const Vector3& me, Vector3* at, std::string* label, std::string* tap, std::string* hold, int* place); void toggleBiz(int place); }
 namespace biz { void shiftToggle(int i); bool deliverySpot(const Vector3& me, Vector3* at, std::string* label, std::string* tap); void deliver(); }  // businesses.cpp: delivery shifts
-namespace biz { bool atYourPlace(const Vector3& p); }
+namespace biz { bool atYourPlace(const Vector3& p); bool ownedNear(const Vector3& p, float r); std::string mapMarks(); }
+namespace homes { bool ownedNear(const Vector3& p, float r); }  // below
+namespace biz { int64_t held(); void hold(int64_t amount); int64_t takeHeld(int64_t most); }  // businesses.cpp: your savings, what BuckMe had no room for
 namespace homes {
 // the keys the prompts name, for the device in use (v1.16, defined by onKey)
 bool padInUse();
@@ -92,7 +105,27 @@ bool owned(const Home& h) { return g_ini.geti("own." + h.id, 0) == 1; }
 bool rented(const Home& h) { return owned(h) && g_ini.geti("rent." + h.id, 0) == 1; }
 const char* spawnLabel(int i);  // the home you wake up in (v1.18, below)
 void toggleSpawn(int i);
-int64_t rentOf(const Home& h) { return (h.price / 150 + 50) / 100 * 100; }
+int64_t priceOf(const Home& h) { return economy::priceNow(h.district, h.price); }  // what it costs today (v1.19)
+int64_t fixerPriceOf(const Home& h) { return priceOf(h) * 60 / 100 / 100 * 100; }
+// The rent (v1.19): 1% of today's price a day, and you choose to ask less or more: a low rent keeps tenants, a high one loses them.
+// Relaxed keeps the old 1/150 of the price and tenants who never leave.
+int askOf(const Home& h) { return std::clamp(g_ini.geti("ask." + h.id, 1), 0, 2); }
+// A furnished home brings in more: 1% of what the furniture standing in it cost, up to 30% on top.
+int64_t furnishedExtra(const Home& h) {
+    if (economy::mode() == 0) return 0;
+    int64_t v = 0;
+    for (const Piece& p : g_pieces) if (p.home == h.id && !p.house && !p.buying && !p.stored) v += p.price;
+    return std::min(v / 100, priceOf(h) / 100 * 30 / 100);
+}
+int64_t rentAt(const Home& h, int ask) {
+    const int percent = ask == 0 ? 80 : ask == 2 ? 125 : 100;
+    if (economy::mode() == 0) return std::max<int64_t>(100, (h.price / 150 * percent / 100 + 50) / 100 * 100);
+    return std::max<int64_t>(50, ((priceOf(h) / 100 + furnishedExtra(h)) * percent / 100 + 5) / 10 * 10);
+}
+int64_t rentOf(const Home& h) { return rentAt(h, askOf(h)); }
+int emptyDays(const Home& h) { return g_ini.geti("empty." + h.id, 0); }  // rented out, but between tenants
+// Power, water and property tax for a home you keep yourself: 1/5000 of its price a day.
+int64_t billsOf(const Home& h) { return std::max<int64_t>(50, h.price / 5000 / 10 * 10) * economy::billsPercent() / 100; }
 bool fixer(const Home& h) { return g_ini.geti("fixer." + h.id, 0) == 1; }
 int condition(const Home& h) { return fixer(h) ? g_ini.geti("cond." + h.id, 35) : 100; }
 void saveIni() { g_ini.save(iniPath(), "Vice Living: your homes (Homes page). own.<id>=1, door.<id>=x,y,z,heading, fixer/cond/done: repairs, safe.<id>: cash in its safe"); }
@@ -647,11 +680,20 @@ void saveFurniture() {
     util::writeFile(furnPath(), out);
 }
 
-// ---- money: pocket cash first, BuckMe for what it can't cover (the wallet holds at most $20,000) ----
+// ---- money: pocket cash first, BuckMe when it can't cover the price, then both together (the wallet holds at most $20,000) ----
 // With Leonida Account (bank.cpp, 2026-12-19): what neither covers comes partly from the bank account.
 // Since v1.11 the game's own removal takes the money (wallet::debit), as a purchase in a store does. Before, the new balance
 // was written by hand, and a hand-written BuckMe can make the game refuse bank transactions (ATM, store purchases charged to
 // BuckMe) until a reload. The old write is kept only for when the game's spending code isn't the expected one.
+std::string refund(int64_t amount);
+// The game took the order to pay, but the balance wasn't seen to drop within a few seconds: that counts as paid. Before, a payment
+// that showed late was taken and the next account was charged as well, or the thing wasn't handed over.
+bool taken(wallet::Result r, bool game, int64_t amount) {
+    if (r == wallet::Result::Ok) return true;
+    if (!game || r != wallet::Result::Unconfirmed) return false;
+    util::log("homes: %lld was taken by the game, but the balance didn't show it yet: counted as paid", (long long)amount);
+    return true;
+}
 bool pay(int64_t price, std::string* how) {
     if (price <= 0) { *how = "free"; return true; }
     int64_t cash = 0, bal[4] = {};
@@ -659,70 +701,85 @@ bool pay(int64_t price, std::string* how) {
     const bool game = wallet::debitSupported();
     if (game ? cash >= price : cash - price >= 1) {
         const wallet::Result r = game ? wallet::debit(wallet::Bucket::Wallet, price) : wallet::set(cash - price);
-        if (r == wallet::Result::Ok) { *how = "paid in cash"; return true; }
+        if (taken(r, game, price)) { *how = "paid in cash"; return true; }
         util::log("homes: cash %lld for %lld: %s; trying BuckMe", (long long)cash, (long long)price, wallet::text(r));
     }
     if (wallet::balances(bal) != wallet::Result::Ok) { *how = "your money can't be read now"; return false; }
     const int64_t bank = bal[1];
-    if ((game ? bank < price : bank - price < 1) && bank::linked()) {
-        // the larger of cash and BuckMe pays what it can, the bank account the rest (taken first: it's all or nothing).
-        // BuckMe keeps $1, as Leonida Account does: at $0 the game drops the account, and that mod's deposits fail until an
-        // ATM deposit (the game's own deposit, which Vice Living uses, still works then: tried 2026-12-19)
-        const bool fromCash = cash >= bank;
-        const int64_t have = std::max<int64_t>(0, (fromCash ? cash : bank) - (fromCash && game ? 0 : 1)), part = std::min(have, price), rest = price - part;
-        if (bank::balance() >= 0 && bank::balance() < rest) {
-            *how = util::fmt("not enough money: %s cash, %s in BuckMe, %s in the bank", money(cash).c_str(), money(bank).c_str(), money(bank::balance()).c_str());
+    if (game ? bank < price : bank - price < 1) {
+        // Neither covers it alone: your savings first, then cash, BuckMe and the linked bank account (v1.19; before, cash and
+        // BuckMe never added up: $8,000 and $5,000 couldn't buy a $10,000 thing). BuckMe keeps $1, as Leonida Account does: at $0 the game
+        // drops the account, and that mod's deposits fail until an ATM deposit (tried 2026-12-19).
+        const int64_t s = std::min(price, biz::held()), c = std::min(price - s, std::max<int64_t>(0, game ? cash : cash - 1));
+        const int64_t b = std::min(price - s - c, std::max<int64_t>(0, bank - 1)), rest = price - s - c - b;
+        const bool linked = bank::linked();
+        if (rest > 0 && (!linked || (bank::balance() >= 0 && bank::balance() < rest))) {
+            *how = util::fmt("not enough money: %s cash, %s in BuckMe", money(cash).c_str(), money(bank).c_str());
+            if (linked) *how += util::fmt(", %s in the bank", money(bank::balance()).c_str());
+            if (s > 0) *how += util::fmt(", %s in savings", money(s).c_str());
             return false;
         }
+        // The bank goes first (all or nothing), then BuckMe, then cash: whatever fails, what was taken can be paid back.
         std::string why;
-        if (bank::take(rest, "Vice Living purchase", &why) != rest) { *how = "the bank didn't pay: " + why; return false; }
-        if (part > 0) {
-            const wallet::Bucket b = fromCash ? wallet::Bucket::Wallet : wallet::Bucket::Bank;
-            const wallet::Result r = game ? wallet::debit(b, part) : wallet::set((fromCash ? cash : bank) - part, nullptr, nullptr, b);
-            if (r != wallet::Result::Ok) {
-                bank::add(rest, "Vice Living: purchase undone");
-                *how = std::string(fromCash ? "cash" : "BuckMe") + " couldn't be charged: " + wallet::text(r);
-                return false;
-            }
+        if (rest > 0 && bank::take(rest, "Vice Living purchase", &why) != rest) { *how = "the bank didn't pay: " + why; return false; }
+        const auto takeFrom = [&](wallet::Bucket from, int64_t has, int64_t part) {
+            return part <= 0 ? wallet::Result::Ok : game ? wallet::debit(from, part) : wallet::set(has - part, nullptr, nullptr, from);
+        };
+        wallet::Result r = takeFrom(wallet::Bucket::Bank, bank, b);
+        const bool fromBank = taken(r, game, b);
+        if (fromBank) r = takeFrom(wallet::Bucket::Wallet, cash, c);
+        if (!fromBank || !taken(r, game, c)) {
+            if (rest > 0) bank::add(rest, "Vice Living: purchase undone");
+            if (fromBank && b > 0) refund(b);
+            *how = std::string(fromBank ? "cash" : "BuckMe") + " couldn't be charged: " + wallet::text(r);
+            return false;
         }
-        *how = part > 0 ? util::fmt("%s from %s, %s from the bank", money(part).c_str(), fromCash ? "cash" : "BuckMe", money(rest).c_str()) : "paid from the bank";
+        std::string text;
+        const auto add = [&](int64_t part, const char* from) { if (part > 0) text += (text.empty() ? "" : ", ") + money(part) + " " + from; };
+        add(s, "from your savings"), add(c, "in cash"), add(b, "from BuckMe"), add(rest, "from the bank");
+        if (s > 0) biz::takeHeld(s);  // last: only taken once everything else has been paid
+        *how = s + c + b > 0 ? text : "paid from the bank";
         return true;
     }
-    if (game ? bank < price : bank - price < 1) { *how = util::fmt("not enough money: %s cash, %s in BuckMe", money(cash).c_str(), money(bank).c_str()); return false; }
     const wallet::Result r = game ? wallet::debit(wallet::Bucket::Bank, price) : wallet::set(bank - price, nullptr, nullptr, wallet::Bucket::Bank);
-    if (r != wallet::Result::Ok) { *how = std::string("BuckMe couldn't be charged: ") + wallet::text(r); return false; }
+    if (!taken(r, game, price)) { *how = std::string("BuckMe couldn't be charged: ") + wallet::text(r); return false; }
     *how = "charged to BuckMe";
     return true;
 }
-// Into BuckMe. Worker fiber. Since 0.12.0 as the game's own deposit (wallet::creditBank): writing the bank number by hand
-// can make the game refuse bank transactions until a reload. The old write only where the deposit can't run.
-void refund(int64_t amount) {
-    if (amount <= 0) return;
-    // With Leonida Account (bank.cpp, 2026-12-19): what BuckMe doesn't take (the game's account limit grows with the story)
-    // goes into the bank account. Judged by the balance a moment after the game's deposit, never by a guess at the limit.
-    if (bank::linked() && wallet::bankCreditSupported()) {
-        int64_t before = 0, after = 0;
-        const wallet::Result r = wallet::creditBank(amount, &before, &after);
-        if (r == wallet::Result::Ok) {
-            WAIT(300);
-            int64_t b[4] = {};
-            if (wallet::balances(b) == wallet::Result::Ok) after = std::max(after, b[1]);
-            const int64_t got = std::max<int64_t>(0, after - before);
-            if (got < amount) bank::add(amount - got, "Vice Living");
-        } else if (r == wallet::Result::AccountFull || r == wallet::Result::AtLimit || r == wallet::Result::Refused) {
-            bank::add(amount, "Vice Living");
-        } else {
-            util::log("homes: BuckMe deposit of %lld: %s", (long long)amount, wallet::text(r));
-        }
-        return;
-    }
+// Into BuckMe, as the game's own deposit (wallet::creditBank): writing the bank number by hand can make the game refuse bank
+// transactions until a reload; the old write only where the deposit can't run. Worker fiber. The game's account has a limit
+// that grows with the story, so what really went in is read from the balance, never worked out: the rest goes to the linked
+// Leonida bank account, or into your savings (biz::hold) where there's none. Before v1.19 it was lost without a link.
+// Returns where the money went, for the message: "to BuckMe", "$90,000 to BuckMe, $10,000 to your savings".
+int64_t intoBuckMe(int64_t amount) {  // as much of it as BuckMe takes; returns how much that was
+    if (amount <= 0) return 0;
+    int64_t bal[4] = {}, before = -1, after = -1;
+    if (wallet::balances(bal) == wallet::Result::Ok) before = bal[1];
+    wallet::Result r = wallet::Result::Ok;
     if (wallet::bankCreditSupported()) {
-        const wallet::Result r = wallet::creditBank(amount);
-        if (r != wallet::Result::Ok) util::log("homes: BuckMe deposit of %lld: %s", (long long)amount, wallet::text(r));
-        return;
+        int64_t b = 0, a = 0;
+        r = wallet::creditBank(amount, &b, &a);
+        if (r == wallet::Result::Ok) before = b, after = a;
+    } else if (before >= 0) {
+        r = wallet::set(std::min(wallet::kBuckMeCap, before + amount), nullptr, nullptr, wallet::Bucket::Bank);
+    } else {
+        r = wallet::Result::NotReady;
     }
-    int64_t bal[4] = {};
-    if (wallet::balances(bal) == wallet::Result::Ok) wallet::set(std::min(wallet::kBuckMeCap, bal[1] + amount), nullptr, nullptr, wallet::Bucket::Bank);
+    if (r != wallet::Result::Ok) util::log("homes: BuckMe deposit of %lld: %s", (long long)amount, wallet::text(r));
+    WAIT(r == wallet::Result::Unconfirmed ? 1500 : 300);  // the balance follows a moment after the deposit
+    if (wallet::balances(bal) == wallet::Result::Ok) after = std::max(after, bal[1]);
+    return before < 0 || after < 0 ? (r == wallet::Result::Ok ? amount : 0) : std::min(amount, std::max<int64_t>(0, after - before));
+}
+std::string refund(int64_t amount) {
+    if (amount <= 0) return "to BuckMe";
+    const int64_t got = intoBuckMe(amount), rest = amount - got;
+    if (rest <= 0) return "to BuckMe";
+    const bool linked = bank::linked();
+    if (linked) bank::add(rest, "Vice Living");  // what the bank doesn't book now it keeps and tries again
+    else biz::hold(rest);
+    util::log("homes: BuckMe took %lld of %lld, %lld to %s", (long long)got, (long long)amount, (long long)rest, linked ? "the bank" : "savings");
+    const std::string where = linked ? "to the bank" : "to your savings";
+    return got > 0 ? money(got) + " to BuckMe, " + money(rest) + " " + where : where;
 }
 
 // ---- blips ----
@@ -737,10 +794,38 @@ void updateBlips() {
         if (!h.blip) h.blipMine = mine;
         if (!h.blip) {
             h.blip = engine::blips::addAt(toVec3(centre(h)), util::joaat(mine ? "blip_style_safehouse" : "blip_style_store"));
-            engine::blips::setIcon(h.blip, util::joaat(mine ? "blip_safehouse" : "blip_app_property"));
+            engine::blips::setIcon(h.blip, labels::house());
             if (!mine) engine::blips::setScale(h.blip, 0.7f);
+            labels::nameBlip(h.blip, "home_" + h.id, mine ? h.label : h.label + " (for sale)", !mine);
         }
     }
+}
+// What you own, for the "Vice Living" section of the map's list: sent when it changes, and now and then for a script that
+// was loaded again. Without VISE 0.9.8 nobody listens and the markers stay in the game's own lists.
+void sendMapSection(double now) {
+    static std::string s_sent;
+    static double s_at = -100;
+    std::string all;
+    for (const Home& h : g_homes)
+        if (h.blip && h.blipMine) all += labels::mark(h.blip, labels::house());
+    all += garages::mapMarks() + biz::mapMarks();
+    const std::string mine = ";" + all;  // the rest only gets its name: places for sale you asked to see, your parked cars
+    for (auto it = labels::names().begin(); it != labels::names().end();) {
+        if (!engine::blips::exists(it->first)) { it = labels::names().erase(it); continue; }
+        if (mine.find(";" + std::to_string(it->first) + ":") == std::string::npos) all += labels::mark(it->first, 0);
+        ++it;
+    }
+    if (all == s_sent && now - s_at < 15.0) return;
+    s_sent = all, s_at = now;
+    const size_t kPart = 25;  // markers in one message: small ones, whatever you own
+    std::vector<std::string> parts(1);
+    size_t n = 0;
+    for (size_t p = 0, e; (e = all.find(';', p)) != std::string::npos; p = e + 1) {
+        if (n && n % kPart == 0) parts.emplace_back();
+        parts.back() += all.substr(p, e + 1 - p), ++n;
+    }
+    for (size_t i = 0; i < parts.size(); ++i)
+        bank::send("vice_living.map.places", util::fmt("{\"part\":%d,\"of\":%d,\"list\":\"%s\"}", int(i) + 1, int(parts.size()), parts[i].c_str()));
 }
 void dropBlip(Home& h) { if (h.blip) engine::blips::remove(h.blip); }
 
@@ -1482,50 +1567,68 @@ void safeMove(int hi, bool deposit) {
 
 // ---- buying and selling ----
 void clearHomeThings(const std::string& id);  // its safe and job items, out of the world
-void buy(int i, bool asFixer) {
-    jobs::post("buy home", [i, asFixer] {
+void buy(int i, bool asFixer, bool loan = false) {
+    jobs::post("buy home", [i, asFixer, loan] {
         Home& h = g_homes[size_t(i)];
         if (owned(h)) return util::notify("You own it already");
         if (h.mission) return util::notify("Not for sale: a story mission takes place there");
-        const int64_t price = asFixer ? h.price * 60 / 100 : h.price;
+        if (asFixer && economy::justFlipped(h.id)) return util::notify("It was just fixed up: there's nothing left to repair. Buy it at the full price");
+        const int64_t price = asFixer ? fixerPriceOf(h) : priceOf(h), now = loan ? economy::downPayment(price) : price;
+        const std::string no = loan ? economy::cantBorrow(price) : std::string();
+        if (!no.empty()) return util::notify("%s", no.c_str());
         std::string how;
-        if (!pay(price, &how)) return util::notify("%s", how.c_str());
+        if (!pay(now, &how)) return util::notify("%s", how.c_str());
+        if (loan) economy::borrow("home", h.id, h.label, price);
         g_ini.seti("own." + h.id, 1);
         g_ini.set("paid." + h.id, std::to_string(price));
         if (asFixer) g_ini.seti("fixer." + h.id, 1), g_ini.seti("cond." + h.id, 35), g_ini.set("done." + h.id, "|");
         saveIni();
         dropBlip(h);
         updateBlips();
-        util::notify("You bought %s for %s (%s)%s", h.label.c_str(), money(price).c_str(), how.c_str(), asFixer ? ". It needs work: its tools are inside, use them to fix it up" : "");
+        phone::touch();
+        if (loan) util::notify("You bought %s: %s down (%s) and %s a day for %d days", h.label.c_str(), money(now).c_str(), how.c_str(), money(economy::loanDaily("home", price)).c_str(), economy::loanDays("home"));
+        else util::notify("You bought %s for %s (%s)%s", h.label.c_str(), money(price).c_str(), how.c_str(), asFixer ? ". It needs work: its tools are inside, use them to fix it up" : "");
         ui::refresh();
     });
 }
-// What a home of yours sells for: 70% of what you paid, and half of what its furniture cost you (as The Sims' household value)
+// What a home's furniture adds to its sale: half of what it cost you (as The Sims' household value)
 int64_t furnitureValue(const Home& h) {
     int64_t v = 0;
     for (const Piece& p : g_pieces) if (p.home == h.id && !p.house && !p.buying) v += p.price / 2;
     return v;
 }
-int64_t sellsFor(const Home& h) { return _atoi64(g_ini.get("paid." + h.id, std::to_string(h.price)).c_str()) * 70 / 100 + furnitureValue(h); }
+// What a home sells for (v1.19): 80% of today's price, less for one that still needs repairs, and half of what its furniture cost.
+int64_t sellsFor(const Home& h) {
+    const int part = fixer(h) ? 60 + 40 * std::clamp(condition(h) - 35, 0, 65) / 65 : 100;
+    return priceOf(h) * 80 / 100 * part / 100 / 100 * 100 + furnitureValue(h);
+}
 void sell(int i) {
     jobs::post("sell home", [i] {
         Home& h = g_homes[size_t(i)];
         if (!owned(h)) return;
         const int64_t furn = furnitureValue(h), back = sellsFor(h);
+        // A loan on it is paid off out of the sale and its safe; what they don't cover comes from you, or it can't be sold.
+        const int64_t owe = economy::owes("home", h.id), left = back + _atoi64(g_ini.get("safe." + h.id, "0").c_str()) - owe;
+        std::string how;
+        if (left < 0 && !pay(-left, &how)) return util::notify("Can't sell %s: its loan is %s more than it brings in, and you can't cover that", h.label.c_str(), money(-left).c_str());
+        if (owe > 0) economy::closeLoan("home", h.id);
+        if (!g_ini.get("done." + h.id).empty()) economy::noteFlip(h.id);  // bought as a fixer-upper, repaired or not
         for (size_t k = g_pieces.size(); k-- > 0;)
             if (g_pieces[k].home == h.id) { game::deleteEntity(g_pieces[k].e); g_pieces.erase(g_pieces.begin() + long(k)); }
         saveFurniture();
         const int64_t safe = _atoi64(g_ini.get("safe." + h.id, "0").c_str());
-        refund(back + safe);
-        for (const char* k : {"own.", "paid.", "fixer.", "cond.", "done.", "safe.", "door.", "safeat.", "rent."}) g_ini.set(std::string(k) + h.id, "");
-        saveIni();
+        for (const char* k : {"own.", "paid.", "fixer.", "cond.", "done.", "safe.", "door.", "safeat.", "rent.", "ask.", "empty.", "late."}) g_ini.set(std::string(k) + h.id, "");
+        saveIni();  // no longer yours before the money comes: it can't be sold twice
+        const std::string where = left > 0 ? refund(left) : "to BuckMe";
         clearHomeThings(h.id);
         dropBlip(h);
         updateBlips();
         garages::homeSold(h.id);  // its garage, if it has one, goes with it
         g_selPiece = -1;
-        util::notify("Sold %s: %s back to BuckMe%s%s", h.label.c_str(), money(back).c_str(), furn ? util::fmt(", %s of it for the furniture", money(furn).c_str()).c_str() : "",
+        util::notify("Sold %s: %s back %s%s%s", h.label.c_str(), money(back).c_str(), where.c_str(), furn ? util::fmt(", %s of it for the furniture", money(furn).c_str()).c_str() : "",
                      safe ? util::fmt(" (and %s from its safe)", money(safe).c_str()).c_str() : "");
+        if (owe > 0) util::notify("%s of it paid off the loan", money(owe).c_str());
+        phone::touch();
         ui::refresh();
     });
 }
@@ -1545,14 +1648,18 @@ void homePage(ui::Menu& m) {
         return util::fmt("%s, %.1f km", g_homes[size_t(hi)].district.c_str(), d / 1000.f);
     });
     if (!owned(h)) {
-        m.info("Price", "Paid from your pocket cash when it covers it, else from BuckMe.", [hi] { return money(g_homes[size_t(hi)].price); });
+        m.info("Price", "Paid from your pocket cash when it covers it, else from BuckMe.", [hi] { return money(priceOf(g_homes[size_t(hi)])); });
+        m.info("Market", "What homes cost in this area against the usual.", [hi] { return economy::marketText(g_homes[size_t(hi)].district); });
         m.action("Look Inside", "Takes you inside to look around. Leave Home on the Homes page brings you back out.", [hi] { enter(hi, false); });
         m.action("Go To It", "Takes you outside it.", [hi] { leave(hi); });
-        m.action("Buy", "Buy it, ready to move in.", [hi] { buy(hi, false); }).val([hi] { return money(g_homes[size_t(hi)].price); });
-        if (g_fixers)
+        m.action("Buy", "Buy it, ready to move in.", [hi] { buy(hi, false); }).val([hi] { return money(priceOf(g_homes[size_t(hi)])); });
+        if (economy::loansOn())
+            m.action("Buy With A Loan", "A fifth now, the rest in daily payments at midnight.", [hi] { buy(hi, false, true); })
+                .val([hi] { return money(economy::downPayment(priceOf(g_homes[size_t(hi)]))) + " down"; });
+        if (g_fixers && !economy::justFlipped(h.id))
             m.action("Buy As A Fixer-Upper", "40% off, but it needs repairs: patching walls, shelves, mopping, sweeping, windows. Done room by room with "
                      "the game's own work animations, on your own or with your partner (Homes > Repairs).", [hi] { buy(hi, true); })
-                .val([hi] { return money(g_homes[size_t(hi)].price * 60 / 100); });
+                .val([hi] { return money(fixerPriceOf(g_homes[size_t(hi)])); });
         return;
     }
     m.action("Go Home", "Takes you inside.", [hi] { enter(hi, false); });
@@ -1568,7 +1675,7 @@ void homePage(ui::Menu& m) {
         g_ini.set("door." + hh.id, util::fmt("%.2f,%.2f,%.2f,%.3f", me.x, me.y, me.z, game::heading(game::me()))), saveIni();
         util::notify("Front door set");
     });
-    m.action("Sell", "Sells it back for 70% of what you paid, and half of what its furniture cost (to BuckMe); cash left in its safe comes too. Press twice.", [hi] {
+    m.action("Sell", "Sells it for 80% of today's price, less while it needs repairs, and half of what its furniture cost (to BuckMe); cash left in its safe comes too. A loan on it is paid off first. Press twice.", [hi] {
         static double armed = 0;
         if (util::now() - armed > 4.0) { armed = util::now(); return util::notify("Press Sell again to sell %s", g_homes[size_t(hi)].label.c_str()); }
         armed = 0;
@@ -1609,7 +1716,7 @@ int buildMenu() {
             m.action("Leave Home", "Out the front door.", [hi] { leave(hi); });
         } else if (in >= 0) {
             const int hi = in;
-            m.info("Looking Around", g_homes[size_t(in)].label, [hi] { return money(g_homes[size_t(hi)].price); });
+            m.info("Looking Around", g_homes[size_t(in)].label, [hi] { return money(priceOf(g_homes[size_t(hi)])); });
             m.link("About This Home", g_home, "Price, buying.", [hi] { g_cur = hi; });
             m.action("Leave", "Back outside.", [hi] { leave(hi); });
         } else {
@@ -1623,7 +1730,7 @@ int buildMenu() {
             if (sale >= 0 && d < 45.f && !owned(g_homes[size_t(sale)])) {
                 const int hi = sale;
                 m.link("For Sale Here: " + g_homes[size_t(sale)].label, g_home, "The home you're next to is for sale.", [hi] { g_cur = hi; })
-                    .val([hi] { return money(g_homes[size_t(hi)].price); });
+                    .val([hi] { return money(priceOf(g_homes[size_t(hi)])); });
             }
         }
         int n = 0;
@@ -1654,7 +1761,7 @@ int buildMenu() {
         std::sort(idx.begin(), idx.end(), [](int a, int b) { return g_homes[size_t(a)].price < g_homes[size_t(b)].price; });
         for (int i : idx) {
             const Home& h = g_homes[size_t(i)];
-            m.link(h.label, g_home, kindLine(h), [i] { g_cur = i; }).val([i] { return money(g_homes[size_t(i)].price); }).photo(photoOf(h));
+            m.link(h.label, g_home, kindLine(h), [i] { g_cur = i; }).val([i] { return money(priceOf(g_homes[size_t(i)])); }).photo(photoOf(h));
         }
     };
     ui::get(g_mine).rebuild = [](ui::Menu& m) {
@@ -1684,7 +1791,7 @@ int buildMenu() {
         for (int i = 0; i < int(g_homes.size()); ++i) {
             const Home& h = g_homes[size_t(i)];
             if (owned(h) || h.district != g_curDistrict) continue;
-            m.link(h.label, g_home, kindLine(h), [i] { g_cur = i; }).val([i] { return money(g_homes[size_t(i)].price); }).photo(photoOf(h));
+            m.link(h.label, g_home, kindLine(h), [i] { g_cur = i; }).val([i] { return money(priceOf(g_homes[size_t(i)])); }).photo(photoOf(h));
         }
     };
     ui::get(g_repairs).rebuild = [](ui::Menu& m) {
@@ -1801,7 +1908,7 @@ void tick(double now) {
         if (game::exists(p) && p != me && !ENTITY::IS_ENTITY_VISIBLE(p)) ENTITY::SET_ENTITY_VISIBLE(p, TRUE);
     }
     static double blipsAt = 0;
-    if (now - blipsAt > 5.0) blipsAt = now, updateBlips();
+    if (now - blipsAt > 5.0) blipsAt = now, updateBlips(), sendMapSection(now);
     const Vector3 at = game::coords(me);
     // Your home is yours: passers-by the street put inside (population 1-5, GTA's random kinds) are sent off. Never a
     // story character, a scene's cast, your partner or anyone Kerosene made.
@@ -1899,13 +2006,44 @@ int askMenu(int (*f)()) {
     return f();
 #endif
 }
+// Other menus say on ViceHook's event bus when they open and close: Kerosene 0.13.4 and newer (it has no KeroseneMenuOpen,
+// that's our own fork's), and ViceHook's own ViceMenu. Without this, D-pad right in Kerosene's menu also pressed the prompt
+// behind it (found 2026-12-23 with 0.14.5). Looked up while running: a ViceHook older than 0.12 has no bus.
+std::atomic<bool> g_keroOpen{false}, g_viceOpen{false};
+void onMenuEvent(const char* name, const char*, void* ctx) {
+    const bool open = name && std::strstr(name, "menu_opened");
+    if (static_cast<std::atomic<bool>*>(ctx)->exchange(open) != open) util::log("homes: %s (%s)", open ? "another menu is open: prompts wait" : "the other menu closed", name);
+}
+void watchMenus() {  // script thread, once
+    static bool done = false;
+    if (done) return;
+    done = true;
+    using Sub = int (*)(HMODULE, const char*, void (*)(const char*, const char*, void*), void*);
+    Sub sub = nullptr;
+    for (const wchar_t* n : {L"ViceHook.dll", L"ViceHook.asi"})
+        if (HMODULE m = GetModuleHandleW(n); m && !sub) sub = reinterpret_cast<Sub>(reinterpret_cast<void*>(GetProcAddress(m, "eventSubscribe")));
+    int ok = 0;
+    if (sub) {
+        ok += sub(g_module, "kerosene.menu_opened", onMenuEvent, &g_keroOpen) > 0;
+        ok += sub(g_module, "kerosene.menu_closed", onMenuEvent, &g_keroOpen) > 0;
+        ok += sub(g_module, "menu_opened", onMenuEvent, &g_viceOpen) > 0;
+        ok += sub(g_module, "menu_closed", onMenuEvent, &g_viceOpen) > 0;
+    }
+    util::log("homes: other menus: %s", ok == 4 ? "they tell us when they open" : sub ? "the event bus said no" : "no event bus in this ViceHook");
+}
 bool otherMenuOpen() {
     static HMODULE km = nullptr, cm = nullptr;
     static int (*kero)() = nullptr, (*creator)() = nullptr;
     const HMODULE k = GetModuleHandleW(L"Kerosene.asi"), c = GetModuleHandleW(L"CharacterCreator.asi");
-    if (k != km) km = k, kero = k ? reinterpret_cast<int (*)()>(reinterpret_cast<void*>(GetProcAddress(k, "KeroseneMenuOpen"))) : nullptr;
+    if (k != km) g_keroOpen = false, km = k, kero = k ? reinterpret_cast<int (*)()>(reinterpret_cast<void*>(GetProcAddress(k, "KeroseneMenuOpen"))) : nullptr;
     if (c != cm) cm = c, creator = c ? reinterpret_cast<int (*)()>(reinterpret_cast<void*>(GetProcAddress(c, "CreatorMenuOpen"))) : nullptr;
-    return (kero && askMenu(kero)) || (creator && askMenu(creator));
+    // A menu that goes away while it's open never says it closed, so the note above goes with its module. ViceMenu has
+    // no known file name here: its note only holds while the menu bus that told us is still the same one.
+    static HMODULE bus = nullptr;
+    HMODULE b = GetModuleHandleW(L"ViceHook.dll");
+    if (!b) b = GetModuleHandleW(L"ViceHook.asi");
+    if (b != bus) bus = b, g_viceOpen = false;
+    return g_keroOpen || g_viceOpen || (kero && askMenu(kero)) || (creator && askMenu(creator));
 }
 // D-pad right, or E (the game's own binding for D-pad right). Not with LB or RB held (the mods' combos), not with Ctrl or
 // Alt, not while the phone is out or another mod's menu is open.
@@ -3641,6 +3779,29 @@ bool hoverOn(const Entity& e) {
     g_hover = e;
     return true;
 }
+bool smallBox(const Box& b) { return b.ok && b.x1 - b.x0 <= 0.9f && b.y1 - b.y0 <= 0.9f && b.z1 - b.z0 <= 0.9f; }
+// The nearest of your small pieces (90 cm at most each way) whose box the line from `a` along `d` enters before `most` metres
+int smallOnLine(Vector3 a, Vector3 d, float most) {
+    int best = -1;
+    float bestT = most;
+    for (int k = 0; k < int(g_pieces.size()); ++k) {
+        const Piece& p = g_pieces[size_t(k)];
+        if (p.stored || p.home != g_homes[size_t(g_home)].id || !game::exists(p.e)) continue;
+        const Box b = modelBox(p.key);
+        if (!smallBox(b)) continue;
+        const float c = std::cos(p.heading), s = std::sin(p.heading), wx = a.x - p.at.x, wy = a.y - p.at.y;  // into the piece's own axes
+        const float o[3] = {wx * c + wy * s, -wx * s + wy * c, a.z - p.at.z}, v[3] = {d.x * c + d.y * s, -d.x * s + d.y * c, d.z};
+        const float lo[3] = {b.x0, b.y0, b.z0}, hi[3] = {b.x1, b.y1, b.z1};
+        float t0 = 0.f, t1 = bestT;
+        for (int i = 0; i < 3 && t0 <= t1; ++i) {
+            if (std::fabs(v[i]) < 1e-5f) { if (o[i] < lo[i] || o[i] > hi[i]) t0 = t1 + 1.f; continue; }
+            const float u = (lo[i] - o[i]) / v[i], w = (hi[i] - o[i]) / v[i];
+            t0 = std::max(t0, std::min(u, w)), t1 = std::min(t1, std::max(u, w));
+        }
+        if (t0 <= t1 && t0 > 0.05f) best = k, bestT = t0;
+    }
+    return best;
+}
 void aim() {
     const Vector3 d = dir();
     const Entity heldE = g_held >= 0 ? g_pieces[size_t(g_held)].e : Entity{};
@@ -3648,6 +3809,16 @@ void aim() {
     g_aim = probe(g_pos, game::vec(g_pos.x + d.x * 30.f, g_pos.y + d.y * 30.f, g_pos.z + d.z * 30.f), 17, game::exists(heldE) ? heldE : Entity(game::me()), 4);
     g_hover = Entity{}, g_hoverPiece = -1;
     if (g_held >= 0) return;
+    // The line meets a small thing of yours: that's the one (a book on a chair, not the chair whose box is around it).
+    if (g_aim.ok && game::exists(g_aim.e))
+        for (const Piece& p : g_pieces)
+            if (p.e == g_aim.e && smallBox(modelBox(p.key)) && hoverOn(g_aim.e)) return;
+    // A small thing of yours (a lamp, a vase) is picked by its box, a little before what the line meets: its own shape is so
+    // thin that the line slips past it to the sofa behind, or it hasn't got one yet just after it's placed.
+    if (const int k = smallOnLine(g_pos, d, g_aim.ok ? game::dist(g_pos, g_aim.at) : 30.f); k >= 0) {
+        g_hoverPiece = k, g_hover = g_pieces[size_t(k)].e;
+        return;
+    }
     if (g_aim.ok && game::exists(g_aim.e) && ENTITY::IS_ENTITY_AN_OBJECT(g_aim.e) && hoverOn(g_aim.e)) return;
     // (Things with no collision, issue #9d's floor clothes, meet no line and the game hands none of them to a script: they're
     // the house's mess, an interior entity set, and Tidy Up (T) takes them away.)
@@ -3973,30 +4144,96 @@ void onKey(DWORD key, BOOL wasDown, BOOL isUp) {
         if (util::now() - g_keyDownAt < 0.7) g_tapQueued = true;
     }
 }
-// At your own home (inside it, or on its lot within 25 m of the front door) the game may still take you for a trespasser
-// and call the police (seen at a trailer: three stars, then shot on the porch). A wanted level that starts there is cleared;
-// one you bring home with you stays.
+// Where you are, if it's your own: inside a home of yours or on its lot (25 m of the front door), at a business of yours
+// (staff-only rooms too, v1.16, issue #9), in a garage of yours or within 30 m of it. "" anywhere else.
+std::string yourPlace(const Vector3& p) {
+    for (const Home& h : g_homes)
+        if (owned(h) && game::dist(p, h.origin) < 40.f && (insideHome(h, p) || game::dist(p, h.origin) < 25.f)) return h.label;
+    if (biz::atYourPlace(p)) return "your business";
+    return garages::yoursWithin(p, 30.f);
+}
+// At your own place the game may still take you for a trespasser and call the police (seen at a trailer: three stars, then
+// shot on the porch; issue #9: a garage in a guarded yard). A wanted level that starts there is cleared. One you bring with
+// you stays (from more than 120 m off: the yard round a garage counts as arriving), and so does one you earned: you shot, dragged a driver out or hurt someone in the last minute (looked for
+// within 250 m of your places). homes.ini guards_leave_you=0: off, as with the guards below.
+int wantedLevel() { return PLAYER::GET_PLAYER_WANTED_LEVEL(game::me()); }  // by ped: with the player's index it always says 0 (seen with two stars up)
+double g_shotAt = -1e9, g_crimeAt = -1e9;  // you last fired a gun; you last fired, dragged a driver out or hurt someone
 void homeWanted(double now) {
-    static double next = 0;
-    static bool atHome = false;
+    static double next = 0, nextHurt = 0, wantedAt = -1e9;
+    static bool wasAround = false;
     static int arrived = 0;
+    const Ped self = game::me();
+    if (PED::IS_PED_SHOOTING(self)) g_shotAt = g_crimeAt = now;
+    if (PED::IS_PED_JACKING(self)) g_crimeAt = now;
     if (now < next) return;
     next = now + 0.5;
-    const Vector3 me = game::coords(game::me());
-    bool here = false;
-    for (const Home& h : g_homes)
-        if (owned(h) && game::dist(me, h.origin) < 40.f && (insideHome(h, me) || game::dist(me, h.origin) < 25.f)) { here = true; break; }
-    if (!here && biz::atYourPlace(me)) here = true;  // a business of yours, staff-only rooms too (v1.16, issue #9)
-    const int lv = vh::invoke<int>(0xF6740262543ACD06ull, game::player());  // GET_PLAYER_WANTED_LEVEL: the player's index, not the ped
-    if (here && !atHome) arrived = lv;
-    atHome = here;
-    if (!here) return;
-    if (lv > arrived && arrived == 0) {
-        util::log("homes: wanted level %d at your own home: cleared", lv);
-        vh::invoke<void>(0x6D738559B1B46693ull, game::player());  // CLEAR_PLAYER_WANTED_LEVEL, by index and by ped (Kerosene does both)
-        PLAYER::CLEAR_PLAYER_WANTED_LEVEL(game::me());
-    } else if (lv < arrived) {
+    if (g_ini.geti("guards_leave_you", 1) != 1) { wasAround = false; return; }
+    const Vector3 me = game::coords(self);
+    const std::string place = yourPlace(me);
+    const bool here = !place.empty();
+    if (now >= nextHurt) {
+        nextHurt = now + 1.0;
+        if (here || ownedNear(me, 250.f) || biz::ownedNear(me, 250.f) || !garages::yoursWithin(me, 250.f).empty())
+            for (const Ped& p : game::nearbyPeds(60.f, 40))
+                if (ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(p, self, TRUE, FALSE)) { g_crimeAt = now; break; }
+    }
+    const int lv = wantedLevel();
+    const bool around = here || ownedNear(me, 120.f) || biz::ownedNear(me, 120.f) || !garages::yoursWithin(me, 120.f).empty();
+    if (around && !wasAround) arrived = lv;
+    wasAround = around;
+    if (lv > 0) wantedAt = now;
+    if (lv == 0 && arrived > 0 && now - wantedAt > 60.0) arrived = 0;  // you lost the police a minute ago: a new level is judged afresh
+    if (around && lv > 0 && arrived == 0 && now - g_crimeAt < 60.0 && !here) arrived = lv;  // earned in the street outside: it stays
+    if (!here || lv == 0 || arrived > 0) return;
+    if (now - g_crimeAt < 60.0) {
         arrived = lv;
+        util::log("homes: wanted level %d at %s stays: you shot, dragged a driver out or hurt someone %.0f s ago", lv, place.c_str(), now - g_crimeAt);
+        return;
+    }
+    util::log("homes: wanted level %d at %s, just for being there (trespassing %d): cleared", lv, place.c_str(),
+              vh::invoke<BOOL>(0xC5A271146D698CDFull, self, 0) ? 1 : 0);
+    vh::invoke<void>(0x6D738559B1B46693ull, game::player());  // CLEAR_PLAYER_WANTED_LEVEL, by index and by ped (Kerosene does both)
+    PLAYER::CLEAR_PLAYER_WANTED_LEVEL(self);
+}
+// Private security around gated homes takes you for an intruder and goes after you, at a home you own or came to look at
+// (issue #9), or at a garage of yours in a guarded yard. Near one of those, anyone who isn't police or part of a mission
+// stops chasing you, as long as you started nothing: not after you fired a gun in the last minute, hurt them, or while
+// you're wanted. homes.ini guards_leave_you=0: off.
+void calmGuards(double now) {
+    static double next = 0;
+    static std::vector<Ped> calmed;  // told to ignore what goes on around them, until you leave or start something
+    static std::string at;
+    const Ped me = game::me();
+    if (now < next) return;
+    next = now + 0.5;
+    const Vector3 pos = game::coords(me);
+    const Home* site = nullptr;
+    std::string yard;  // the garage of yours here, when no home of yours is
+    if (g_ini.geti("guards_leave_you", 1) == 1 && now - g_shotAt > 60.0 && wantedLevel() == 0) {
+        for (const Home& h : g_homes) {
+            const float d = game::dist(pos, h.origin);
+            if (d < (owned(h) ? 120.f : 50.f) && (!site || owned(h))) site = &h;
+        }
+        if (!site || !owned(*site)) yard = garages::yoursWithin(pos, 120.f);
+    }
+    if (!site && yard.empty()) {
+        for (const Ped& p : calmed) if (ENTITY::DOES_ENTITY_EXIST(p)) PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, FALSE);
+        calmed.clear(), at.clear();
+        return;
+    }
+    const std::string label = yard.empty() ? site->label : yard, spot = yard.empty() ? site->id : yard;
+    for (const Ped& p : game::nearbyPeds(60.f, 40)) {
+        const engine::Handle h = toHandle(p);
+        if (!engine::ped::inCombatWith(h, toHandle(me)) || engine::ped::isPlayer(h) || !engine::ped::isHuman(h) || engine::ped::isDown(h)) continue;
+        if (ENTITY::IS_ENTITY_A_MISSION_ENTITY(p) || ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(p, me, TRUE, FALSE)) continue;
+        engine::ped::clearTasks(h, false);
+        PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(p, TRUE);
+        if (std::find(calmed.begin(), calmed.end(), p) == calmed.end()) calmed.push_back(p);
+        if (calmed.size() > 40) calmed.erase(calmed.begin());
+        util::log("homes: guards: model %08X, group %08X came after you near %s: called off", unsigned(ENTITY::GET_ENTITY_MODEL(p)),
+                  unsigned(vh::invoke<uint32_t>(0x9D26A0FB82422FB7ull, p)), label.c_str());
+        if (at != spot)
+            at = spot, util::notify(!yard.empty() ? "Security knows your garage is here" : owned(*site) ? "Security knows you live here" : "Security lets you look around");
     }
 }
 namespace {
@@ -4091,6 +4328,8 @@ void frame(double now) {
     notePad();
     if (!g_loaded) return;
     homeWanted(now);
+    watchMenus();
+    calmGuards(now);
     wakeTick(now);
     lifeTick(now);
     doors::tick(now);  // your homes' and businesses' real doors: open for you
@@ -4122,7 +4361,7 @@ void frame(double now) {
         drawText("Put the phone away (B, or R) to go", 0.5f, 0.088f, 0.018f, 0xFFFFFFFF, 1);
     }
     if (PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(game::me(), FALSE) || otherMenuOpen() || g_working || ENTITY::IS_ENTITY_DEAD(game::me())) {  // their buttons then; at work
-        g_useWas = false, g_tapQueued = false, g_holdFired = true;
+        g_useWas = false, g_tapQueued = false, g_holdFired = true, g_promptNow.clear();
         return;
     }  // at work: nothing to offer until it's done
     if (garages::frame(now)) {  // at your garage's door: E / D-pad right is the garage's
@@ -5049,6 +5288,63 @@ std::string lab(const std::string& sub, const std::string& arg) {
         }
         return g_homes[size_t(i)].id + o;
     }
+    if (sub == "law") {  // law | law N 0|1: what the game holds against you here; try one of its "ignore" switches (tests)
+        const Ped me = game::me();
+        if (arg == "guard") {  // a stranger 18 m ahead, no part of any mission, comes after you as a guard would
+            const Vector3 at = game::offset(me, 0.f, 18.f, 0.f);
+            jobs::post("homes guard", [at] {
+                Ped e{};
+                std::string why;
+                if (!vspawn::ped(util::modelKey("a_m_y_aa_genpop_casual_mixed_mid_00"), at, game::heading(game::me()) + 3.14159265f, &e, &why))
+                    return util::log("homes: guard didn't come (%s)", why.c_str());
+                PED::SET_PED_FLEE_ATTRIBUTES(e, 0, FALSE);
+                PED::SET_PED_COMBAT_ATTRIBUTES(e, 5, TRUE), PED::SET_PED_COMBAT_ATTRIBUTES(e, 46, TRUE);
+                engine::ped::fight(toHandle(e), toHandle(game::me()));
+                Entity ref = e;
+                ENTITY::SET_ENTITY_AS_NO_LONGER_NEEDED(reinterpret_cast<Any>(&ref));  // the town's again: not a mission's
+                util::log("homes: a guard comes after you (mission entity %d)", ENTITY::IS_ENTITY_A_MISSION_ENTITY(e) ? 1 : 0);
+            });
+            return "guard coming";
+        }
+        if (arg == "peds") {  // who is around, nearest first: distance, model, relationship group, gun, fighting you
+            std::vector<std::pair<float, std::string>> v;
+            for (const Ped& p : game::nearbyPeds(90.f, 60)) {
+                const engine::Handle h = toHandle(p);
+                if (engine::ped::isPlayer(h) || !engine::ped::isHuman(h) || engine::ped::isDown(h)) continue;
+                const float d = game::dist(game::coords(p), game::coords(me));
+                v.push_back({d, util::fmt("%.0f:%08X/%08X%s%s", d, unsigned(ENTITY::GET_ENTITY_MODEL(p)), unsigned(vh::invoke<uint32_t>(0x9D26A0FB82422FB7ull, p)),
+                                          engine::weapon::isGun(engine::weapon::held(h)) ? " gun" : "", engine::ped::inCombatWith(h, toHandle(me)) ? " FIGHTS" : "")});
+            }
+            std::sort(v.begin(), v.end());
+            std::string o = util::fmt("me %08X; %d peds", unsigned(vh::invoke<uint32_t>(0x9D26A0FB82422FB7ull, me)), int(v.size()));
+            for (size_t k = 0; k < v.size() && k < 14; ++k) o += "; " + v[k].second;
+            return o;
+        }
+        if (arg.rfind("stars", 0) == 0) {  // stars N [index]: the wanted level raised to N, as a restricted area does (by your ped, or by player index)
+            const int n = arg.size() > 6 ? std::clamp(atoi(arg.c_str() + 6), 1, 5) : 1;
+            if (arg.find("index") != std::string::npos) vh::invoke<void>(0x88C97E5E37D82C5Full, game::player(), n);  // VI_RAISE_PLAYER_WANTED_LEVEL
+            else vh::invoke<void>(0x88C97E5E37D82C5Full, me, n);
+            const std::string place = yourPlace(game::coords(me));
+            const double ago = util::now() - g_crimeAt;
+            return util::fmt("asked for %d; wanted %d now; at your place: %s; last crime %s", n, wantedLevel(),
+                             place.empty() ? "no" : place.c_str(), ago > 1e8 ? "none" : util::fmt("%.0f s ago", ago).c_str());
+        }
+        static const struct { uint64_t hash; const char* name; } kIgnore[] = {
+            {0x3C5C1656AED113D2ull, "law ignore"}, {0xE34DDDDEB5DCE9F9ull, "ambient law ignore"}, {0x8A9EF83DB9739893ull, "force law ignore"},
+            {0x3DB4761858FD0535ull, "all law ignore"}, {0x7B8DBF7F6AEE79EDull, "suppress reactions"}, {0xC1633965659D7DBAull, "peds ignore crimes"},
+            {0x3CDC5451252F7504ull, "police ignore"}, {0x76DA47ADCB9CF589ull, "everyone ignore"}};
+        std::string o;
+        if (!arg.empty()) {
+            const int n = atoi(arg.c_str());
+            const bool on = arg.size() > 2 && arg.back() == '1';
+            if (n < 0 || n >= int(sizeof kIgnore / sizeof kIgnore[0])) return "no such switch";
+            vh::invoke<void>(kIgnore[n].hash, me, on ? 1 : 0);
+            o = util::fmt("%s %s; ", kIgnore[n].name, on ? "on" : "off");
+        }
+        o += "trespassing";
+        for (int k = 0; k < 4; ++k) o += util::fmt(" %d", vh::invoke<BOOL>(0xC5A271146D698CDFull, me, k) ? 1 : 0);
+        return o + util::fmt("; threatened %d; wanted %d", vh::invoke<BOOL>(0x6B0928717A6B6325ull, me) ? 1 : 0, wantedLevel());
+    }
     if (sub == "where") {
         const int i = homeYouAreIn();
         const Vector3 me = game::coords(game::me());
@@ -5072,12 +5368,15 @@ std::string cantAfford(int64_t price) {
     if (game ? cash >= price : cash - price >= 1) return "";
     if (wallet::balances(bal) != wallet::Result::Ok) return "";
     if (game ? bal[1] >= price : bal[1] - price >= 1) return "";
+    const int64_t both = std::max<int64_t>(0, game ? cash : cash - 1) + std::max<int64_t>(0, bal[1] - 1) + biz::held();  // BuckMe keeps $1
+    if (both >= price) return "";
+    std::string no = util::fmt("Not enough money: %s cash, %s in BuckMe", money(cash).c_str(), money(bal[1]).c_str());
     if (bank::linked()) {  // pay() takes the rest from the bank account
-        const int64_t have = std::max(game ? cash : cash - 1, bal[1] - 1);
-        if (bank::balance() < 0 || have + bank::balance() >= price) return "";
-        return util::fmt("Not enough money: %s cash, %s in BuckMe, %s in the bank", money(cash).c_str(), money(bal[1]).c_str(), money(bank::balance()).c_str());
+        if (bank::balance() < 0 || both + bank::balance() >= price) return "";
+        no += util::fmt(", %s in the bank", money(bank::balance()).c_str());
     }
-    return util::fmt("Not enough money: %s cash, %s in BuckMe", money(cash).c_str(), money(bal[1]).c_str());
+    if (biz::held() > 0) no += util::fmt(", %s in savings", money(biz::held()).c_str());
+    return no;
 }
 Ped partnerAround(float within) {
     const Ped p = partnerPed(false);
@@ -5085,7 +5384,10 @@ Ped partnerAround(float within) {
     return game::dist(game::coords(p), game::coords(game::me())) < within ? p : Ped{};
 }
 std::string partnerLabel() { return partnerName(); }
+bool fixersOn() { return g_fixers; }  // the phone's "Fixer-Uppers" button
 void refundBank(int64_t amount) { refund(amount); }
+int64_t toBuckMe(int64_t amount) { return intoBuckMe(amount); }
+std::string payBack(int64_t amount) { return refund(amount); }  // the same, and says where it went ("to BuckMe")
 std::string moneyText(int64_t v) { return money(v); }
 bool payFor(int64_t price, std::string* how) { return pay(price, how); }  // for clothes.cpp
 // For pets.cpp (2026-12-20)
@@ -5193,6 +5495,48 @@ int rentedCount() {
     for (const Home& h : g_homes) n += rented(h) ? 1 : 0;
     return n;
 }
+void districts(std::vector<std::string>* out) {
+    if (!g_loaded) load();
+    for (const Home& h : g_homes) if (std::find(out->begin(), out->end(), h.district) == out->end()) out->push_back(h.district);
+}
+// One midnight for your homes (v1.19, businesses.cpp payday): bills for the ones you keep, rent and tenants for the ones you let.
+void day(int64_t* rent, int64_t* bills, std::vector<std::string>* news) {
+    if (!g_loaded) load();
+    bool changed = false;
+    for (Home& h : g_homes) {
+        if (!owned(h)) continue;
+        if (!rented(h)) { *bills += billsOf(h); continue; }
+        if (const int empty = emptyDays(h); empty > 0 && economy::tenantsOn()) {
+            g_ini.seti("empty." + h.id, empty - 1), changed = true;
+            if (empty == 1) news->push_back("New tenants have moved into " + h.label + ". Rent comes in from tomorrow");
+            continue;
+        }
+        const int64_t r = rentOf(h);
+        if (!economy::tenantsOn()) { *rent += r; continue; }
+        const int ask = askOf(h);
+        if (g_ini.geti("late." + h.id, 0) == 1) {  // yesterday's rent comes with today's
+            g_ini.set("late." + h.id, ""), changed = true;
+            *rent += 2 * r;
+            continue;
+        }
+        const int roll = economy::chance(1000), leave = ask == 0 ? 5 : ask == 1 ? 20 : 80;
+        if (roll < leave) {
+            const int days = ask == 0 ? 1 : ask == 1 ? 2 : 4;
+            *rent += r;
+            g_ini.seti("empty." + h.id, days), changed = true;
+            news->push_back(util::fmt("Your tenants left %s. It stands empty for %d day%s until new ones move in", h.label.c_str(), days, days == 1 ? "" : "s"));
+            util::log("homes: the tenants left %s, empty for %d days (asking %d)", h.id.c_str(), days, ask);
+        } else if (roll < leave + 40) {
+            g_ini.seti("late." + h.id, 1), changed = true;
+            news->push_back("Your tenants at " + h.label + " are late with the rent. They'll pay double tomorrow");
+        } else if (roll < leave + 70) {
+            const int64_t cost = r / 2 / 10 * 10;
+            *rent += r, *bills += cost;
+            news->push_back("Something broke at " + h.label + ". The repair is " + money(cost));
+        } else *rent += r;
+    }
+    if (changed) saveIni();
+}
 std::string furnModel(int i) { return i >= 0 && i < int(g_furn.size()) ? g_furn[size_t(i)].model : std::string(); }
 
 // Phone apps on the game's phone (phone-kit, 2026-12-15): the catalogue and what a page asks for.
@@ -5203,11 +5547,13 @@ std::string phoneJson() {
         const Home& h = g_homes[i];
         if (h.mission && !owned(h)) continue;
         s += util::fmt("%s{\"id\":%s,\"name\":%s,\"kind\":%s,\"area\":%s,\"region\":%s,\"rooms\":%d,\"m2\":%.0f,\"price\":%lld,\"fixer\":%lld,\"owned\":%s,\"repair\":%d,\"sells\":%lld,"
-                       "\"rent\":%lld,\"rented\":%s,\"story\":%s,\"map\":%s}",
+                       "\"rent\":%lld,\"rented\":%s,\"story\":%s,\"map\":%s,\"down\":%lld,\"daily\":%lld,\"bills\":%lld,\"owes\":%lld,\"ask\":%d,\"asks\":[%lld,%lld,%lld],\"empty\":%d,\"extra\":%lld}",
                        n++ ? "," : "", phone::js(h.id).c_str(), phone::js(h.label).c_str(), phone::js(h.kind).c_str(), phone::js(h.district).c_str(),
-                       phone::js(h.region).c_str(), h.rooms, h.area, (long long)h.price, (long long)(h.price * 60 / 100), owned(h) ? "true" : "false",
+                       phone::js(h.region).c_str(), h.rooms, h.area, (long long)priceOf(h), (long long)(economy::justFlipped(h.id) ? 0 : fixerPriceOf(h)), owned(h) ? "true" : "false",
                        owned(h) ? condition(h) : 100, (long long)(owned(h) ? sellsFor(h) : 0), (long long)rentOf(h), rented(h) ? "true" : "false",
-                       h.mission ? "true" : "false", g_ini.geti("map." + h.id, 0) == 1 ? "true" : "false");
+                       h.mission ? "true" : "false", g_ini.geti("map." + h.id, 0) == 1 ? "true" : "false",
+                       (long long)economy::downPayment(priceOf(h)), (long long)economy::loanDaily("home", priceOf(h)), (long long)billsOf(h), (long long)economy::owes("home", h.id), askOf(h),
+                       (long long)rentAt(h, 0), (long long)rentAt(h, 1), (long long)rentAt(h, 2), rented(h) ? emptyDays(h) : 0, (long long)furnishedExtra(h));
     }
     s += util::fmt("],\"saleMap\":%s,\"furniture\":[", g_showForSale ? "true" : "false");
     for (size_t i = 0; i < g_furn.size(); ++i)
@@ -5235,6 +5581,10 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         g_showForSale = !g_showForSale, g_ini.seti("show_for_sale", g_showForSale ? 1 : 0), saveIni(), updateBlips();
         return g_showForSale ? "Homes for sale are on the map" : "Homes for sale are off the map";
     }
+    if (act == "fixers") {  // (v1.19) offer homes that need repairs for 40% less, or not
+        g_fixers = !g_fixers, g_ini.seti("fixer_uppers", g_fixers ? 1 : 0), saveIni();
+        return g_fixers ? "Homes are offered as fixer-uppers too" : "No more fixer-uppers on offer";
+    }
     if (act == "rearrange") {
         const int in = homeYouAreIn();
         if (in < 0 || !owned(g_homes[size_t(in)])) return "Go inside one of your homes first";
@@ -5252,10 +5602,16 @@ std::string phoneAct(const std::string& act, const std::string& id) {
     if (i < 0) return "No such home";
     const Home& h = g_homes[size_t(i)];
     if (act == "buy" || act == "fixer") {
-        const std::string no = owned(h) || h.mission ? std::string() : cantAfford(act == "fixer" ? h.price * 60 / 100 : h.price);
+        const std::string no = owned(h) || h.mission ? std::string() : cantAfford(act == "fixer" ? fixerPriceOf(h) : priceOf(h));
         if (!no.empty()) return no;
     }
     if (act == "buy") { buy(i, false); return "Buying " + h.label; }
+    if (act == "loan") {
+        const std::string no = owned(h) ? "You own it already" : h.mission ? "Not for sale: a story mission takes place there" : economy::cantBorrow(priceOf(h));
+        if (!no.empty()) return no;
+        buy(i, false, true);
+        return "Buying " + h.label + " with a loan";
+    }
     if (act == "fixer") { buy(i, true); return "Buying " + h.label + " as a fixer-upper"; }
     if (act == "look" || act == "enter") { enter(i, false); return "Going inside " + h.label; }
     if (act == "go") { leave(i); return "Going to " + h.label; }
@@ -5269,7 +5625,8 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         if (!owned(h)) return "It isn't yours";
         if (act == "unrent") {
             if (!rented(h)) return "Nobody rents it";
-            g_ini.set("rent." + h.id, ""), saveIni(), updateBlips();
+            for (const char* k : {"rent.", "late."}) g_ini.set(std::string(k) + h.id, "");  // (empty. stays: renting it out again isn't a way round the wait)
+            saveIni(), updateBlips();
             util::log("homes: %s isn't rented out any more", h.label.c_str());
             return "Your tenants move out of " + h.label;
         }
@@ -5279,6 +5636,12 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         g_ini.seti("rent." + h.id, 1), saveIni(), updateBlips();
         util::log("homes: %s rented out for %lld a day", h.label.c_str(), (long long)rentOf(h));
         return "Rented out: " + money(rentOf(h)) + " a day, paid at midnight";
+    }
+    if (act.size() == 4 && act.compare(0, 3, "ask") == 0 && act[3] >= '0' && act[3] <= '2') {  // what rent to ask: 0 low, 1 normal, 2 high
+        if (!owned(h)) return "It isn't yours";
+        g_ini.seti("ask." + h.id, act[3] - '0'), saveIni();
+        util::log("homes: asking %lld a day for %s", (long long)rentOf(h), h.id.c_str());
+        return "Rent: " + money(rentOf(h)) + " a day";
     }
     return "Unknown request";
 }
