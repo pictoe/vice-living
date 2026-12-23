@@ -29,6 +29,7 @@ using std::min;
 
 namespace clothes { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id);  // clothes.cpp
 int count(); bool itemAt(int i, uint32_t* id, char* who, std::string* cat); }
+namespace economy { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id); }  // economy.cpp
 namespace pets { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id);  // pets.cpp
 int kindCount(); bool kindAt(int i, std::string* model, uint64_t* key, std::string* cat); }
 namespace garages { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id);  // garages.cpp
@@ -824,7 +825,7 @@ long long g_lastSeq = 0;
 void writeCatalog() {
     int64_t b[4] = {};
     const bool money = wallet::balances(b) == wallet::Result::Ok;
-    const std::string s = "{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() + "," + garages::phoneJson() + "," + pets::phoneJson() +
+    const std::string s = "{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() + "," + garages::phoneJson() + "," + pets::phoneJson() + "," + economy::phoneJson() +
                           util::fmt(",\"cash\":%lld,\"bank\":%lld,\"leonida\":%lld}", money ? (long long)b[0] : -1LL, money ? (long long)b[1] : -1LL,
                                     (long long)bank::balance());  // Leonida Account's balance, -1 without it (bank.cpp)
     static bool s_shopFile = false;  // the Mod Shop's list (v1.16) is there from the start: written when it opens
@@ -859,7 +860,7 @@ std::string dispatch(const std::string& what, const std::string& act, const std:
     return what == "homes" ? homes::phoneAct(act, id) : what == "garage" ? garage::phoneAct(act, id)
          : what == "biz" ? biz::phoneAct(act, id) : what == "clothes" ? clothes::phoneAct(act, id)
          : what == "garages" ? garages::phoneAct(act, id) : what == "pets" ? pets::phoneAct(act, id)
-         : what == "shop" ? modshop::phoneAct(act, id) : std::string("Unknown request");
+         : what == "eco" ? economy::phoneAct(act, id) : what == "shop" ? modshop::phoneAct(act, id) : std::string("Unknown request");
 }
 bool phoneOut() { return PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(game::me(), FALSE) != FALSE; }
 void tripTick(double now) {
@@ -921,6 +922,9 @@ void readRequests(double now) {
 }  // namespace
 
 bool tripWaiting() { return !g_trip.what.empty(); }
+
+// Something the apps show has changed: write the catalogue on the next tick.
+void touch() { g_nextCatalog = 0; }
 
 // The Mod Shop's list for the vehicle it's open for (modshop.cpp): phone\modshop.json.
 void writeShop(const std::string& json) {

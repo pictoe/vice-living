@@ -23,6 +23,15 @@ namespace bank { bool linked(); int64_t balance(); int64_t take(int64_t, const s
 
 namespace garages { bool frame(double now); void use(bool tap, bool hold); void homeSold(const std::string& homeId); }  // garages.cpp: at your garage's door
 
+namespace economy {  // economy.cpp: prices that move, bills, tenants, loans
+int mode(); bool tenantsOn(); bool loansOn(); int billsPercent(); int chance(int n);
+int64_t priceNow(const std::string& district, int64_t base); std::string marketText(const std::string& district);
+int64_t downPayment(int64_t price); int loanDays(const std::string& kind); int64_t loanDaily(const std::string& kind, int64_t price);
+std::string cantBorrow(int64_t price); void borrow(const std::string& kind, const std::string& id, const std::string& name, int64_t price);
+int64_t owes(const std::string& kind, const std::string& id); void closeLoan(const std::string& kind, const std::string& id);
+void noteFlip(const std::string& id); bool justFlipped(const std::string& id);
+}
+namespace phone { void touch(); }
 namespace phone { bool tripWaiting(); }  // phone.cpp: Look Inside / Go There waiting for the phone to be put away
 
 namespace pets { struct PetSpot { Vector3 at; Entity e; int index; std::string label, tap, hold; }; std::vector<PetSpot> spots(); void useSpot(int index, bool hold); bool isPet(const Entity& e); }  // pets.cpp
@@ -92,7 +101,19 @@ bool owned(const Home& h) { return g_ini.geti("own." + h.id, 0) == 1; }
 bool rented(const Home& h) { return owned(h) && g_ini.geti("rent." + h.id, 0) == 1; }
 const char* spawnLabel(int i);  // the home you wake up in (v1.18, below)
 void toggleSpawn(int i);
-int64_t rentOf(const Home& h) { return (h.price / 150 + 50) / 100 * 100; }
+int64_t priceOf(const Home& h) { return economy::priceNow(h.district, h.price); }  // what it costs today (v1.19)
+int64_t fixerPriceOf(const Home& h) { return priceOf(h) * 60 / 100 / 100 * 100; }
+// The rent (v1.19): 1% of today's price a day, and you choose to ask less or more: a low rent keeps tenants, a high one loses them.
+// Relaxed keeps the old 1/150 of the price and tenants who never leave.
+int askOf(const Home& h) { return std::clamp(g_ini.geti("ask." + h.id, 1), 0, 2); }
+int64_t rentAt(const Home& h, int ask) {
+    const int64_t base = economy::mode() == 0 ? h.price / 150 : priceOf(h) / 100;
+    return std::max<int64_t>(100, (base * (ask == 0 ? 80 : ask == 2 ? 125 : 100) / 100 + 50) / 100 * 100);
+}
+int64_t rentOf(const Home& h) { return rentAt(h, askOf(h)); }
+int emptyDays(const Home& h) { return g_ini.geti("empty." + h.id, 0); }  // rented out, but between tenants
+// Power, water and property tax for a home you keep yourself: 1/5000 of its price a day.
+int64_t billsOf(const Home& h) { return std::max<int64_t>(50, h.price / 5000 / 10 * 10) * economy::billsPercent() / 100; }
 bool fixer(const Home& h) { return g_ini.geti("fixer." + h.id, 0) == 1; }
 int condition(const Home& h) { return fixer(h) ? g_ini.geti("cond." + h.id, 35) : 100; }
 void saveIni() { g_ini.save(iniPath(), "Vice Living: your homes (Homes page). own.<id>=1, door.<id>=x,y,z,heading, fixer/cond/done: repairs, safe.<id>: cash in its safe"); }
@@ -1482,21 +1503,27 @@ void safeMove(int hi, bool deposit) {
 
 // ---- buying and selling ----
 void clearHomeThings(const std::string& id);  // its safe and job items, out of the world
-void buy(int i, bool asFixer) {
-    jobs::post("buy home", [i, asFixer] {
+void buy(int i, bool asFixer, bool loan = false) {
+    jobs::post("buy home", [i, asFixer, loan] {
         Home& h = g_homes[size_t(i)];
         if (owned(h)) return util::notify("You own it already");
         if (h.mission) return util::notify("Not for sale: a story mission takes place there");
-        const int64_t price = asFixer ? h.price * 60 / 100 : h.price;
+        if (asFixer && economy::justFlipped(h.id)) return util::notify("It was just fixed up: there's nothing left to repair. Buy it at the full price");
+        const int64_t price = asFixer ? fixerPriceOf(h) : priceOf(h), now = loan ? economy::downPayment(price) : price;
+        const std::string no = loan ? economy::cantBorrow(price) : std::string();
+        if (!no.empty()) return util::notify("%s", no.c_str());
         std::string how;
-        if (!pay(price, &how)) return util::notify("%s", how.c_str());
+        if (!pay(now, &how)) return util::notify("%s", how.c_str());
+        if (loan) economy::borrow("home", h.id, h.label, price);
         g_ini.seti("own." + h.id, 1);
         g_ini.set("paid." + h.id, std::to_string(price));
         if (asFixer) g_ini.seti("fixer." + h.id, 1), g_ini.seti("cond." + h.id, 35), g_ini.set("done." + h.id, "|");
         saveIni();
         dropBlip(h);
         updateBlips();
-        util::notify("You bought %s for %s (%s)%s", h.label.c_str(), money(price).c_str(), how.c_str(), asFixer ? ". It needs work: its tools are inside, use them to fix it up" : "");
+        phone::touch();
+        if (loan) util::notify("You bought %s: %s down (%s) and %s a day for %d days", h.label.c_str(), money(now).c_str(), how.c_str(), money(economy::loanDaily("home", price)).c_str(), economy::loanDays("home"));
+        else util::notify("You bought %s for %s (%s)%s", h.label.c_str(), money(price).c_str(), how.c_str(), asFixer ? ". It needs work: its tools are inside, use them to fix it up" : "");
         ui::refresh();
     });
 }
@@ -1506,18 +1533,28 @@ int64_t furnitureValue(const Home& h) {
     for (const Piece& p : g_pieces) if (p.home == h.id && !p.house && !p.buying) v += p.price / 2;
     return v;
 }
-int64_t sellsFor(const Home& h) { return _atoi64(g_ini.get("paid." + h.id, std::to_string(h.price)).c_str()) * 70 / 100 + furnitureValue(h); }
+// What a home sells for (v1.19): 80% of today's price, less for one that still needs repairs, and half of what its furniture cost.
+int64_t sellsFor(const Home& h) {
+    const int part = fixer(h) ? 60 + 40 * std::clamp(condition(h) - 35, 0, 65) / 65 : 100;
+    return priceOf(h) * 80 / 100 * part / 100 / 100 * 100 + furnitureValue(h);
+}
 void sell(int i) {
     jobs::post("sell home", [i] {
         Home& h = g_homes[size_t(i)];
         if (!owned(h)) return;
         const int64_t furn = furnitureValue(h), back = sellsFor(h);
+        // A loan on it is paid off out of the sale and its safe; what they don't cover comes from you, or it can't be sold.
+        const int64_t owe = economy::owes("home", h.id), left = back + _atoi64(g_ini.get("safe." + h.id, "0").c_str()) - owe;
+        std::string how;
+        if (left < 0 && !pay(-left, &how)) return util::notify("Can't sell %s: its loan is %s more than it brings in, and you can't cover that", h.label.c_str(), money(-left).c_str());
+        if (owe > 0) economy::closeLoan("home", h.id);
+        if (fixer(h) && condition(h) >= 100) economy::noteFlip(h.id);
         for (size_t k = g_pieces.size(); k-- > 0;)
             if (g_pieces[k].home == h.id) { game::deleteEntity(g_pieces[k].e); g_pieces.erase(g_pieces.begin() + long(k)); }
         saveFurniture();
         const int64_t safe = _atoi64(g_ini.get("safe." + h.id, "0").c_str());
-        refund(back + safe);
-        for (const char* k : {"own.", "paid.", "fixer.", "cond.", "done.", "safe.", "door.", "safeat.", "rent."}) g_ini.set(std::string(k) + h.id, "");
+        if (left > 0) refund(left);
+        for (const char* k : {"own.", "paid.", "fixer.", "cond.", "done.", "safe.", "door.", "safeat.", "rent.", "ask.", "empty.", "late."}) g_ini.set(std::string(k) + h.id, "");
         saveIni();
         clearHomeThings(h.id);
         dropBlip(h);
@@ -1526,6 +1563,8 @@ void sell(int i) {
         g_selPiece = -1;
         util::notify("Sold %s: %s back to BuckMe%s%s", h.label.c_str(), money(back).c_str(), furn ? util::fmt(", %s of it for the furniture", money(furn).c_str()).c_str() : "",
                      safe ? util::fmt(" (and %s from its safe)", money(safe).c_str()).c_str() : "");
+        if (owe > 0) util::notify("%s of it paid off the loan", money(owe).c_str());
+        phone::touch();
         ui::refresh();
     });
 }
@@ -1545,14 +1584,18 @@ void homePage(ui::Menu& m) {
         return util::fmt("%s, %.1f km", g_homes[size_t(hi)].district.c_str(), d / 1000.f);
     });
     if (!owned(h)) {
-        m.info("Price", "Paid from your pocket cash when it covers it, else from BuckMe.", [hi] { return money(g_homes[size_t(hi)].price); });
+        m.info("Price", "Paid from your pocket cash when it covers it, else from BuckMe.", [hi] { return money(priceOf(g_homes[size_t(hi)])); });
+        m.info("Market", "What homes cost in this area against the usual.", [hi] { return economy::marketText(g_homes[size_t(hi)].district); });
         m.action("Look Inside", "Takes you inside to look around. Leave Home on the Homes page brings you back out.", [hi] { enter(hi, false); });
         m.action("Go To It", "Takes you outside it.", [hi] { leave(hi); });
-        m.action("Buy", "Buy it, ready to move in.", [hi] { buy(hi, false); }).val([hi] { return money(g_homes[size_t(hi)].price); });
-        if (g_fixers)
+        m.action("Buy", "Buy it, ready to move in.", [hi] { buy(hi, false); }).val([hi] { return money(priceOf(g_homes[size_t(hi)])); });
+        if (economy::loansOn())
+            m.action("Buy With A Loan", "A fifth now, the rest in daily payments at midnight.", [hi] { buy(hi, false, true); })
+                .val([hi] { return money(economy::downPayment(priceOf(g_homes[size_t(hi)]))) + " down"; });
+        if (g_fixers && !economy::justFlipped(h.id))
             m.action("Buy As A Fixer-Upper", "40% off, but it needs repairs: patching walls, shelves, mopping, sweeping, windows. Done room by room with "
                      "the game's own work animations, on your own or with your partner (Homes > Repairs).", [hi] { buy(hi, true); })
-                .val([hi] { return money(g_homes[size_t(hi)].price * 60 / 100); });
+                .val([hi] { return money(fixerPriceOf(g_homes[size_t(hi)])); });
         return;
     }
     m.action("Go Home", "Takes you inside.", [hi] { enter(hi, false); });
@@ -1568,7 +1611,7 @@ void homePage(ui::Menu& m) {
         g_ini.set("door." + hh.id, util::fmt("%.2f,%.2f,%.2f,%.3f", me.x, me.y, me.z, game::heading(game::me()))), saveIni();
         util::notify("Front door set");
     });
-    m.action("Sell", "Sells it back for 70% of what you paid, and half of what its furniture cost (to BuckMe); cash left in its safe comes too. Press twice.", [hi] {
+    m.action("Sell", "Sells it for 80% of today's price, less while it needs repairs, and half of what its furniture cost (to BuckMe); cash left in its safe comes too. A loan on it is paid off first. Press twice.", [hi] {
         static double armed = 0;
         if (util::now() - armed > 4.0) { armed = util::now(); return util::notify("Press Sell again to sell %s", g_homes[size_t(hi)].label.c_str()); }
         armed = 0;
@@ -5193,6 +5236,48 @@ int rentedCount() {
     for (const Home& h : g_homes) n += rented(h) ? 1 : 0;
     return n;
 }
+void districts(std::vector<std::string>* out) {
+    if (!g_loaded) load();
+    for (const Home& h : g_homes) if (std::find(out->begin(), out->end(), h.district) == out->end()) out->push_back(h.district);
+}
+// One midnight for your homes (v1.19, businesses.cpp payday): bills for the ones you keep, rent and tenants for the ones you let.
+void day(int64_t* rent, int64_t* bills, std::vector<std::string>* news) {
+    if (!g_loaded) load();
+    bool changed = false;
+    for (Home& h : g_homes) {
+        if (!owned(h)) continue;
+        if (!rented(h)) { *bills += billsOf(h); continue; }
+        if (const int empty = emptyDays(h); empty > 0 && economy::tenantsOn()) {
+            g_ini.seti("empty." + h.id, empty - 1), changed = true;
+            if (empty == 1) news->push_back("New tenants have moved into " + h.label + ". Rent comes in from tomorrow");
+            continue;
+        }
+        const int64_t r = rentOf(h);
+        if (!economy::tenantsOn()) { *rent += r; continue; }
+        const int ask = askOf(h);
+        if (g_ini.geti("late." + h.id, 0) == 1) {  // yesterday's rent comes with today's
+            g_ini.set("late." + h.id, ""), changed = true;
+            *rent += 2 * r;
+            continue;
+        }
+        const int roll = economy::chance(1000), leave = ask == 0 ? 5 : ask == 1 ? 20 : 80;
+        if (roll < leave) {
+            const int days = ask == 0 ? 1 : ask == 1 ? 2 : 4;
+            *rent += r;
+            g_ini.seti("empty." + h.id, days), changed = true;
+            news->push_back(util::fmt("Your tenants left %s. It stands empty for %d day%s until new ones move in", h.label.c_str(), days, days == 1 ? "" : "s"));
+            util::log("homes: the tenants left %s, empty for %d days (asking %d)", h.id.c_str(), days, ask);
+        } else if (roll < leave + 40) {
+            g_ini.seti("late." + h.id, 1), changed = true;
+            news->push_back("Your tenants at " + h.label + " are late with the rent. They'll pay double tomorrow");
+        } else if (roll < leave + 70) {
+            const int64_t cost = r / 2 / 10 * 10;
+            *rent += r, *bills += cost;
+            news->push_back("Something broke at " + h.label + ": the repair cost you " + money(cost));
+        } else *rent += r;
+    }
+    if (changed) saveIni();
+}
 std::string furnModel(int i) { return i >= 0 && i < int(g_furn.size()) ? g_furn[size_t(i)].model : std::string(); }
 
 // Phone apps on the game's phone (phone-kit, 2026-12-15): the catalogue and what a page asks for.
@@ -5203,11 +5288,13 @@ std::string phoneJson() {
         const Home& h = g_homes[i];
         if (h.mission && !owned(h)) continue;
         s += util::fmt("%s{\"id\":%s,\"name\":%s,\"kind\":%s,\"area\":%s,\"region\":%s,\"rooms\":%d,\"m2\":%.0f,\"price\":%lld,\"fixer\":%lld,\"owned\":%s,\"repair\":%d,\"sells\":%lld,"
-                       "\"rent\":%lld,\"rented\":%s,\"story\":%s,\"map\":%s}",
+                       "\"rent\":%lld,\"rented\":%s,\"story\":%s,\"map\":%s,\"down\":%lld,\"daily\":%lld,\"bills\":%lld,\"owes\":%lld,\"ask\":%d,\"asks\":[%lld,%lld,%lld],\"empty\":%d}",
                        n++ ? "," : "", phone::js(h.id).c_str(), phone::js(h.label).c_str(), phone::js(h.kind).c_str(), phone::js(h.district).c_str(),
-                       phone::js(h.region).c_str(), h.rooms, h.area, (long long)h.price, (long long)(h.price * 60 / 100), owned(h) ? "true" : "false",
+                       phone::js(h.region).c_str(), h.rooms, h.area, (long long)priceOf(h), (long long)(economy::justFlipped(h.id) ? 0 : fixerPriceOf(h)), owned(h) ? "true" : "false",
                        owned(h) ? condition(h) : 100, (long long)(owned(h) ? sellsFor(h) : 0), (long long)rentOf(h), rented(h) ? "true" : "false",
-                       h.mission ? "true" : "false", g_ini.geti("map." + h.id, 0) == 1 ? "true" : "false");
+                       h.mission ? "true" : "false", g_ini.geti("map." + h.id, 0) == 1 ? "true" : "false",
+                       (long long)economy::downPayment(priceOf(h)), (long long)economy::loanDaily("home", priceOf(h)), (long long)billsOf(h), (long long)economy::owes("home", h.id), askOf(h),
+                       (long long)rentAt(h, 0), (long long)rentAt(h, 1), (long long)rentAt(h, 2), rented(h) ? emptyDays(h) : 0);
     }
     s += util::fmt("],\"saleMap\":%s,\"furniture\":[", g_showForSale ? "true" : "false");
     for (size_t i = 0; i < g_furn.size(); ++i)
@@ -5252,10 +5339,16 @@ std::string phoneAct(const std::string& act, const std::string& id) {
     if (i < 0) return "No such home";
     const Home& h = g_homes[size_t(i)];
     if (act == "buy" || act == "fixer") {
-        const std::string no = owned(h) || h.mission ? std::string() : cantAfford(act == "fixer" ? h.price * 60 / 100 : h.price);
+        const std::string no = owned(h) || h.mission ? std::string() : cantAfford(act == "fixer" ? fixerPriceOf(h) : priceOf(h));
         if (!no.empty()) return no;
     }
     if (act == "buy") { buy(i, false); return "Buying " + h.label; }
+    if (act == "loan") {
+        const std::string no = owned(h) ? "You own it already" : h.mission ? "Not for sale: a story mission takes place there" : economy::cantBorrow(priceOf(h));
+        if (!no.empty()) return no;
+        buy(i, false, true);
+        return "Buying " + h.label + " with a loan";
+    }
     if (act == "fixer") { buy(i, true); return "Buying " + h.label + " as a fixer-upper"; }
     if (act == "look" || act == "enter") { enter(i, false); return "Going inside " + h.label; }
     if (act == "go") { leave(i); return "Going to " + h.label; }
@@ -5269,7 +5362,8 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         if (!owned(h)) return "It isn't yours";
         if (act == "unrent") {
             if (!rented(h)) return "Nobody rents it";
-            g_ini.set("rent." + h.id, ""), saveIni(), updateBlips();
+            for (const char* k : {"rent.", "empty.", "late."}) g_ini.set(std::string(k) + h.id, "");
+            saveIni(), updateBlips();
             util::log("homes: %s isn't rented out any more", h.label.c_str());
             return "Your tenants move out of " + h.label;
         }
@@ -5279,6 +5373,12 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         g_ini.seti("rent." + h.id, 1), saveIni(), updateBlips();
         util::log("homes: %s rented out for %lld a day", h.label.c_str(), (long long)rentOf(h));
         return "Rented out: " + money(rentOf(h)) + " a day, paid at midnight";
+    }
+    if (act.size() == 4 && act.compare(0, 3, "ask") == 0 && act[3] >= '0' && act[3] <= '2') {  // what rent to ask: 0 low, 1 normal, 2 high
+        if (!owned(h)) return "It isn't yours";
+        g_ini.seti("ask." + h.id, act[3] - '0'), saveIni();
+        util::log("homes: asking %lld a day for %s", (long long)rentOf(h), h.id.c_str());
+        return "Rent: " + money(rentOf(h)) + " a day";
     }
     return "Unknown request";
 }

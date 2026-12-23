@@ -9,10 +9,24 @@
 namespace bank { bool linked(); bool allIncome(); bool add(int64_t, const std::string&); }
 #include <functional>
 #include <random>
+namespace economy {  // economy.cpp: prices that move, running costs, loans, the books
+struct Day { int64_t takings = 0, costs = 0, rent = 0, bills = 0, loans = 0, fees = 0; int64_t net() const; };
+int mode(); int incomePercent(); int costsPercent(); int chance(int n); int weekday(); int dateNumber();
+int64_t priceNow(const std::string& district, int64_t base); std::string marketText(const std::string& district);
+void marketDay(const std::vector<std::string>& districts);
+int64_t overdue(); bool settle(int64_t amount); void clearOverdue(); int64_t lateFee();
+int64_t downPayment(int64_t price); int loanDays(const std::string& kind); int64_t loanDaily(const std::string& kind, int64_t price);
+std::string cantBorrow(int64_t price); void borrow(const std::string& kind, const std::string& id, const std::string& name, int64_t price);
+int64_t owes(const std::string& kind, const std::string& id); void closeLoan(const std::string& kind, const std::string& id);
+int64_t loansDay(std::vector<std::string>* news); void write(const Day& d);
+bool introduced(); void setIntroduced();
+}
+namespace phone { void touch(); }
 namespace garages { std::vector<std::pair<Vector3, std::string>> houseFronts(); }  // garages.cpp: customers' driveways
 namespace homes {  // homes.cpp: the most open flat ground near a place
 std::string cantAfford(int64_t price);  // homes.cpp: why a price can't be paid now, "" if it can
-int64_t rentTotal();  // homes.cpp: what your rented-out homes pay a day
+void day(int64_t* rent, int64_t* bills, std::vector<std::string>* news);  // homes.cpp: one midnight for your homes
+void districts(std::vector<std::string>* out);  // homes.cpp: the areas its homes are in
 int rentedCount();
 bool openSpotNear(const Vector3& c, const std::vector<float>& rings, float zBand, const std::function<bool(const Vector3&)>& skip, Vector3* out, int* clearOut);
 }
@@ -124,9 +138,36 @@ const char* priceName(int k) { return k == 0 ? "Low" : k == 2 ? "High" : "Normal
 bool hasManager(const Place& p) { return g_ini.geti("mgr." + p.id, 0) == 1; }
 std::string starsText(int rep) { return util::fmt("%d.%d stars", rep / 10, rep % 10); }
 int64_t upgradeCost(const Place& p) { return levelOf(p) >= kMaxLevel ? 0 : (p.price / 4 * (levelOf(p) + 1) + 2500) / 5000 * 5000; }
-int64_t incomeOf(const Place& p) {
-    const int64_t base = p.income * (100 + 20 * levelOf(p)) / 100 * (70 + repOf(p)) / 100 * (priceOf(p) == 0 ? 85 : priceOf(p) == 2 ? 120 : 100) / 100 * (hasManager(p) ? 75 : 100) / 100;
-    return (boostOf(p) > 0 ? base * 3 / 2 : base) / 100 * 100;
+// The books (v1.19, issue #12). Takings: 125% of the place's base income, moved by its level, rating, prices and stock and by
+// the day of the week. Costs (rent, power, staff): 25% of the base whatever the day brings, a little more per level, and the
+// manager's wage. A place left alone nets what it did before; a bad week with an empty shop can cost you.
+int64_t takingsOf(const Place& p) {
+    int64_t t = p.income * economy::incomePercent() / 100 * (economy::mode() == 0 ? 100 : 125) / 100;
+    t = t * (100 + 20 * levelOf(p)) / 100 * (70 + repOf(p)) / 100 * (priceOf(p) == 0 ? 85 : priceOf(p) == 2 ? 120 : 100) / 100;
+    if (economy::mode() == 0 && hasManager(p)) t = t * 75 / 100;  // relaxed: no costs, the manager takes a share as before
+    return boostOf(p) > 0 ? t * 3 / 2 : t;
+}
+int64_t costsOf(const Place& p) {
+    if (economy::mode() == 0) return 0;
+    const int64_t run = p.income * 25 / 100 * (100 + 10 * levelOf(p)) / 100 * economy::costsPercent() / 100;
+    return run + (hasManager(p) ? p.income * 25 / 100 * (100 + 20 * levelOf(p)) / 100 : 0);
+}
+int64_t round100(int64_t v) { return (v >= 0 ? v + 50 : v - 50) / 100 * 100; }
+int64_t incomeOf(const Place& p) { return round100(takingsOf(p) - costsOf(p)); }  // what an average day leaves you
+// How busy a day is, in percent (0 Sunday .. 6 Saturday); every row averages 100 over the week.
+int busy(const Place& p, int weekday) {
+    static const int kNight[7] = {100, 80, 80, 90, 100, 120, 130}, kShops[7] = {95, 90, 90, 95, 100, 110, 120},
+                     kStay[7] = {100, 85, 85, 90, 100, 120, 120}, kWork[7] = {70, 105, 105, 105, 105, 110, 100};
+    const int d = ((weekday % 7) + 7) % 7;
+    if (p.category == "Food & Drink" || p.category == "Entertainment & Leisure") return kNight[d];
+    return p.category == "Shops" ? kShops[d] : p.category == "Hotels & Motels" ? kStay[d] : p.category == "Services" ? kWork[d] : 100;
+}
+int64_t priceOfPlace(const Place& p) { return economy::priceNow(p.district, p.price); }
+// What it sells for: 80% of today's price and of what its upgrades cost, more with a good rating and less with a bad one.
+int64_t worthOf(const Place& p) {
+    int64_t up = 0;
+    for (int k = 0; k < levelOf(p); ++k) up += (p.price / 4 * (k + 1) + 2500) / 5000 * 5000;
+    return (priceOfPlace(p) + up) * 80 / 100 * (85 + repOf(p) / 2) / 100 / 100 * 100;
 }
 int64_t dailyTotal() {
     int64_t t = 0;
@@ -160,7 +201,7 @@ bool deposit(int64_t amount) {
 // (none at a place you've locked up at its door), a health inspection at a restaurant or bar (an upgraded place or one
 // with a manager passes). Returns what the day's income loses to it. The dev command biz event KIND picks the next one.
 std::string g_nextEvent;
-int64_t dayEvent(std::vector<std::string>* news) {
+int64_t dayEvent(std::vector<std::string>* news, bool* fine) {
     static std::mt19937 rng{GetTickCount() ^ 0x5EEDu};
     std::vector<int> mine;
     for (int i = 0; i < int(g_all.size()); ++i) if (owned(g_all[size_t(i)])) mine.push_back(i);
@@ -186,7 +227,7 @@ int64_t dayEvent(std::vector<std::string>* news) {
             util::log("businesses: a break-in at %s was stopped by its locked doors", p.name.c_str());
             news->push_back(util::fmt("Someone tried to break into %s last night, but it was locked up", p.name.c_str()));
         } else {
-            lost = incomeOf(p) / 2 / 100 * 100;
+            lost = std::max<int64_t>(100, takingsOf(p) / 2 / 100 * 100);
             addRep(p, -1);
             news->push_back(util::fmt("%s was broken into last night: %s of the day's takings gone. Lock it up at its door to keep thieves out.", p.name.c_str(),
                                       homes::moneyText(lost).c_str()));
@@ -196,7 +237,7 @@ int64_t dayEvent(std::vector<std::string>* news) {
             addRep(p, 1);
             news->push_back(util::fmt("%s passed a health inspection", p.name.c_str()));
         } else {
-            lost = std::min<int64_t>(2500, incomeOf(p) / 4 / 100 * 100);
+            lost = std::min<int64_t>(2500, std::max<int64_t>(100, takingsOf(p) / 4 / 100 * 100)), *fine = true;
             addRep(p, -1);
             news->push_back(util::fmt("%s failed a health inspection: a %s fine. An upgrade or a manager would have passed it.", p.name.c_str(), homes::moneyText(lost).c_str()));
         }
@@ -205,35 +246,72 @@ int64_t dayEvent(std::vector<std::string>* news) {
     return lost;
 }
 
-void payday() {
-    std::vector<std::string> news;
-    const int64_t lost = dayEvent(&news);
-    const int64_t biz = std::max<int64_t>(0, dailyTotal() - lost), rent = homes::rentTotal(), total = biz + rent;
-    for (const std::string& line : news) util::notify("%s", line.c_str());
-    if (total <= 0) { saveIni(); return; }
+// Every midnight that has passed: business takings and costs, rent, bills and loan payments, settled as one sum.
+void payday(int days = 1) {
+    std::vector<std::string> news, areas;
+    homes::districts(&areas);
+    for (const Place& p : g_all) if (std::find(areas.begin(), areas.end(), p.district) == areas.end()) areas.push_back(p.district);
+    economy::Day sum;
     int n = 0;
-    for (Place& p : g_all) {
-        if (!owned(p)) continue;
-        ++n;
-        if (priceOf(p) != 1) addRep(p, priceOf(p) == 0 ? 1 : -1);  // how the customers take its prices
-        if (boostOf(p) > 0) {  // a restock lasts kBoostDays paydays
-            g_ini.seti("boost." + p.id, boostOf(p) - 1);
-            if (boostOf(p) == 0 && !hasManager(p)) util::notify("%s needs restocking: its extra income has run out", p.name.c_str());
+    for (int k = 0; k < days; ++k) {
+        economy::marketDay(areas);
+        economy::Day d;
+        bool fine = false;
+        const int64_t lost = dayEvent(&news, &fine);
+        (fine ? d.fees : d.takings) += fine ? lost : -lost;
+        const int weekday = economy::weekday() - (days - k);  // the day that just ended
+        n = 0;
+        for (Place& p : g_all) {
+            if (!owned(p)) continue;
+            ++n;
+            const int64_t mood = economy::mode() == 0 ? 100 : int64_t(busy(p, weekday)) * (85 + economy::chance(31)) / 100;
+            d.takings += takingsOf(p) * mood / 100 / 10 * 10;
+            d.costs += costsOf(p) / 10 * 10;
+            if (priceOf(p) != 1) addRep(p, priceOf(p) == 0 ? 1 : -1);  // how the customers take its prices
+            if (boostOf(p) > 0) {  // a restock lasts kBoostDays paydays
+                g_ini.seti("boost." + p.id, boostOf(p) - 1);
+                if (boostOf(p) == 0 && !hasManager(p)) news.push_back(p.name + " needs restocking: its extra income has run out");
+            }
+            if (hasManager(p) && boostOf(p) == 0) {  // the manager restocks it for the next days
+                g_ini.seti("boost." + p.id, kBoostDays);
+                util::log("businesses: the manager restocked %s", p.name.c_str());
+            }
         }
-        if (hasManager(p) && boostOf(p) == 0) {  // the manager restocks it for the next days
-            g_ini.seti("boost." + p.id, kBoostDays);
-            util::log("businesses: the manager restocked %s", p.name.c_str());
-        }
+        d.takings = std::max<int64_t>(0, d.takings);
+        homes::day(&d.rent, &d.bills, &news);
+        d.loans = economy::loansDay(&news);
+        economy::write(d);
+        sum.takings += d.takings, sum.costs += d.costs, sum.rent += d.rent, sum.bills += d.bills, sum.loans += d.loans, sum.fees += d.fees;
     }
     saveIni();
-    deposit(total);
-    const char* where = bank::linked() && bank::allIncome() ? "bank" : "BuckMe";
-    const std::string what = n && rent ? util::fmt("Your business%s made %s and your tenants paid %s today (%s)", n == 1 ? "" : "es", homes::moneyText(biz).c_str(), homes::moneyText(rent).c_str(), where)
-                           : rent ? util::fmt("Your tenants paid %s today (%s)", homes::moneyText(rent).c_str(), where)
-                           : n == 1 ? util::fmt("Your business made %s today (%s)", homes::moneyText(biz).c_str(), where)
-                           : util::fmt("Your %d businesses made %s today (%s)", n, homes::moneyText(biz).c_str(), where);
-    util::notify("%s", what.c_str());
-    util::log("businesses: payday %lld from %d places, rent %lld from %d homes, uncollected now %lld", (long long)biz, n, (long long)rent, homes::rentedCount(), (long long)uncollected());
+    const size_t kMost = 4;  // a long sleep can bring a lot of news
+    for (size_t i = 0; i < news.size() && i < kMost; ++i) util::notify("%s", news[i].c_str());
+    if (news.size() > kMost) util::log("economy: %zu more notes not shown", news.size() - kMost);
+    const int64_t biz = sum.takings - sum.costs - sum.fees, old = economy::overdue(), late = economy::lateFee();
+    const int64_t today = biz + sum.rent - sum.bills - sum.loans, net = today - old - late;
+    util::log("businesses: payday %lld from %d places, rent %lld from %d homes, bills %lld, loans %lld, overdue %lld + %lld, net %lld, %d day(s)", (long long)biz, n, (long long)sum.rent, homes::rentedCount(),
+              (long long)sum.bills, (long long)sum.loans, (long long)old, (long long)late, (long long)net, days);
+    phone::touch();
+    if (!n && !sum.rent && !sum.bills && !sum.loans && !old) return;
+    bool paid = true;
+    if (net >= 0) {
+        if (old > 0) economy::clearOverdue();
+        if (net > 0) deposit(net);
+    } else paid = economy::settle(-net);
+    if (!economy::introduced() && economy::mode() != 0) {
+        economy::setIntroduced();
+        util::notify("New: your places have running costs and bills now, and prices move. The Businesses app shows it all under Books, and you can switch it to Relaxed there.");
+    }
+    std::string what;
+    const auto part = [&](const std::string& t) { what += (what.empty() ? "" : ", ") + t; };
+    if (n) part((n == 1 ? std::string("business ") : std::string("businesses ")) + homes::moneyText(biz));
+    if (sum.rent) part("rent " + homes::moneyText(sum.rent));
+    if (sum.bills) part("bills " + homes::moneyText(-sum.bills));
+    if (sum.loans) part("loans " + homes::moneyText(-sum.loans));
+    if (old) part("overdue " + homes::moneyText(-(old + late)));
+    if (!paid) util::notify("You can't cover today: %s. %s is overdue, and it grows 5%% a day until you pay it (Businesses app, Books).", what.c_str(), homes::moneyText(-net).c_str());
+    else util::notify("%s: %s%s (%s)", days > 1 ? util::fmt("The last %d days", days).c_str() : "Today", net > 0 ? "+" : "", homes::moneyText(net).c_str(), what.c_str());
+    util::log("businesses: uncollected now %lld", (long long)uncollected());
 }
 
 // The place's ground height: locations.txt has none (z 0), and a blip under the ground crashed the game when you came
@@ -271,15 +349,22 @@ void updateBlips() {
     }
 }
 
-void buy(int i) {
-    jobs::post("Buying a business", [i] {
+void buy(int i, bool loan = false) {
+    jobs::post("Buying a business", [i, loan] {
         Place& p = g_all[size_t(i)];
         if (owned(p)) return util::notify("You already own it");
+        const int64_t price = priceOfPlace(p), now = loan ? economy::downPayment(price) : price;
+        const std::string no = loan ? economy::cantBorrow(price) : std::string();
+        if (!no.empty()) return util::notify("%s", no.c_str());
         std::string how;
-        if (!homes::charge(p.price, &how)) return util::notify("Can't buy %s: %s", p.name.c_str(), how.c_str());
-        g_ini.seti("own." + p.id, 1), g_ini.set("paid." + p.id, std::to_string(p.price)), saveIni();
-        util::notify("You own %s (%s, %s). It pays %s a day.", p.name.c_str(), homes::moneyText(p.price).c_str(), how.c_str(), homes::moneyText(incomeOf(p)).c_str());
+        if (!homes::charge(now, &how)) return util::notify("Can't buy %s: %s", p.name.c_str(), how.c_str());
+        g_ini.seti("own." + p.id, 1), g_ini.set("paid." + p.id, std::to_string(price)), saveIni();
+        if (loan) economy::borrow("biz", p.id, p.name, price);
+        if (loan) util::notify("You own %s: %s down (%s) and %s a day for %d days. It makes about %s a day.", p.name.c_str(), homes::moneyText(now).c_str(), how.c_str(),
+                               homes::moneyText(economy::loanDaily("biz", price)).c_str(), economy::loanDays("biz"), homes::moneyText(incomeOf(p)).c_str());
+        else util::notify("You own %s (%s, %s). It makes about %s a day.", p.name.c_str(), homes::moneyText(price).c_str(), how.c_str(), homes::moneyText(incomeOf(p)).c_str());
         updateBlips();
+        phone::touch();
         ui::refresh();
     });
 }
@@ -287,13 +372,21 @@ void sell(int i) {
     jobs::post("Selling a business", [i] {
         Place& p = g_all[size_t(i)];
         if (!owned(p)) return;
-        const int64_t back = _atoi64(g_ini.get("paid." + p.id, std::to_string(p.price)).c_str()) * 70 / 100;
+        const int64_t back = worthOf(p), owe = economy::owes("biz", p.id), left = back - owe;
+        std::string how;
+        if (left < 0 && !homes::charge(-left, &how)) return util::notify("Can't sell %s: its loan is %s more than it brings in, and you can't cover that", p.name.c_str(), homes::moneyText(-left).c_str());
+        if (owe > 0) economy::closeLoan("biz", p.id);
         for (const char* k : {"own.", "paid.", "lvl.", "boost.", "rep.", "price.", "mgr."}) g_ini.set(std::string(k) + p.id, "");
         saveIni();
-        if (bank::linked()) homes::refundBank(back);  // a sale isn't income: BuckMe, what it can't take into the bank account
-        else deposit(back);
-        util::notify("Sold %s: %s back to BuckMe", p.name.c_str(), homes::moneyText(back).c_str());
+        if (left > 0) {
+            if (bank::linked()) homes::refundBank(left);  // a sale isn't income: BuckMe, what it can't take into the bank account
+            else deposit(left);
+        }
+        if (owe > 0) util::notify("Sold %s for %s: %s paid off its loan, %s", p.name.c_str(), homes::moneyText(back).c_str(), homes::moneyText(owe).c_str(),
+                                  left >= 0 ? (homes::moneyText(left) + " back to BuckMe").c_str() : (homes::moneyText(-left) + " of it from you").c_str());
+        else util::notify("Sold %s: %s back to BuckMe", p.name.c_str(), homes::moneyText(back).c_str());
         updateBlips();
+        phone::touch();
         ui::refresh();
     });
 }
@@ -608,13 +701,17 @@ void placePage(ui::Menu& m) {
         const float d = game::dist(game::coords(game::me()), g_all[size_t(i)].at);
         return util::fmt("%s, %.1f km", g_all[size_t(i)].district.c_str(), d / 1000.f);
     });
-    m.info("Pays", "Every in-game day at midnight, into BuckMe.", [i] { return homes::moneyText(g_all[size_t(i)].income) + " a day"; });
+    m.info("Makes", "About this much an in-game day after its running costs, at midnight, into BuckMe.", [i] { return homes::moneyText(incomeOf(g_all[size_t(i)])) + " a day"; });
+    m.info("Market", "What places cost in this area against the usual.", [i] { return economy::marketText(g_all[size_t(i)].district); });
     m.action("Go There", "Free fast travel to it. Places come from a community map and are approximate.", [i] { goTo(i); });
     if (!owned(p))
-        m.action("Buy", "Paid from pocket cash when it covers it, else from BuckMe.", [i] { buy(i); }).val([i] { return homes::moneyText(g_all[size_t(i)].price); });
+        m.action("Buy", "Paid from pocket cash when it covers it, else from BuckMe.", [i] { buy(i); }).val([i] { return homes::moneyText(priceOfPlace(g_all[size_t(i)])); });
     else
-        m.action("Sell", "70% of what you paid, into BuckMe. It stops paying.", [i] { sell(i); })
-            .val([i] { return homes::moneyText(_atoi64(g_ini.get("paid." + g_all[size_t(i)].id, "0").c_str()) * 70 / 100); });
+        m.action("Sell", "80% of today's price and of its upgrades, more with a good rating. Any loan on it is paid off first.", [i] { sell(i); })
+            .val([i] { return homes::moneyText(worthOf(g_all[size_t(i)])); });
+    if (!owned(p))
+        m.action("Buy With A Loan", "A fifth now, the rest in daily payments at midnight.", [i] { buy(i, true); })
+            .val([i] { return homes::moneyText(economy::downPayment(priceOfPlace(g_all[size_t(i)]))) + " down"; });
 }
 
 }  // namespace
@@ -651,7 +748,7 @@ int buildMenu() {
             if (!owned(g_all[size_t(i)])) continue;
             any = true;
             m.link(g_all[size_t(i)].name, g_page, shownCat(g_all[size_t(i)].category) + ", " + g_all[size_t(i)].district, [i] { g_cur = i; }).photo(photoOf(g_all[size_t(i)]))
-                .val([i] { return homes::moneyText(g_all[size_t(i)].income) + "/day"; });
+                .val([i] { return homes::moneyText(incomeOf(g_all[size_t(i)])) + "/day"; });
         }
         if (!any) m.info("None yet", "Buy one under For Sale.");
     };
@@ -677,8 +774,8 @@ int buildMenu() {
             const Place& p = g_all[size_t(i)];
             if (p.category != g_cats[size_t(g_curCat)] || owned(p)) continue;
             if (!f.empty() && util::lower(p.name).find(f) == std::string::npos && util::lower(p.district).find(f) == std::string::npos) continue;
-            m.link(p.name, g_page, p.district + ". Pays " + homes::moneyText(p.income) + " a day.", [i] { g_cur = i; }).photo(photoOf(p))
-                .val([i] { return homes::moneyText(g_all[size_t(i)].price); });
+            m.link(p.name, g_page, p.district + ". Pays " + homes::moneyText(incomeOf(p)) + " a day.", [i] { g_cur = i; }).photo(photoOf(p))
+                .val([i] { return homes::moneyText(priceOfPlace(g_all[size_t(i)])); });
         }
     };
     ui::get(g_page).rebuild = placePage;
@@ -695,7 +792,13 @@ void tick(double now) {
     static double blipsAt = 0;
     if (now - blipsAt > 5.0) blipsAt = now, updateBlips();
     const int h = CLOCK::GET_CLOCK_HOURS();
-    if (g_lastHour >= 0 && h < g_lastHour) jobs::post("Payday", [] { payday(); });  // the deposit waits for the game
+    // The game's date tells how many midnights have passed (v1.19: a clock set back is no payday, a loaded save neither).
+    static int lastDate = -1;
+    const int date = economy::dateNumber();
+    const int days = date > 0 && lastDate > 0 ? date - lastDate : date <= 0 && g_lastHour >= 0 && h < g_lastHour ? 1 : 0;
+    if (days >= 1 && days <= 7) jobs::post("Payday", [days] { payday(days); });  // the deposit waits for the game
+    else if (days) util::log("businesses: the date moved %d days, no payday", days);
+    lastDate = date;
     g_lastHour = h;
 }
 
@@ -822,8 +925,10 @@ std::string phoneJson() {
         const Place& p = g_all[i];
         s += util::fmt("%s{\"id\":%s,\"name\":%s,\"cat\":%s,\"area\":%s,\"price\":%lld,\"income\":%lld,\"owned\":%s", i ? "," : "",
                        phone::js(p.id).c_str(), phone::js(p.name).c_str(), phone::js(shownCat(p.category)).c_str(), phone::js(p.district).c_str(),
-                       (long long)p.price, (long long)(owned(p) ? incomeOf(p) : p.income), owned(p) ? "true" : "false");
+                       (long long)priceOfPlace(p), (long long)incomeOf(p), owned(p) ? "true" : "false");
         if (g_ini.geti("map." + p.id, 0) == 1) s += ",\"map\":true";
+        if (owned(p))  // what it sells for, a day's takings and costs, what its loan still costs
+            s += util::fmt(",\"sells\":%lld,\"takes\":%lld,\"costs\":%lld,\"owes\":%lld", (long long)worthOf(p), (long long)round100(takingsOf(p)), (long long)round100(costsOf(p)), (long long)economy::owes("biz", p.id));
         if (owned(p))  // level, the next upgrade's cost (0: top level), restocked days left, the run under way for it
             s += util::fmt(",\"lvl\":%d,\"up\":%lld,\"boost\":%d,\"rep\":%d,\"prices\":%d,\"mgr\":%s,\"shift\":%s,\"run\":%s", levelOf(p), (long long)upgradeCost(p), boostOf(p), repOf(p), priceOf(p), hasManager(p) ? "true" : "false",
                            phone::js(g_shift.place == int(i) ? (g_shift.stage == 1 ? util::fmt("Order %d of %d: take it to the house in %s", g_shift.order, kOrders, g_shift.area.c_str())
@@ -840,10 +945,16 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         if (g_all[k].id == id) i = int(k);
     if (i < 0) return "No such place";
     if (act == "buy") {
-        const std::string no = owned(g_all[size_t(i)]) ? std::string() : homes::cantAfford(g_all[size_t(i)].price);
+        const std::string no = owned(g_all[size_t(i)]) ? std::string() : homes::cantAfford(priceOfPlace(g_all[size_t(i)]));
         if (!no.empty()) return no;
         buy(i);
         return "Buying " + g_all[size_t(i)].name;
+    }
+    if (act == "loan") {
+        const std::string no = owned(g_all[size_t(i)]) ? "You own it already" : economy::cantBorrow(priceOfPlace(g_all[size_t(i)]));
+        if (!no.empty()) return no;
+        buy(i, true);
+        return "Buying " + g_all[size_t(i)].name + " with a loan";
     }
     if (act == "sell") { if (g_run.place == i) endRun("sold"); if (g_shift.place == i) endShift("sold"); sell(i); return "Selling " + g_all[size_t(i)].name; }
     if (act == "go") { goTo(i); return "Going to " + g_all[size_t(i)].name; }
