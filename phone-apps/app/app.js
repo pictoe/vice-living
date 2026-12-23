@@ -444,7 +444,8 @@ const VIEWS = {
     const mine = homes.filter((x) => x.owned).length;
     const reg = groups(homes.filter((x) => !x.owned), 'region');
     let b = row('#mine', 'My Homes', mine) + row('#area/*', 'All Listings', homes.length - mine) +
-      row('#garages', 'Garages', (C.garages || []).filter((g) => !g.owned && !g.home).length) + booksRow();
+      row('#garages', 'Garages', (C.garages || []).filter((g) => !g.owned && !g.home).length) + booksRow() +
+      '<div class="note">Cars, Furniture, Businesses, Rearrange House, Boutique and Pets have their own apps. Not on the home screen? Press Down past its last row, or open Next Page.</div>';
     b += '<div class="sec">By Area</div>' + [...reg].map(([k, v]) => row('#area/' + encodeURIComponent(k), k, v.length)).join('');
     b += btn(C.saleMap ? 'Take Homes For Sale Off the Map' : 'Show All Homes For Sale on the Map', `ask('homes','salemap','','Marking')`, 'sv-outline') +
       btn(C.fixers ? 'No Fixer-Uppers, Please' : 'Offer Fixer-Uppers Too', `ask('homes','fixers','','Changing the listings')`, 'sv-outline') +
@@ -474,7 +475,7 @@ const VIEWS = {
       if (x.wrecked)  // insurance (v1.9): a wreck comes back only through a claim
         return page(x.name, hero(photo(x.key), x.name) + `<div class="line">${esc(x.model)}</div><div class="price">Wrecked</div>` +
           btn('Claim Insurance · ' + money(x.claim), `confirm2(this, () => ask('garage','claim','${x.i}:${x.key}','Claiming'), 'Press again to claim')`) +
-          '<div class="note">Delivered beside you, repaired, with its paint and parts. The claim is 5% of what it cost.</div>', bank());
+          '<div class="note">Delivered beside you, repaired, with its paint and parts. The claim is 5% of its price, $500 at least.</div>', bank());
       const kept = x.in ? (C.garages || []).find((g) => g.id === x.in) : null;
       const car = `${x.i}:${x.key}`;
       return page(x.name, hero(photo(x.key), x.name) + `<div class="line">${esc(x.model)}</div><div class="price">${esc(x.where)}</div>` +
@@ -484,7 +485,7 @@ const VIEWS = {
         btn('Bring It Here', `ask('garage','bring','${car}','Bringing it')`, kept || x.near || x.far ? 'sv-outline' : '') +
         btn('Sell · ' + money(x.sells), `confirm2(this, () => ask('garage','sell','${x.i}:${x.key}','Selling'), 'Press again to sell')`, 'sv-outline') +
         `<div class="note">${x.near ? '' : 'Get in it or stand beside it for its Mod Shop. '}${x.kind === 1 ? 'Bring It Here puts it on open water near you. ' : ''}` +
-        `${x.papers ? 'Sells for 60% of what you paid.' : 'Taken off the street, no papers: sells for 10% of its price.'}</div>`, bank());
+        `${x.papers ? 'Sells for 60% of what you paid, or a little more if you got it cheap.' : 'Taken off the street, no papers: sells for 10% of its price, $100,000 at most.'}</div>`, bank());
     }
     if (h[0] === 'cat') {
       const list = dealer.filter((x) => x.cat === h[1]).sort((a, b) => a.price - b.price);

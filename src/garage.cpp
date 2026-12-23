@@ -20,6 +20,7 @@
 #include "carprices.h"
 
 namespace garages { std::string labelOf(const std::string& id); }  // garages.cpp
+namespace phone { void touch(); }  // phone.cpp: write the app's list again soon
 namespace vehicles {  // vehspot.cpp
 bool lastOnRoad();  // the last spot was a road slot
 int kindOf(uint64_t key);  // 0 road, 1 boat, 2 helicopter, 3 plane (v1.16)
@@ -126,53 +127,106 @@ int indexOf(const Vehicle& v) {
 const char kMyPrices[] =
     "# Your own vehicle prices. One line per vehicle: model|price   for example\n"
     "#   windsor2|400000\n"
-    "# A price of 0 takes it out of the shop. The model names are in vehicles.txt.\n"
+    "# Write the price out: 400000, $400,000 or 400.000. A price of 0 takes it out of the shop.\n"
+    "# The model names are in vehicles.txt.\n"
     "# Changes count within a few seconds, and updates of Vice Living never touch this file.\n";
 std::map<std::string, int64_t> g_myPrices;
-// Read when it's first needed and again whenever it changes; made (empty but for the explanation) if it isn't there.
+// "400000", "$400,000", "400.000" or "400 000", with or without a # remark after it; anything else is no price (-1).
+int64_t readPrice(const std::string& text) {
+    std::string num;
+    const std::string t = util::trim(text.substr(0, text.find('#')));
+    for (size_t i = 0; i < t.size(); ++i) {
+        const char c = t[i];
+        if (c >= '0' && c <= '9') { num += c; continue; }
+        if (c == ' ' || c == '\t' || c == '\'' || (c == '$' && num.empty())) continue;
+        if (c != ',' && c != '.') return -1;
+        size_t n = 0;  // a thousands mark has three digits after it: "4.5" and "400,50" aren't guessed at
+        while (i + 1 + n < t.size() && t[i + 1 + n] >= '0' && t[i + 1 + n] <= '9') ++n;
+        if (n != 3 || num.empty()) return -1;
+    }
+    if (num.empty() || num.size() > 12) return -1;
+    return std::min<int64_t>(std::stoll(num), 2000000000);
+}
+// Read when it's first needed and again whenever it changes; made (empty but for the explanation) if it was never there.
+struct Band;
+const Band* bandOf(const std::string& cat);  // the shop's kinds, further down
+
 void myPrices() {
     static double next = 0;
-    static uint64_t seen = 0;
+    static uint64_t seen = 0, last = 0;
+    static std::string bad;  // the first line that isn't right, for the player: said once you can see it
+    static bool had = false;
+    static int gone = 0;
     if (util::now() < next) return;
     next = util::now() + 3;
+    if (!bad.empty() && game::exists(game::me()) && !vh::invoke<BOOL>(0x6F9A64F38E2B40A7)) {
+        util::notify("my-prices.txt: \"%s\" isn't right, so it doesn't count", bad.c_str());
+        bad.clear();
+    }
     const std::wstring f = util::dataDir() + L"my-prices.txt";
     WIN32_FILE_ATTRIBUTE_DATA a{};
     if (!GetFileAttributesExW(f.c_str(), GetFileExInfoStandard, &a)) {
-        g_myPrices.clear();
-        seen = 0;
-        const DWORD e = GetLastError();
-        if (e == ERROR_FILE_NOT_FOUND) util::writeFile(f, kMyPrices);
+        if (GetLastError() != ERROR_FILE_NOT_FOUND) return;
+        if (++gone < 2) return;  // an editor may save by swapping files: gone only when it's still gone the next time
+        if (!had) {
+            had = true;
+            const HANDLE h = CreateFileW(f.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);  // never over yours
+            if (h == INVALID_HANDLE_VALUE) return;
+            DWORD wrote = 0;
+            WriteFile(h, kMyPrices, DWORD(sizeof(kMyPrices) - 1), &wrote, nullptr);
+            CloseHandle(h);
+        } else if (seen) {
+            g_myPrices.clear();
+            seen = 0;
+            phone::touch();
+        }
         return;
     }
+    had = true;
+    gone = 0;
     const uint64_t t = (uint64_t(a.ftLastWriteTime.dwHighDateTime) << 32 | a.ftLastWriteTime.dwLowDateTime) ^ a.nFileSizeLow;
     if (t == seen) return;
+    if (t != last) {  // just saved, perhaps not all of it yet: read it once it stays the same
+        last = t;
+        next = util::now() + 0.7;
+        return;
+    }
+    const std::vector<std::string> lines = util::readLines(f);
+    if (lines.empty() && a.nFileSizeLow > 3) return;  // something else has it open: the prices stay as they were until it can be read
     seen = t;
-    g_myPrices.clear();
-    for (const std::string& raw : util::readLines(f)) {
+    std::map<std::string, int64_t> mine;
+    bad.clear();
+    for (const std::string& raw : lines) {
         const std::string l = util::trim(raw);
         const size_t bar = l.find('|');
-        if (l.empty() || l[0] == '#' || bar == std::string::npos) continue;
-        std::string name = util::trim(l.substr(0, bar)), num;
-        for (char& c : name) c = char(tolower((unsigned char)c));
-        for (char c : l.substr(bar + 1)) {
-            if (c >= '0' && c <= '9') num += c;
-            else if (c != '$' && c != ',' && c != ' ' && c != '\t') break;  // "$400,000" is fine, "4.5" is 4
-        }
-        if (name.empty() || num.empty() || num.size() > 10) {
-            util::log("garage: my-prices.txt: can't read \"%.80s\"", l.c_str());
+        if (l.empty() || l[0] == '#') continue;
+        const std::string name = util::lower(util::trim(l.substr(0, bar)));
+        const int64_t price = bar == std::string::npos ? -1 : readPrice(l.substr(bar + 1));
+        bool known = false;
+        for (const models::Model& m : models::list(models::VEHICLES))
+            if (util::lower(m.name) == name && bandOf(m.category)) { known = true; break; }
+        if (!known || price < 0) {
+            util::log("garage: my-prices.txt: %s in \"%.80s\"", known ? "can't read the price" : "nothing for sale with that model name", l.c_str());
+            if (bad.empty()) bad = l.substr(0, 40);
             continue;
         }
-        g_myPrices[name] = std::min<int64_t>(std::stoll(num), 2000000000);
+        mine[name] = price;
     }
+    const bool changed = mine != g_myPrices;
+    g_myPrices.swap(mine);
     if (!g_myPrices.empty()) util::log("garage: %d of your own prices from my-prices.txt", int(g_myPrices.size()));
+    if (changed) phone::touch();
 }
-// The set price of a model, or -1.
-int64_t setPrice(const std::string& name) {
-    myPrices();
-    if (const auto it = g_myPrices.find(name); it != g_myPrices.end()) return it->second;
+// The set price of a model, or -1. own: with the player's own prices.
+int64_t setPrice(const std::string& model, bool own) {
+    const std::string name = util::lower(model);
+    if (own) {
+        myPrices();
+        if (const auto it = g_myPrices.find(name); it != g_myPrices.end()) return it->second;
+    }
     static const std::map<std::string, int64_t> ours = [] {
         std::map<std::string, int64_t> all;
-        for (const ModelPrice& p : kModelPrices) all[p.name] = p.price;
+        for (const ModelPrice& p : kModelPrices) all[util::lower(p.name)] = p.price;
         return all;
     }();
     const auto it = ours.find(name);
@@ -191,10 +245,11 @@ const Band* bandOf(const std::string& cat) {
         if (cat == b.cat) return &b;
     return nullptr;  // trailers, trains, police and military: not for sale
 }
-int64_t priceOf(const models::Model& m) {
+// What the shop asks; 0: not for sale.
+int64_t priceOf(const models::Model& m, bool own = true) {
     const Band* b = bandOf(m.category);
     if (!b) return 0;
-    if (const int64_t p = setPrice(m.name); p >= 0) return p;
+    if (const int64_t p = setPrice(m.name, own); p >= 0) return p;
     // A boat by its length (v1.16), $900 a square metre of length: a jet ski about $9,000, an 8 m dinghy $60,000, a 25 m
     // yacht $560,000.
     if (m.category == "Boats") {
@@ -208,19 +263,25 @@ int64_t priceOf(const models::Model& m) {
     return std::max<int64_t>(500, (p + 250) / 500 * 500);
 }
 
-// Insurance: 5% of what the car cost (its list price when it was saved off the street), at least $500.
-int64_t claimFee(const Car& c) {
-    int64_t base = c.paid;
-    if (base <= 0)
-        if (const models::Model* m = models::find(models::VEHICLES, c.key)) base = priceOf(*m);
-    if (base <= 0) base = 50000;  // not for sale (police, military): as a mid-range car
-    return std::max<int64_t>(500, (base / 20 + 50) / 100 * 100);
+// What one is worth: its price in the shop, or ours when the player took it out of the shop (0: police, military).
+int64_t worthOf(uint64_t key) {
+    const models::Model* m = models::find(models::VEHICLES, key);
+    if (!m) return 0;
+    const int64_t p = priceOf(*m);
+    return p > 0 ? p : priceOf(*m, false);
 }
+// Insurance: 5% of what the car cost (its list price when it was saved off the street), at least $500 but never more than the
+// car itself.
+int64_t claimFee(const Car& c) {
+    int64_t base = c.paid > 0 ? c.paid : worthOf(c.key);
+    if (base <= 0) base = 50000;  // not for sale (police, military): as a mid-range car
+    return std::min(base, std::max<int64_t>(500, (base / 20 + 50) / 100 * 100));
+}
+// 60% of what you paid. No papers: a tenth of its list price, and nobody gives over $100,000 for one of those (a jet). A car
+// bought when prices were lower still sells for at least that.
 int64_t sellsFor(const Car& c) {
-    if (c.paid > 0) return (c.paid * 6 / 10 + 50) / 100 * 100;
-    const models::Model* m = models::find(models::VEHICLES, c.key);
-    const int64_t list = m ? priceOf(*m) : 0;
-    return (list / 10 + 50) / 100 * 100;  // no papers
+    const int64_t bare = std::min<int64_t>(100000, (worthOf(c.key) / 10 + 50) / 100 * 100);
+    return c.paid > 0 ? std::max(bare, (c.paid * 6 / 10 + 50) / 100 * 100) : bare;
 }
 bool isBoat(uint64_t key) {
     const models::Model* m = models::find(models::VEHICLES, key);
@@ -618,6 +679,7 @@ void updateBlips(const Vehicle& mine) {
 
 // UI fiber. Every 1.5 s: remember where saved cars were left; take far ones out of the world; bring back near ones.
 void tick(double now) {
+    myPrices();
     static double next = 0;
     if (now < next) return;
     next = now + 1.5;
@@ -1181,8 +1243,8 @@ int64_t shopBase(int i) {
     if (i < 0 || i >= int(g_cars.size())) return 50000;
     const Car& c = g_cars[size_t(i)];
     if (c.paid > 0) return c.paid;
-    if (const models::Model* m = models::find(models::VEHICLES, c.key)) if (const int64_t p = priceOf(*m)) return p;
-    return 50000;
+    const int64_t p = worthOf(c.key);
+    return p > 0 ? p : 50000;
 }
 const std::vector<uint32_t>& shopParts(int i) { static const std::vector<uint32_t> none; return i >= 0 && i < int(g_cars.size()) ? g_cars[size_t(i)].items : none; }
 void shopKeep(int i, const std::vector<uint32_t>& items) {  // bought: these are its parts now
