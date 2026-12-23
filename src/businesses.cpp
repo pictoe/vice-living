@@ -147,10 +147,11 @@ int64_t takingsOf(const Place& p) {
     if (economy::mode() == 0 && hasManager(p)) t = t * 75 / 100;  // relaxed: no costs, the manager takes a share as before
     return boostOf(p) > 0 ? t * 3 / 2 : t;
 }
+int64_t wageOf(const Place& p) { return p.income * 25 / 100 * (100 + 20 * levelOf(p)) / 100; }  // a manager's, a day
 int64_t costsOf(const Place& p) {
     if (economy::mode() == 0) return 0;
     const int64_t run = p.income * 25 / 100 * (100 + 10 * levelOf(p)) / 100 * economy::costsPercent() / 100;
-    return run + (hasManager(p) ? p.income * 25 / 100 * (100 + 20 * levelOf(p)) / 100 : 0);
+    return run + (hasManager(p) ? wageOf(p) : 0);
 }
 int64_t round100(int64_t v) { return (v >= 0 ? v + 50 : v - 50) / 100 * 100; }
 int64_t incomeOf(const Place& p) { return round100(takingsOf(p) - costsOf(p)); }  // what an average day leaves you
@@ -931,6 +932,7 @@ std::string phoneJson() {
             s += util::fmt(",\"sells\":%lld,\"takes\":%lld,\"costs\":%lld,\"owes\":%lld", (long long)worthOf(p), (long long)round100(takingsOf(p)), (long long)round100(costsOf(p)), (long long)economy::owes("biz", p.id));
         else if (economy::loansOn())
             s += util::fmt(",\"down\":%lld,\"daily\":%lld", (long long)economy::downPayment(priceOfPlace(p)), (long long)economy::loanDaily("biz", priceOfPlace(p)));
+        if (owned(p) && economy::mode() != 0) s += util::fmt(",\"wage\":%lld", (long long)round100(wageOf(p)));
         if (owned(p))  // level, the next upgrade's cost (0: top level), restocked days left, the run under way for it
             s += util::fmt(",\"lvl\":%d,\"up\":%lld,\"boost\":%d,\"rep\":%d,\"prices\":%d,\"mgr\":%s,\"shift\":%s,\"run\":%s", levelOf(p), (long long)upgradeCost(p), boostOf(p), repOf(p), priceOf(p), hasManager(p) ? "true" : "false",
                            phone::js(g_shift.place == int(i) ? (g_shift.stage == 1 ? util::fmt("Order %d of %d: take it to the house in %s", g_shift.order, kOrders, g_shift.area.c_str())

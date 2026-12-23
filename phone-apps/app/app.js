@@ -361,7 +361,8 @@ const VIEWS = {
       const gar = (C.garages || []).filter((g) => g.home === x.id);
       if (gar.length) b += gar.map((g) => `<a class="line" href="#gar/${encodeURIComponent(g.id)}">With a ${g.spaces}-car garage${g.owned && g.cars.length ? ` · ${g.cars.length} parked` : ''} ›</a>`).join('');
       if (x.owned) {
-        b += `<div class="price">Yours${x.repair < 100 ? ` · ${x.repair}% repaired` : ''}${x.rented ? ' · Rented out' : ''}</div>` + market(x.area) + owesLine('home', x);
+        b += `<div class="price">Yours${x.repair < 100 ? ` · ${x.repair}% repaired` : ''}${x.rented ? ' · Rented out' : ''}</div>` + market(x.area) + owesLine('home', x) +
+          (eco().mode && !x.story && x.repair >= 100 ? `<div class="line">${x.extra ? `Furnished: ${money(x.extra)} a day more rent` : 'Furniture you put in it raises the rent'}</div>` : '');
         if (x.rented) {  // renting out (v1.13): tenants live there, so no going in
           b += (x.empty ? `<div class="note">Empty: no tenants for ${days(x.empty)} yet. A lower rent finds them sooner.</div>`
                         : `<div class="note">Tenants pay ${money(x.rent)} every in-game day, at midnight.</div>`) +
@@ -522,8 +523,8 @@ const VIEWS = {
         if (x.run) b += btn('Cancel the run', `confirm2(this, () => ask('biz','cancelrun',${id},'Cancelling'), 'Press again to cancel')`, 'sv-outline');
         else if (!x.boost && !x.mgr) b += btn('Restock run · +50% for 3 days', `ask('biz','restock',${id},'Starting')`, 'sv-outline');
         b += [0, 1, 2].filter((k) => k !== pr).map((k) => btn(`Set prices ${['low', 'normal', 'high'][k]}`, `ask('biz','price${k}',${id},'Setting prices')`, 'sv-outline')).join('');
-        b += x.mgr ? `<div class="line">Manager: keeps it stocked, takes 25% of its income</div>` + btn('Let the manager go', `confirm2(this, () => ask('biz','fire',${id},'Letting go'), 'Press again to let go')`, 'sv-outline')
-                   : btn('Hire a manager · keeps it stocked · 25%', `confirm2(this, () => ask('biz','hire',${id},'Hiring'), 'Press again to hire')`, 'sv-outline');
+        b += x.mgr ? `<div class="line">Manager: keeps it stocked, ${x.wage ? `paid ${money(x.wage)} a day` : 'takes 25% of its income'}</div>` + btn('Let the manager go', `confirm2(this, () => ask('biz','fire',${id},'Letting go'), 'Press again to let go')`, 'sv-outline')
+                   : btn('Hire a manager · keeps it stocked · ' + (x.wage ? money(x.wage) + ' a day' : '25%'), `confirm2(this, () => ask('biz','hire',${id},'Hiring'), 'Press again to hire')`, 'sv-outline');
         if (x.up) b += btn('Upgrade · ' + money(x.up) + ' · +20%', `confirm2(this, () => ask('biz','upgrade',${id},'Upgrading'), 'Press again to upgrade')`, 'sv-outline');
         b += btn('Sell for ' + money(x.sells || 0), `confirm2(this, () => ask('biz','sell',${id},'Selling'))`, 'sv-destructive');
       } else {

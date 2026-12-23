@@ -106,9 +106,17 @@ int64_t fixerPriceOf(const Home& h) { return priceOf(h) * 60 / 100 / 100 * 100; 
 // The rent (v1.19): 1% of today's price a day, and you choose to ask less or more: a low rent keeps tenants, a high one loses them.
 // Relaxed keeps the old 1/150 of the price and tenants who never leave.
 int askOf(const Home& h) { return std::clamp(g_ini.geti("ask." + h.id, 1), 0, 2); }
+// A furnished home brings in more: 1% of what the furniture standing in it cost, up to 30% on top.
+int64_t furnishedExtra(const Home& h) {
+    if (economy::mode() == 0) return 0;
+    int64_t v = 0;
+    for (const Piece& p : g_pieces) if (p.home == h.id && !p.house && !p.buying && !p.stored) v += p.price;
+    return std::min(v / 100, priceOf(h) / 100 * 30 / 100);
+}
 int64_t rentAt(const Home& h, int ask) {
-    const int64_t base = economy::mode() == 0 ? h.price / 150 : priceOf(h) / 100;
-    return std::max<int64_t>(100, (base * (ask == 0 ? 80 : ask == 2 ? 125 : 100) / 100 + 50) / 100 * 100);
+    const int percent = ask == 0 ? 80 : ask == 2 ? 125 : 100;
+    if (economy::mode() == 0) return std::max<int64_t>(100, (h.price / 150 * percent / 100 + 50) / 100 * 100);
+    return std::max<int64_t>(50, ((priceOf(h) / 100 + furnishedExtra(h)) * percent / 100 + 5) / 10 * 10);
 }
 int64_t rentOf(const Home& h) { return rentAt(h, askOf(h)); }
 int emptyDays(const Home& h) { return g_ini.geti("empty." + h.id, 0); }  // rented out, but between tenants
@@ -5288,13 +5296,13 @@ std::string phoneJson() {
         const Home& h = g_homes[i];
         if (h.mission && !owned(h)) continue;
         s += util::fmt("%s{\"id\":%s,\"name\":%s,\"kind\":%s,\"area\":%s,\"region\":%s,\"rooms\":%d,\"m2\":%.0f,\"price\":%lld,\"fixer\":%lld,\"owned\":%s,\"repair\":%d,\"sells\":%lld,"
-                       "\"rent\":%lld,\"rented\":%s,\"story\":%s,\"map\":%s,\"down\":%lld,\"daily\":%lld,\"bills\":%lld,\"owes\":%lld,\"ask\":%d,\"asks\":[%lld,%lld,%lld],\"empty\":%d}",
+                       "\"rent\":%lld,\"rented\":%s,\"story\":%s,\"map\":%s,\"down\":%lld,\"daily\":%lld,\"bills\":%lld,\"owes\":%lld,\"ask\":%d,\"asks\":[%lld,%lld,%lld],\"empty\":%d,\"extra\":%lld}",
                        n++ ? "," : "", phone::js(h.id).c_str(), phone::js(h.label).c_str(), phone::js(h.kind).c_str(), phone::js(h.district).c_str(),
                        phone::js(h.region).c_str(), h.rooms, h.area, (long long)priceOf(h), (long long)(economy::justFlipped(h.id) ? 0 : fixerPriceOf(h)), owned(h) ? "true" : "false",
                        owned(h) ? condition(h) : 100, (long long)(owned(h) ? sellsFor(h) : 0), (long long)rentOf(h), rented(h) ? "true" : "false",
                        h.mission ? "true" : "false", g_ini.geti("map." + h.id, 0) == 1 ? "true" : "false",
                        (long long)economy::downPayment(priceOf(h)), (long long)economy::loanDaily("home", priceOf(h)), (long long)billsOf(h), (long long)economy::owes("home", h.id), askOf(h),
-                       (long long)rentAt(h, 0), (long long)rentAt(h, 1), (long long)rentAt(h, 2), rented(h) ? emptyDays(h) : 0);
+                       (long long)rentAt(h, 0), (long long)rentAt(h, 1), (long long)rentAt(h, 2), rented(h) ? emptyDays(h) : 0, (long long)furnishedExtra(h));
     }
     s += util::fmt("],\"saleMap\":%s,\"furniture\":[", g_showForSale ? "true" : "false");
     for (size_t i = 0; i < g_furn.size(); ++i)
@@ -5362,7 +5370,7 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         if (!owned(h)) return "It isn't yours";
         if (act == "unrent") {
             if (!rented(h)) return "Nobody rents it";
-            for (const char* k : {"rent.", "empty.", "late."}) g_ini.set(std::string(k) + h.id, "");
+            for (const char* k : {"rent.", "late."}) g_ini.set(std::string(k) + h.id, "");  // (empty. stays: renting it out again isn't a way round the wait)
             saveIni(), updateBlips();
             util::log("homes: %s isn't rented out any more", h.label.c_str());
             return "Your tenants move out of " + h.label;
