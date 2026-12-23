@@ -17,6 +17,7 @@
 #include "kerosene.h"
 #include "doors.h"
 #include "labels.h"
+#include "carprices.h"
 
 namespace garages { std::string labelOf(const std::string& id); }  // garages.cpp
 namespace vehicles {  // vehspot.cpp
@@ -121,7 +122,62 @@ int indexOf(const Vehicle& v) {
     return -1;
 }
 
-// ---- prices: our own list (the game's catalogue has none), steady per model ----
+// ---- prices: our own list (the game's catalogue has none): carprices.h, and the player's own in my-prices.txt ----
+const char kMyPrices[] =
+    "# Your own vehicle prices. One line per vehicle: model|price   for example\n"
+    "#   windsor2|400000\n"
+    "# A price of 0 takes it out of the shop. The model names are in vehicles.txt.\n"
+    "# Changes count within a few seconds, and updates of Vice Living never touch this file.\n";
+std::map<std::string, int64_t> g_myPrices;
+// Read when it's first needed and again whenever it changes; made (empty but for the explanation) if it isn't there.
+void myPrices() {
+    static double next = 0;
+    static uint64_t seen = 0;
+    if (util::now() < next) return;
+    next = util::now() + 3;
+    const std::wstring f = util::dataDir() + L"my-prices.txt";
+    WIN32_FILE_ATTRIBUTE_DATA a{};
+    if (!GetFileAttributesExW(f.c_str(), GetFileExInfoStandard, &a)) {
+        g_myPrices.clear();
+        seen = 0;
+        const DWORD e = GetLastError();
+        if (e == ERROR_FILE_NOT_FOUND) util::writeFile(f, kMyPrices);
+        return;
+    }
+    const uint64_t t = (uint64_t(a.ftLastWriteTime.dwHighDateTime) << 32 | a.ftLastWriteTime.dwLowDateTime) ^ a.nFileSizeLow;
+    if (t == seen) return;
+    seen = t;
+    g_myPrices.clear();
+    for (const std::string& raw : util::readLines(f)) {
+        const std::string l = util::trim(raw);
+        const size_t bar = l.find('|');
+        if (l.empty() || l[0] == '#' || bar == std::string::npos) continue;
+        std::string name = util::trim(l.substr(0, bar)), num;
+        for (char& c : name) c = char(tolower((unsigned char)c));
+        for (char c : l.substr(bar + 1)) {
+            if (c >= '0' && c <= '9') num += c;
+            else if (c != '$' && c != ',' && c != ' ' && c != '\t') break;  // "$400,000" is fine, "4.5" is 4
+        }
+        if (name.empty() || num.empty() || num.size() > 10) {
+            util::log("garage: my-prices.txt: can't read \"%.80s\"", l.c_str());
+            continue;
+        }
+        g_myPrices[name] = std::min<int64_t>(std::stoll(num), 2000000000);
+    }
+    if (!g_myPrices.empty()) util::log("garage: %d of your own prices from my-prices.txt", int(g_myPrices.size()));
+}
+// The set price of a model, or -1.
+int64_t setPrice(const std::string& name) {
+    myPrices();
+    if (const auto it = g_myPrices.find(name); it != g_myPrices.end()) return it->second;
+    static const std::map<std::string, int64_t> ours = [] {
+        std::map<std::string, int64_t> all;
+        for (const ModelPrice& p : kModelPrices) all[p.name] = p.price;
+        return all;
+    }();
+    const auto it = ours.find(name);
+    return it == ours.end() ? -1 : it->second;
+}
 struct Band { const char* cat; int64_t lo, hi; };
 const Band kBands[] = {
     {"Super", 420000, 1150000},       {"Sports", 95000, 320000},         {"Sports Classics", 70000, 420000},
@@ -138,13 +194,15 @@ const Band* bandOf(const std::string& cat) {
 int64_t priceOf(const models::Model& m) {
     const Band* b = bandOf(m.category);
     if (!b) return 0;
+    if (const int64_t p = setPrice(m.name); p >= 0) return p;
     // A boat by its length (v1.16), $900 a square metre of length: a jet ski about $9,000, an 8 m dinghy $60,000, a 25 m
-    // yacht $560,000. By name alone a kayak cost $473,500.
+    // yacht $560,000.
     if (m.category == "Boats") {
         const float len = vehicles::lengthOf(m.key);
         const int64_t p = std::clamp<int64_t>(int64_t(900.0 * len * len), 3000, 2500000);
         return (p + 250) / 500 * 500;
     }
+    // A model the list doesn't know (a newer game): somewhere in its category's range, always the same.
     const uint32_t h = util::joaat(m.name.c_str());
     const int64_t p = b->lo + int64_t(double(h % 1000) / 999.0 * double(b->hi - b->lo));
     return std::max<int64_t>(500, (p + 250) / 500 * 500);
