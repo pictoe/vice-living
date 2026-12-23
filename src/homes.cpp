@@ -24,7 +24,7 @@ namespace bank { bool linked(); int64_t balance(); int64_t take(int64_t, const s
 namespace garages { bool frame(double now); void use(bool tap, bool hold); void homeSold(const std::string& homeId); }  // garages.cpp: at your garage's door
 
 namespace economy {  // economy.cpp: prices that move, bills, tenants, loans
-int mode(); bool tenantsOn(); bool loansOn(); int billsPercent(); int chance(int n);
+int mode(); void setMode(int m); bool tenantsOn(); bool loansOn(); int billsPercent(); int chance(int n);
 int64_t priceNow(const std::string& district, int64_t base); std::string marketText(const std::string& district);
 int64_t downPayment(int64_t price); int loanDays(const std::string& kind); int64_t loanDaily(const std::string& kind, int64_t price);
 std::string cantBorrow(int64_t price); void borrow(const std::string& kind, const std::string& id, const std::string& name, int64_t price);
@@ -1689,6 +1689,12 @@ int buildMenu() {
             g_ini.seti("show_for_sale", g_showForSale ? 1 : 0), saveIni(), updateBlips();
         });
         m.toggle("Fixer-Uppers", &g_fixers, "Offer homes for 40% off when you're happy to repair them yourself.", [] { g_ini.seti("fixer_uppers", g_fixers ? 1 : 0), saveIni(); });
+        static int s_eco = 1;
+        static const std::vector<std::string> kEco = {"Relaxed", "Normal", "Hard"};
+        s_eco = economy::mode();
+        m.list("Economy", &s_eco, kEco, "Relaxed: fixed prices, no bills. Normal: prices move, homes have bills, places cost money to run. Hard: less in, more out.", [] {
+            economy::setMode(s_eco), phone::touch();
+        });
     };
     ui::get(g_home).rebuild = homePage;
     // Phone (2026-12-15): the Real Estate app. Your homes, the areas, then every listing with its photo, cheapest first.

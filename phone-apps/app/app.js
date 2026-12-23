@@ -168,10 +168,10 @@ function booksView() {
   b += '<div class="sec">Loans</div>' + ((e.loans || []).map((l) =>
     `<div class="line">${esc(l.name)}: ${money(l.left)} left · ${money(l.daily)} a day · ${days(l.days)}</div>` +
     btn('Pay it off · ' + money(l.left), `confirm2(this, () => ask('eco','payoff',${JSON.stringify(l.kind + '/' + l.id).replace(/"/g, '&quot;')},'Paying it off'), 'Press again to pay it off')`, 'sv-outline')).join('') ||
-    `<div class="note">${e.canLoan ? 'None. Homes and businesses can be bought with a fifth down.' : 'No loans in the Relaxed economy.'}</div>`);
+    `<div class="note">${e.canLoan ? 'None. Homes and businesses can be bought with a fifth down.' : 'Loans are switched off in economy.ini.'}</div>`);
   const m = Object.entries(e.market || {}).sort((x, y) => y[1][1] - x[1][1]);
   if (m.length) b += '<div class="sec">Prices by Area</div>' + m.map(([k, v]) => `<div class="line">${esc(k)}: ${v[0]}%${v[1] ? ` · ${v[1] > 0 ? '▲' : '▼'} ${Math.abs(v[1])}% in a week` : ''}</div>`).join('');
-  const say = ['Relaxed: fixed prices, no bills, costs or loans', 'Normal: prices move, bills, running costs, loans', 'Hard: less income, higher costs and bills'];
+  const say = ['Relaxed: fixed prices, no bills or running costs', 'Normal: prices move, homes have bills, places cost money to run', 'Hard: less income, higher costs and bills'];
   b += `<div class="sec">Economy</div><div class="note">Now ${say[e.mode] || ''}.</div>` +
     [0, 1, 2].filter((k) => k !== e.mode).map((k) => btn(say[k], `confirm2(this, () => ask('eco','mode${k}','','Changing the economy'), 'Press again to change')`, 'sv-outline')).join('');
   return page('Books and Loans', b, bank());
