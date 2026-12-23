@@ -757,9 +757,10 @@ int64_t intoBuckMe(int64_t amount) {  // as much of it as BuckMe takes; returns 
     if (wallet::balances(bal) == wallet::Result::Ok) before = bal[1];
     wallet::Result r = wallet::Result::Ok;
     if (wallet::bankCreditSupported()) {
-        int64_t b = 0, a = 0;
+        int64_t b = -1, a = -1;
         r = wallet::creditBank(amount, &b, &a);
-        if (r == wallet::Result::Ok) before = b, after = a;
+        if (b >= 0) before = b;  // read the moment before the deposit
+        if (r == wallet::Result::Ok) after = a;
     } else if (before >= 0) {
         r = wallet::set(std::min(wallet::kBuckMeCap, before + amount), nullptr, nullptr, wallet::Bucket::Bank);
     } else {
@@ -774,7 +775,9 @@ int64_t intoBuckMe(int64_t amount) {  // as much of it as BuckMe takes; returns 
         if (wallet::balances(bal) == wallet::Result::Ok) after = std::max(after, bal[1]);
         if (late && after > before) { util::log("homes: BuckMe deposit came in %d ms late", (i + 1) * 250); break; }
     }
-    return before < 0 || after < 0 ? (r == wallet::Result::Ok ? amount : 0) : std::min(amount, std::max<int64_t>(0, after - before));
+    // The game took it, but the balance can't be read: it counts as in. Paying it out again elsewhere would be free money.
+    if (before < 0 || after < 0) return r == wallet::Result::Ok || late ? amount : 0;
+    return std::min(amount, std::max<int64_t>(0, after - before));
 }
 std::string refund(int64_t amount) {
     if (amount <= 0) return "to BuckMe";

@@ -465,7 +465,11 @@ local function can_note(): boolean
 	return notes_ok == true
 end
 local function cstr(text: string, most: number): buffer
-	text = string.sub((string.gsub(text, "%c", " ")), 1, most)
+	text = string.gsub(text, "%c", " ")
+	if #text > most then
+		while most > 0 and bit32.band(string.byte(text, most + 1), 0xC0) == 0x80 do most -= 1 end -- never half a letter
+		text = string.sub(text, 1, most)
+	end
 	local b = buffer.create(#text + 1)
 	buffer.writestring(b, 0, text)
 	return b
@@ -473,6 +477,8 @@ end
 vise.events.on("vice_living.phone.notes_ask", function()
 	vise.events.emit("vice_living.phone.notes", { v = 1, ok = can_note() })
 end)
+local NOTE_GAP = 6 -- seconds between two of them, or the first is gone before it's read
+local next_note = 0
 local notes_waiting = {} -- shown when the game moves on: one asked for in the pause menu would be over before anyone saw it
 vise.events.on("vice_living.phone.note", function(msg)
 	if type(msg) ~= "table" or type(msg.body) ~= "string" then return end
@@ -564,7 +570,10 @@ local function tick(dt: number)
 		return
 	end
 	local moved = game_moved()
-	if moved and #notes_waiting > 0 then show_note(table.remove(notes_waiting, 1)) end
+	if moved and #notes_waiting > 0 and now >= next_note then
+		next_note = now + NOTE_GAP
+		show_note(table.remove(notes_waiting, 1))
+	end
 	local polled = {}
 	for tile, id in tile_app do
 		local n = phone.app_poll(tile) -- always read, so a press while closing is not kept for later
@@ -694,6 +703,10 @@ vise.on_tick(function()
 end)
 
 vise.on_unload(function(reason)
+	if reason ~= "shutdown" then -- the news goes to the corner of the screen from here on
+		pcall(vise.events.emit, "vice_living.phone.notes", { v = 1, ok = false })
+		for _, msg in notes_waiting do pcall(notice, tostring(msg.plain or msg.body)) end
+	end
 	if reason ~= "shutdown" and map_row then
 		for id, what in map_done do
 			local icon = tonumber(string.match(what, "^%d+"))

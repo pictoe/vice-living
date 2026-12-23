@@ -204,9 +204,8 @@ static void notes(double now) {
     static double last = 0;
     if (last && now - last > 1.0) g_notesHeard += now - last;  // the game stood still: nobody could answer
     last = now;
-    if (vh::invoke<BOOL>(0x6F9A64F38E2B40A7ull)) {  // GET_IS_LOADING_SCREEN_ACTIVE: maybe another save, whose news this isn't
-        if (!g_notes.empty()) util::log("bank: loading, %zu notes dropped", g_notes.size()), g_notes.clear();
-        g_notesHeard = now;
+    if (vh::invoke<BOOL>(0x6F9A64F38E2B40A7ull)) {  // GET_IS_LOADING_SCREEN_ACTIVE: they wait until it's over (homes and businesses are the same in every save)
+        g_notesHeard = now, g_nextNote = now + kNoteGap;
         return;
     }
     const bool up = g_ready();
