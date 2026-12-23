@@ -126,6 +126,8 @@ constexpr double kNoteGap = 6.0;
 bool g_notesOn = false;
 double g_nextAsk = 0, g_nextNote = 0, g_notesHeard = 0;  // the last answer from the phone script: silence means it's gone
 constexpr double kNotesSilence = 25.0;
+double g_padAsked = -1e9, g_nextPad = 0;  // the pad for the phone script: see padRelay
+int g_padSent = 0, g_padFor = 0, g_padTold = -1;  // the buttons last told; which opening of an app asks, and was told
 struct Note { std::string json, plain; };
 std::deque<Note> g_notes;
 
@@ -143,6 +145,7 @@ void read(double now) {
             g_notesOn = on, g_notesHeard = now;
             continue;
         }
+        if (n == "vice_living.phone.pad_ask") { g_padAsked = now, g_padFor = int(num(j, "n", 0)); continue; }
         if (n == "leonida_account.ready") {
             heard(now, field(j, "who"), num(j, "balance", -1));
         } else if (n == "leonida_account.reply") {
@@ -200,6 +203,17 @@ bool allIncome() { g_loaded = false, load(); return util::lower(g_ini.get("incom
 
 // The waiting notes, one at a time. Without the phone script (removed, or it stopped answering) they come up in the
 // corner of the screen after all.
+// The pad's buttons for the phone's apps (issue #14): the phone script reads the pad through VISE, which doesn't see every
+// controller with every runner. Vice Living has its own reader (XInput, ViceHook's, HID), so while an app is open (the
+// script asks every second) each change goes over, and the state again five times a second while something is held.
+static void padRelay(double now) {
+    if (now - g_padAsked > 2.5) { g_padTold = -1; return; }
+    util::Pad p{};
+    const int b = util::padState(&p) ? int(p.buttons) : 0;
+    if (g_padFor == g_padTold && b == g_padSent && (!b || now < g_nextPad)) return;
+    if (!emit("vice_living.phone.pad", util::fmt("{\"v\":1,\"n\":%d,\"b\":%d}", g_padFor, b))) return;
+    g_padSent = b, g_padTold = g_padFor, g_nextPad = now + 0.2;
+}
 static void notes(double now) {
     static double last = 0;
     if (last && now - last > 1.0) g_notesHeard += now - last;  // the game stood still: nobody could answer
@@ -229,6 +243,7 @@ void tick(double now) {
     }
     read(now);
     notes(now);
+    padRelay(now);
     if (!g_ready()) return;
     if (!g_linked && now >= g_nextHello) {
         g_nextHello = now + 10.0;

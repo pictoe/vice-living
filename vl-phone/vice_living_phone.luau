@@ -506,9 +506,41 @@ end
 
 -- ---- input ----------------------------------------------------------------------------------------------------------
 -- A press is the moment a button goes down by any of its ways in: a key and the pad press VISE makes of it count once.
+-- Not every controller reaches VISE with every runner (issue #14). ViceLiving.asi has a reader of its own and sends the
+-- buttons while an app is open; they count only until VISE itself is seen reading the pad, or one press could count twice.
+local PAD_BITS = { DPAD_UP = 0x1, DPAD_DOWN = 0x2, DPAD_LEFT = 0x4, DPAD_RIGHT = 0x8, A = 0x1000, B = 0x2000, X = 0x4000, Y = 0x8000 }
+local asi_pad = { bits = 0, tapped = 0, at = -1, ask = -1, n = 0, old = -1 }
+local vise_pad, asi_pad_used = false, false
+vise.events.on("vice_living.phone.pad", function(msg)
+	if type(msg) ~= "table" or type(msg.b) ~= "number" or msg.n ~= asi_pad.n then return end
+	-- what was already down when the app opened (the button that opened it) counts once it has been let go
+	asi_pad.old = if asi_pad.old < 0 then msg.b else bit32.band(asi_pad.old, msg.b)
+	asi_pad.bits = bit32.band(msg.b, bit32.bnot(asi_pad.old))
+	asi_pad.tapped = bit32.bor(asi_pad.tapped, asi_pad.bits) -- down and up between two ticks is still a press
+	asi_pad.at = clock()
+end)
+local function asi_pad_down(btn): boolean
+	if vise_pad then return false end
+	local bits = asi_pad.tapped
+	if clock() - asi_pad.at < 0.6 then bits = bit32.bor(bits, asi_pad.bits) end -- told again 5 times a second while held
+	if bit32.band(bits, PAD_BITS[btn.pad]) == 0 then return false end
+	if not asi_pad_used then
+		asi_pad_used = true
+		log("the pad: Vice Living reads it for the phone (VISE hasn't seen it)")
+	end
+	return true
+end
+local function vise_pad_seen()
+	if not vise_pad then log("the pad: VISE reads it") end
+	vise_pad = true
+end
 local function is_down(btn): boolean
 	local ok, d = pcall(vise.input.pad_is_down, btn.pad)
-	if ok and d then return true end
+	if ok and d then
+		vise_pad_seen()
+		return true
+	end
+	if asi_pad_down(btn) then return true end
 	for _, k in btn.keys do
 		local ok2, d2 = pcall(vise.input.is_down, k)
 		if ok2 and d2 then return true end
@@ -517,7 +549,10 @@ local function is_down(btn): boolean
 end
 local function just_pressed(btn): boolean
 	local ok, d = pcall(vise.input.pad_just_pressed, btn.pad)
-	if ok and d then return true end
+	if ok and d then
+		vise_pad_seen()
+		return true
+	end
 	for _, k in btn.keys do
 		local ok2, d2 = pcall(vise.input.just_pressed, k)
 		if ok2 and d2 then return true end
@@ -526,6 +561,10 @@ local function just_pressed(btn): boolean
 end
 local function read_buttons()
 	local t = clock()
+	if t - asi_pad.ask > 1 then
+		asi_pad.ask = t
+		vise.events.emit("vice_living.phone.pad_ask", { v = 1, n = asi_pad.n })
+	end
 	for _, btn in BUTTONS do
 		local h = held[btn.b]
 		if not h then
@@ -542,8 +581,10 @@ local function read_buttons()
 		end
 		h.down = now_down
 	end
+	asi_pad.tapped = 0
 end
 local function forget_buttons()
+	asi_pad.bits, asi_pad.tapped, asi_pad.old, asi_pad.ask, asi_pad.n = 0, 0, -1, -1, asi_pad.n + 1
 	for _, h in held do h.down = true end -- a button still held when an app opens doesn't press in it
 end
 
