@@ -702,9 +702,10 @@ VIEWS.pets = function (h) {
 // After 4 s unpressed the button goes back to what it said, where it is: the whole page used to be drawn again, which
 // moved the highlight off it to the page's first button (2026-12-18).
 function confirm2(el, fn, text) {
-  if (el.dataset.armed) { fn(); return; }
+  // The second press has to be a press of its own: not a bounce, nor one press told twice.
+  if (el.dataset.armed) { if (Date.now() - Number(el.dataset.armed) >= 300) fn(); return; }
   const was = el.textContent;
-  el.dataset.armed = '1';
+  el.dataset.armed = String(Date.now());
   // What comes after the button's first "·" (the price) stays; a button without one says only the new text.
   const price = was.replace(/^Sell for /, '· ').split('· ').slice(1).join('· ');
   el.textContent = (text || 'Press again to sell') + (price ? ' · ' + price : '');

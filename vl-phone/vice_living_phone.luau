@@ -108,7 +108,7 @@ local rt = new_rt()
 local old_rts = {} -- screens of ours whose handset is gone: {id, free_at}
 local game = { count = nil, at = 0, ticks = 0, time = 0 } -- the game's own time: stands still while it is paused
 local calls = {} -- id -> {app, at}: calls waiting for another script's answer
-local held = {} -- button -> {down = bool, next = time of its next repeat}
+local held = {} -- button -> what read_buttons knows of it
 
 -- ---- pictures -------------------------------------------------------------------------------------------------------
 local function release(key: string)
@@ -456,13 +456,13 @@ end)
 -- News from Vice Living as a message on the phone: VISE 0.9.8 and newer have the call. It only shows them; nothing goes
 -- into the game's saved messages. Without it (or when the phone won't show one now) the words come as a normal notice.
 local NOTIFY = "VISE::" .. "_PHONE_NOTIFY"
-local notes_ok = nil
+local notes_ok = false
 local function can_note(): boolean
-	if notes_ok == nil then
+	if not notes_ok then -- asked again while it isn't there: VISE may add the call a little after the scripts start
 		local ok, hash = pcall(vise.native.resolve, NOTIFY)
 		notes_ok = ok and type(hash) == "string" and hash ~= ""
 	end
-	return notes_ok == true
+	return notes_ok
 end
 local function cstr(text: string, most: number): buffer
 	text = string.gsub(text, "%c", " ")
@@ -484,13 +484,14 @@ vise.events.on("vice_living.phone.note", function(msg)
 	if type(msg) ~= "table" or type(msg.body) ~= "string" then return end
 	table.insert(notes_waiting, msg)
 end)
--- One waiting note. With one of our apps on the phone's screen a message would be under it: a normal notice then.
+-- One waiting note. While the phone is out VISE takes a message but nothing of it is seen: a normal notice then.
 local function show_note(msg)
 	local from, sms = tostring(msg.from or "Vice Living"), msg.sms == true
 	local shown = false
 	local app = if type(msg.app) == "string" then apps[msg.app] else nil
 	local picture = if app and type(app.icon_key) == "string" and string.sub(app.icon_key, 1, 2) == "0x" then app.icon_key else 0
-	if can_note() and not open_app and not closing then
+	local out_ok, out = pcall(vise.gameui.phone.is_open)
+	if can_note() and not open_app and not closing and not (out_ok and out) then
 		local ok, r = pcall(vise.native.call, NOTIFY, "u32,buf,buf,buf,u32,u64,u32->u32", vise.joaat("vice_living_" .. from),
 			cstr(from, 47), cstr(from, 47), cstr(msg.body, 240), if sms then 1 else 0, picture, 7000)
 		shown = ok and type(r) == "number" and r > 0
@@ -507,40 +508,36 @@ end
 -- ---- input ----------------------------------------------------------------------------------------------------------
 -- A press is the moment a button goes down by any of its ways in: a key and the pad press VISE makes of it count once.
 -- Not every controller reaches VISE with every runner (issue #14). ViceLiving.asi has a reader of its own and sends the
--- buttons while an app is open; they count only until VISE itself is seen reading the pad, or one press could count twice.
+-- buttons while an app is open. Both always count (keys look like a pad to VISE, so "VISE has a pad" says nothing about
+-- yours), and the same press told by the other way a moment later is an echo, not a second press.
 local PAD_BITS = { DPAD_UP = 0x1, DPAD_DOWN = 0x2, DPAD_LEFT = 0x4, DPAD_RIGHT = 0x8, A = 0x1000, B = 0x2000, X = 0x4000, Y = 0x8000 }
-local asi_pad = { bits = 0, tapped = 0, at = -1, ask = -1, n = 0, old = -1 }
-local vise_pad, asi_pad_used = false, false
+local asi_pad = { bits = 0, at = -1, first = -1, ask = -1, n = 0, old = -1 }
+local TRUST = 0.3 -- seconds a "still held" from it counts; it's told again every 0.2 s
+local STOOD_STILL = 1 -- a gap this long is the game standing still (a slow PC has gaps of half a second)
+local OPENING = 0.2 -- the press that opened the app can be told this late
+local asi_presses: { [number]: number } = {} -- [the pad's bit] = presses told since the last tick
+local ECHO = 0.2
 vise.events.on("vice_living.phone.pad", function(msg)
 	if type(msg) ~= "table" or type(msg.b) ~= "number" or msg.n ~= asi_pad.n then return end
 	-- what was already down when the app opened (the button that opened it) counts once it has been let go
-	asi_pad.old = if asi_pad.old < 0 then msg.b else bit32.band(asi_pad.old, msg.b)
-	asi_pad.bits = bit32.band(msg.b, bit32.bnot(asi_pad.old))
-	asi_pad.tapped = bit32.bor(asi_pad.tapped, asi_pad.bits) -- down and up between two ticks is still a press
+	if asi_pad.old < 0 then
+		asi_pad.old, asi_pad.first = msg.b, clock()
+	elseif clock() - asi_pad.first < OPENING then
+		asi_pad.old = bit32.bor(asi_pad.old, msg.b)
+	else
+		if clock() - asi_pad.at >= STOOD_STILL then asi_pad.old = bit32.bor(asi_pad.old, asi_pad.bits) end -- (the game stood still)
+		asi_pad.old = bit32.band(asi_pad.old, msg.b)
+	end
+	local bits = bit32.band(msg.b, bit32.bnot(asi_pad.old))
+	for _, bit in PAD_BITS do -- (down and up between two ticks is still a press)
+		if bit32.band(bits, bit) ~= 0 and bit32.band(asi_pad.bits, bit) == 0 then asi_presses[bit] = (asi_presses[bit] or 0) + 1 end
+	end
+	asi_pad.bits = bits
 	asi_pad.at = clock()
 end)
-local function asi_pad_down(btn): boolean
-	if vise_pad then return false end
-	local bits = asi_pad.tapped
-	if clock() - asi_pad.at < 0.6 then bits = bit32.bor(bits, asi_pad.bits) end -- told again 5 times a second while held
-	if bit32.band(bits, PAD_BITS[btn.pad]) == 0 then return false end
-	if not asi_pad_used then
-		asi_pad_used = true
-		log("the pad: Vice Living reads it for the phone (VISE hasn't seen it)")
-	end
-	return true
-end
-local function vise_pad_seen()
-	if not vise_pad then log("the pad: VISE reads it") end
-	vise_pad = true
-end
 local function is_down(btn): boolean
 	local ok, d = pcall(vise.input.pad_is_down, btn.pad)
-	if ok and d then
-		vise_pad_seen()
-		return true
-	end
-	if asi_pad_down(btn) then return true end
+	if ok and d then return true end
 	for _, k in btn.keys do
 		local ok2, d2 = pcall(vise.input.is_down, k)
 		if ok2 and d2 then return true end
@@ -549,10 +546,7 @@ local function is_down(btn): boolean
 end
 local function just_pressed(btn): boolean
 	local ok, d = pcall(vise.input.pad_just_pressed, btn.pad)
-	if ok and d then
-		vise_pad_seen()
-		return true
-	end
+	if ok and d then return true end
 	for _, k in btn.keys do
 		local ok2, d2 = pcall(vise.input.just_pressed, k)
 		if ok2 and d2 then return true end
@@ -565,27 +559,49 @@ local function read_buttons()
 		asi_pad.ask = t
 		vise.events.emit("vice_living.phone.pad_ask", { v = 1, n = asi_pad.n })
 	end
+	local told_bits = if t - asi_pad.at < TRUST then asi_pad.bits else 0
 	for _, btn in BUTTONS do
 		local h = held[btn.b]
 		if not h then
-			h = { down = false, next = 0 }
+			h = { vise = false, next = 0, last = -1, quiet = 0, by_vise = 0, by_asi = 0, sent = 0, mute = true }
 			held[btn.b] = h
 		end
-		local now_down = is_down(btn) or just_pressed(btn) -- just_pressed: a tap shorter than a tick
-		if now_down and not h.down then
-			to_host({ t = "pad", b = btn.b })
+		local bit = PAD_BITS[btn.pad]
+		local vise_down = is_down(btn) or just_pressed(btn) -- just_pressed: a tap shorter than a tick
+		local down = vise_down or bit32.band(told_bits, bit) ~= 0
+		local presses = asi_presses[bit] or 0
+		-- One press is often told by both ways, one a little later than the other: each way counts its own presses, and a
+		-- press is new only when that way is ahead of what has gone to the app. Once it has been quiet they start over: for a few
+		-- ticks too, since one slow tick can lie between the two tellings of a single press.
+		if h.quiet >= 4 and t - h.last > ECHO then h.by_vise, h.by_asi, h.sent = 0, 0, 0 end
+		if vise_down and not h.vise then h.by_vise += 1 end
+		h.by_asi += presses
+		h.vise = vise_down
+		if down or presses > 0 then h.last, h.quiet = t, 0 else h.quiet += 1 end
+		if h.mute then
+			h.by_vise, h.by_asi, h.sent = 0, 0, 0
+			if not down then h.mute = false end
+		elseif math.max(h.by_vise, h.by_asi) > h.sent then
+			if h.by_asi > h.by_vise and not told.asi_pad then
+				told.asi_pad = true
+				log("the pad: Vice Living's own reader had a press first")
+			end
+			while h.sent < math.max(h.by_vise, h.by_asi) do
+				h.sent += 1
+				to_host({ t = "pad", b = btn.b })
+			end
 			h.next = t + REPEAT_DELAY
-		elseif now_down and btn.rep and t >= h.next then
+		elseif down and btn.rep and t >= h.next then
 			h.next = t + REPEAT_EVERY
 			to_host({ t = "pad", b = btn.b, r = true })
 		end
-		h.down = now_down
 	end
-	asi_pad.tapped = 0
+	table.clear(asi_presses)
 end
 local function forget_buttons()
-	asi_pad.bits, asi_pad.tapped, asi_pad.old, asi_pad.ask, asi_pad.n = 0, 0, -1, -1, asi_pad.n + 1
-	for _, h in held do h.down = true end -- a button still held when an app opens doesn't press in it
+	asi_pad.bits, asi_pad.old, asi_pad.ask, asi_pad.n = 0, -1, -1, asi_pad.n + 1
+	table.clear(asi_presses)
+	for _, h in held do h.vise, h.mute = true, true end -- a button still held when an app opens doesn't press in it
 end
 
 -- ---- the tick -------------------------------------------------------------------------------------------------------

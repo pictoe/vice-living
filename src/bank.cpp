@@ -206,10 +206,15 @@ bool allIncome() { g_loaded = false, load(); return util::lower(g_ini.get("incom
 // The pad's buttons for the phone's apps (issue #14): the phone script reads the pad through VISE, which doesn't see every
 // controller with every runner. Vice Living has its own reader (XInput, ViceHook's, HID), so while an app is open (the
 // script asks every second) each change goes over, and the state again five times a second while something is held.
+int g_fakePad = 0;               // "bank pad": a press without a pad, to try the way over
+ULONGLONG g_fakeUntil = 0;
 static void padRelay(double now) {
     if (now - g_padAsked > 2.5) { g_padTold = -1; return; }
     util::Pad p{};
-    const int b = util::padState(&p) ? int(p.buttons) : 0;
+    DWORD front = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &front);  // a pad used in another window isn't meant for the phone
+    int b = front == GetCurrentProcessId() && util::padState(&p) ? int(p.buttons) : 0;
+    if (g_fakeUntil) { if (GetTickCount64() < g_fakeUntil) b |= g_fakePad; else g_fakeUntil = 0; }
     if (g_padFor == g_padTold && b == g_padSent && (!b || now < g_nextPad)) return;
     if (!emit("vice_living.phone.pad", util::fmt("{\"v\":1,\"n\":%d,\"b\":%d}", g_padFor, b))) return;
     g_padSent = b, g_padTold = g_padFor, g_nextPad = now + 0.2;
@@ -313,10 +318,16 @@ std::string lab(const std::string& sub, const std::string& arg) {
         news(l);
         return g_notesOn ? "to the phone" : "in the corner (no phone notes here)";
     }
+    if (sub == "pad") {
+        int bits = 0, ms = 120;
+        sscanf_s(arg.c_str(), "%i %i", &bits, &ms);
+        g_fakePad = bits, g_fakeUntil = GetTickCount64() + ms;
+        return util::fmt("pad 0x%x for %d ms", bits, ms);
+    }
     if (sub == "hello") { g_nextHello = 0, g_linked = false; return "asking"; }
     if (sub == "take") { const int64_t n = _atoi64(arg.c_str()); jobs::post("bank take", [n] { std::string why; const int64_t t = take(n, "Vice Living test", &why); util::log("bank: take %lld -> %lld %s", (long long)n, (long long)t, why.c_str()); }); return "taking"; }
     if (sub == "add") { const int64_t n = _atoi64(arg.c_str()); jobs::post("bank add", [n] { add(n, "Vice Living test"); }); return "adding"; }
-    return "bank state|hello|take N|add N|note [sender|words|plain]";
+    return "bank state|hello|take N|add N|note [sender|words|plain]|pad BITS [ms]";
 }
 
 // One line of the day's news: "sender\ntheir own words\nplain words", with "" for no words of their own; or plain words alone.

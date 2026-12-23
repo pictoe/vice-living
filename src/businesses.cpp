@@ -295,7 +295,7 @@ void payday(int days = 1) {
     } else paid = economy::settle(-net);
     if (firstTime) {
         economy::setIntroduced();
-        util::notify("New: from the next midnight your places have running costs and bills, and prices move. The Businesses app shows it all under Books and Loans, and you can switch it to Relaxed there.");
+        bank::tell("Vice Living", "New: from the next midnight your places have running costs and bills, and prices move. The Businesses app shows it all under Books and Loans, and you can switch it to Relaxed there.", "", true);
     }
     if (!n && !sum.rent && !sum.bills && !sum.loans && !old) return;  // (only the notice to show)
     std::string what;

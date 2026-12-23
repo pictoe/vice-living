@@ -1,6 +1,7 @@
 // Vice Living: homes, furniture, businesses and cars you buy, run from the phone's own apps (Vice Living's phone, v1.16).
 // A mod of its own. It is built with Kerosene's shared helpers (MIT, see LICENSE-Kerosene), not inside Kerosene.
 #include "kerosene.h"
+#include "src/hidpads.h"
 #include "src/keys.h"
 
 HMODULE g_module = nullptr;
@@ -45,6 +46,10 @@ void mainScript() {
     static bool started = false;
     if (started) return;
     started = true;
+    // A reload lets this file go only when no thread of ours is left in it: end the controller reader first. (ViceHook
+    // 0.10 and later, and VISE's copy of it; without the call the reader ends by itself a few seconds later.)
+    if (HMODULE vh = GetModuleHandleW(L"ViceHook.dll"))
+        if (auto reg = reinterpret_cast<void (*)(HMODULE, void (*)())>(GetProcAddress(vh, "unloadHandlerRegister"))) reg(g_module, pads::stopAndWait);
     models::load();
     homes::buildMenu();  // the features' own state; their pages aren't shown (the phone apps are)
     garage::buildMenu();
@@ -88,6 +93,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         scriptRegister(module, jobs::workerMain);
         keyboardHandlerRegister(onKeyEvent);
     } else if (reason == DLL_PROCESS_DETACH) {
+        pads::shutdown();
         keyboardHandlerUnregister(onKeyEvent);
         scriptUnregister(module);
     }
