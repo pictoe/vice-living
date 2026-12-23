@@ -40,8 +40,8 @@ Copied only `mods`? That works too: on the first start Vice Living puts its two 
 | | Needed for | Tested with |
 |---|---|---|
 | **A runner** that loads `.asi` mods, such as [VODKA](https://github.com/skuza-oss/vodka) | everything | VODKA 0.7.7 |
-| **ViceHook** in `mods\`, *or* VISE's own ViceHook bridge | loading Vice Living | ViceHook 0.3.2 (Kerosene's) and 0.14.2; VISE 0.8 and 0.9.5's bridge |
-| **[VISE](https://github.com/letilav0/VISE)** 0.6 or newer | the phone apps | VISE 0.6.0, 0.8.0 and 0.9.5 |
+| **ViceHook** in `mods\`, *or* VISE's own ViceHook bridge | loading Vice Living | ViceHook 0.3.2 (Kerosene's) and 0.14.2; the bridge in VISE 0.8, 0.9.5 and 0.9.8 |
+| **[VISE](https://github.com/letilav0/VISE)** 0.6 or newer | the phone apps | VISE 0.6.0, 0.8.0, 0.9.5 and 0.9.8 |
 | **Microsoft Edge WebView2** | drawing the apps | built into Windows 10 and 11 |
 
 You **don't** need phone-kit or Kerosene: everything Vice Living uses from them is built in. If you have them installed for other mods, leave them; they run side by side.
@@ -52,7 +52,7 @@ You **don't** need phone-kit or Kerosene: everything Vice Living uses from them 
 
 | App | What you can do |
 |---|---|
-| **Real Estate** | Buy homes outright or as cheaper fixer-uppers, look inside first, rent them out, sell for 70%. Also about 140 garages. |
+| **Real Estate** | Buy homes outright or as cheaper fixer-uppers, look inside first, pay at once or with a loan, rent them out, sell them again. Also about 140 garages. |
 | **Cars** | Buy any car, bike, boat, helicopter or plane, delivered near you. Bring your vehicles to you, go to them, sell them, claim insurance, and open the **Mod Shop**. |
 | **Furniture** | Over 1,800 pieces, delivered to your home's storage. |
 | **Rearrange House** | A free camera over your home, as in The Sims: buy, move, turn, recolour or store anything, the house's own furniture too. Tidy away the mess a home comes with. |
@@ -60,12 +60,15 @@ You **don't** need phone-kit or Kerosene: everything Vice Living uses from them 
 | **Boutique** | Every piece of clothing in the game (about 4,800), with a photo of each worn. |
 | **Pets** | 56 animals to keep at home or take with you; the big dogs fight on your side. |
 
+**Money:** every in-game midnight your businesses, rent, bills and loans are added up. **Books and Loans** (in Real Estate and Businesses) shows the result, your loans and savings, prices by area, and a **Relaxed**, **Normal** or **Hard** economy. [How it works](vice-living/README.md#the-economy)
+
 **Everything else happens in the world.** Look at something and a prompt shows what you can do. Press **E** (or **D-pad right**) to use it, and hold it for the second action. Prompts show your controller's buttons when you play on a pad.
 
 - **Your home:** the doors unlock for you (no kicking them in, no police), plus a safe, beds, chairs, wardrobes for your saved outfits, and repair jobs on fixer-uppers. Choose one to wake up in when the game starts and after you die.
 - **Life at home:** a drink or a snack from the fridge, a meal at the cooker, a shower or a bath, a workout on the gym equipment, a look in the mirror.
 - **Your garage:** its real door opens as you drive up. Drive in and press E to park; on foot, E takes a car out.
 - **Your businesses:** staff-only doors open for you, and E at any door locks the place up or opens it again. Hold E there to work a **delivery shift**: take orders to customers' houses for pay and tips.
+- **On the map:** what you own has its own icon and name. With VISE 0.9.8 the map key also has a **Vice Living** section.
 
 The [full manual](vice-living/README.md) has every key, every feature and how each one works.
 
@@ -84,6 +87,8 @@ About 40 seconds after the game starts, Vice Living checks its own setup and put
 | **An app stays dark** | WebView2 is missing, or an antivirus stopped `ViceLivingPhone.exe`. Pressing the app again restarts it. |
 | **Nothing from Vice Living happens in game** | Look for a `Vice Living ready` line in `mods\ViceHook.log` (or in `vise.log` with VISE's bridge). If it isn't there, the mod isn't loaded: check the folder as above. |
 | **Esc opens the pause menu in Rearrange House, or V opens the map** | Update to the latest release: older versions let those keys through to the game on VISE's own bridge. |
+
+**Good to know:** your homes, businesses, loans and savings are kept in `ViceLiving\`, not in the game's save. Loading an older save brings back the money you had then, but doesn't undo what you bought. To go back to an earlier point, keep a copy of `ViceLiving\` next to your save.
 
 **Found a bug?** [Open an issue](../../issues/new/choose) and include:
 1. what you did, and what happened instead,

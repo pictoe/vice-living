@@ -2,6 +2,42 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.19: an economy
+
+### New: the economy (issue #12)
+
+- **One statement a day.** At midnight in the game, everything is added up: what your businesses took in, what they cost to run, rent, bills and loan payments. One message shows the total. **Books and Loans**, a new page in the Real Estate and Businesses apps, shows last night line by line and the week before it.
+- **Relaxed, Normal or Hard.** Normal is the default. Relaxed keeps fixed prices, with no bills and no running costs, much as it was before. Hard means less income and higher costs. Change it any time under Economy in Books and Loans.
+- **Prices that move.** Each neighborhood's homes and businesses get cheaper or dearer over time, from 25% under to 30% over the usual price. **Prices by Area** shows where they stand and what's for sale there, so you can buy low and sell high.
+- **Loans.** Buy a home or a business with 20% down and pay the rest a day at a time, three loans at most. Pay extra or pay it all off whenever you like. If you run short, the rest is overdue and comes off your next income. Nobody takes your home away.
+- **Fix up and sell.** Homes now sell for 80% of what they're worth that day (it was 70%), plus half of what the furniture in them cost. Real Estate's first page can switch fixer-uppers on or off.
+- **Tenants behave like tenants.** Ask low, normal or high rent; a furnished home brings up to 30% more. Now and then someone moves out, pays a day late or needs a repair.
+- **Businesses cost money to run,** and no two days are the same: shops and clubs are busier at the weekend.
+- **Your own numbers.** `economy.ini` sets income, prices, costs and bills in percent, and turns moving prices, loans and tenants on or off.
+
+### New: your places on the map (issue #9)
+
+- **Your homes show on the map now.** Owned homes had no visible marker, because the mod used icon names the game doesn't have. Homes, garages and businesses, yours and the ones for sale, now have icons that fit: a house, a garage, a gas pump, cutlery and so on.
+- **Markers say which place they are.** Each one carries the place's own name, with "(for sale)" behind it if it isn't yours. With VISE 0.9.8 there's also a **Vice Living** section in the map key with everything you own. Tested on VISE 0.9.8; the names haven't been tested with ViceHook's own `ViceHook.dll` in `mods\`.
+- **Guards leave you alone at home.** Near a home you own, or one you're looking at, private security no longer attacks you just for being there. They still fight back if you start it. To turn it off, set `guards_leave_you=0` in `ViceLiving\homes.ini` with the game closed.
+
+### Changed
+
+- **Pay with everything you have.** A purchase that's more than your cash or your BuckMe alone now takes from both.
+- **Savings.** BuckMe can only hold so much, depending on your game. Money that didn't fit after a sale was lost. Now it waits under **Savings** in Books and Loans, and you can buy homes and businesses with it.
+- **Clearer phone pages.** Pages scroll properly, buttons are easier to read, and places outside the city show an area name.
+- **Newer versions of other mods.** Works on VISE 0.9.8 and next to Kerosene 0.14.5 (F4 menu). The prompts at home wait while Kerosene's menu is open, so a press in the menu no longer also uses what's behind it.
+- **Phone colours are no longer washed out:** dark pages are dark again. The idea came from Stebulous (issue #13), thank you!
+
+### Fixed
+
+- **Crash after closing the map with a phone app open** (issue #13). The phone swapped and removed its app's picture while the game was paused. Now it only does that while the game is running. The same steps that crashed the game here before the change no longer do, ten times in a row.
+- **Your own garage in a restricted place** no longer leaves you with a wanted level (issue #9). The game still gives you a star for being there; within a second or so the mod clears it. Stars you brought with you, or earn by shooting, stay.
+- **A garage could be paid for twice** when Buy was pressed again while the first payment was still going through.
+- **Hiring a manager, letting them go and hiring again** no longer restocks the business for free each time.
+- **Selling a garage while you stand in it** no longer shuts you in: its door closes once you're out.
+- **Small things are easier to pick in Rearrange House.** Pointing at a thin lamp could pick the sofa behind it, so storing the lamp put the sofa away instead.
+
 ## v1.18: tidy up, wake up at home, garages take any car
 
 ### New
