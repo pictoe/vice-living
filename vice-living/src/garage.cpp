@@ -145,6 +145,10 @@ int64_t priceOf(const models::Model& m) {
         const int64_t p = std::clamp<int64_t>(int64_t(900.0 * len * len), 3000, 2500000);
         return (p + 250) / 500 * 500;
     }
+    // Luxury models the game files under everyday cars (issue #12): by name alone the Jubilee, its Rolls-Royce, cost $11,500.
+    static const std::pair<const char*, int64_t> kLuxury[] = {{"jubilee", 340000}, {"windsor2", 310000}, {"toros", 230000}, {"paragon", 205000}};
+    for (const auto& l : kLuxury)
+        if (m.name == l.first) return l.second;
     const uint32_t h = util::joaat(m.name.c_str());
     const int64_t p = b->lo + int64_t(double(h % 1000) / 999.0 * double(b->hi - b->lo));
     return std::max<int64_t>(500, (p + 250) / 500 * 500);
