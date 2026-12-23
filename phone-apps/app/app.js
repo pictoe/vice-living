@@ -171,7 +171,7 @@ function booksView(h) {
   }
   if (h[1] === 'savings') return page('Savings', `<div class="price">${money(C.savings || 0)}</div>` +
     `<div class="note">What BuckMe can't hold waits here. Homes and businesses can be paid from it too.</div>` +
-    (C.savings > 0 ? btn('Move to BuckMe', `ask('eco','withdraw','','Moving it')`) : ''), bank());
+    (C.savings > 0 ? btn('Move to your account', `ask('eco','withdraw','','Moving it')`) : ''), bank());
   if (h[1] === 'loans') {
     const arg = (l, more) => JSON.stringify(l.kind + '/' + l.id + (more ? '/' + more : '')).replace(/"/g, '&quot;');
     // Paying extra keeps the days and lowers each day's payment.
