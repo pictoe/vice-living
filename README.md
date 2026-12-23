@@ -30,7 +30,7 @@ You pay with pocket cash when it covers the price, else from BuckMe (the bank), 
 
 Every midnight in the game, Vice Living adds up your day: what your businesses made, what they cost, rent, bills and loan payments. One message shows the total, and it goes into (or comes out of) your money. **Books and Loans**, in the Real Estate and Businesses apps, shows the last eight days line by line.
 
-- **Three modes:** pick **Relaxed**, **Normal** or **Hard** at the bottom of Books and Loans, or in the F menu under Homes.
+- **Three modes:** pick **Relaxed**, **Normal** or **Hard** at the bottom of Books and Loans, any time.
 
 | | Relaxed | Normal | Hard |
 |---|---|---|---|

@@ -301,7 +301,7 @@ void payday(int days = 1) {
     } else paid = economy::settle(-net);
     if (!economy::introduced() && economy::mode() != 0) {
         economy::setIntroduced();
-        util::notify("New: your places have running costs and bills now, and prices move. The Businesses app shows it all under Books, and you can switch it to Relaxed there.");
+        util::notify("New: your places have running costs and bills now, and prices move. The Businesses app shows it all under Books and Loans, and you can switch it to Relaxed there.");
     }
     std::string what;
     const auto part = [&](const std::string& t) { what += (what.empty() ? "" : ", ") + t; };

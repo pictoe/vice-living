@@ -1697,12 +1697,6 @@ int buildMenu() {
             g_ini.seti("show_for_sale", g_showForSale ? 1 : 0), saveIni(), updateBlips();
         });
         m.toggle("Fixer-Uppers", &g_fixers, "Offer homes for 40% off when you're happy to repair them yourself.", [] { g_ini.seti("fixer_uppers", g_fixers ? 1 : 0), saveIni(); });
-        static int s_eco = 1;
-        static const std::vector<std::string> kEco = {"Relaxed", "Normal", "Hard"};
-        s_eco = economy::mode();
-        m.list("Economy", &s_eco, kEco, "Relaxed: fixed prices, no bills. Normal: prices move, homes have bills, places cost money to run. Hard: less in, more out.", [] {
-            economy::setMode(s_eco), phone::touch();
-        });
     };
     ui::get(g_home).rebuild = homePage;
     // Phone (2026-12-15): the Real Estate app. Your homes, the areas, then every listing with its photo, cheapest first.
