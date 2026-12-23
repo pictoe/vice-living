@@ -109,11 +109,21 @@ function btn(label, onclick, cls = '') {
 // B back to a list puts the highlight on the item you opened from it, not on the list's first item (2026-12-18): the item
 // highlighted last on each page is kept, and marked autofocus when the page is drawn again (the SDK focuses that).
 const lastFocus = {};
-phone.on('focus', (el) => { const h = el && el.getAttribute && el.getAttribute('href'); if (h) lastFocus[location.hash] = h; });
+// A button that only changes a setting draws the page again: the highlight stays on it (2026-12-23). For this visit to the
+// page only, so opening a page again never starts on its Sell button.
+let lastBtn = null;
+phone.on('focus', (el) => {
+  const get = (a) => el && el.getAttribute && el.getAttribute(a);
+  const h = get('href');
+  if (h) lastFocus[location.hash] = h;
+  lastBtn = !h && get('onclick') ? { hash: location.hash, act: get('onclick') } : null;
+});
 function page(title, body, sub) {
+  const press = lastBtn && lastBtn.hash === location.hash ? lastBtn.act : '';
   $('#app').innerHTML = `<header class="hd"><h1>${esc(title)}</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</header>${body}`;
   const want = lastFocus[location.hash];
-  const back = want ? [...document.querySelectorAll('#app [href]')].find((e) => e.getAttribute('href') === want) : null;
+  const same = press ? [...document.querySelectorAll('#app button[onclick]')].find((e) => e.getAttribute('onclick') === press) : null;
+  const back = same || !want ? same : [...document.querySelectorAll('#app [href]')].find((e) => e.getAttribute('href') === want);
   if (back) back.setAttribute('autofocus', '');
   const first = back || $('#app a, #app button');
   if (first) first.focus({ preventScroll: true });
@@ -409,6 +419,9 @@ const VIEWS = {
         } else {
           if (x.bills) b += `<div class="line">Bills: ${money(x.bills)} a day</div>`;
           b += btn('Go Home', `ask('homes','enter',${id},'Going home')`) + btn('Go Outside', `ask('homes','go',${id},'Going outside')`, 'sv-outline');
+          if (!x.story && x.repair >= 100) b += C.partyAt === x.id ? btn('Send everyone home', `ask('homes','partyend',${id},'Calling it a night')`, 'sv-outline')
+            : C.partyEnding === x.id ? '<div class="note">Everyone\'s on their way out</div>'
+            : btn('Throw a party · $250', `confirm2(this, () => ask('homes','party',${id},'Calling your friends'), 'Press again to pay')`, 'sv-outline');
           if (!x.story) b += btn('Rent it out · ' + money(x.rent) + ' a day', `confirm2(this, () => ask('homes','rent',${id},'Finding tenants'), 'Press again: no going in while rented')`, 'sv-outline');
         }
         b += btn('Sell for ' + money(x.sells || 0), `confirm2(this, () => ask('homes','sell',${id},'Selling'))`, 'sv-destructive');
@@ -431,10 +444,13 @@ const VIEWS = {
     const mine = homes.filter((x) => x.owned).length;
     const reg = groups(homes.filter((x) => !x.owned), 'region');
     let b = row('#mine', 'My Homes', mine) + row('#area/*', 'All Listings', homes.length - mine) +
-      row('#garages', 'Garages', (C.garages || []).filter((g) => !g.owned && !g.home).length) + booksRow();
+      row('#garages', 'Garages', (C.garages || []).filter((g) => !g.owned && !g.home).length) + booksRow() +
+      '<div class="note">Cars, Furniture, Businesses, Rearrange House, Boutique and Pets have their own apps. Not on the home screen? Press Down past its last row, or open Next Page.</div>';
     b += '<div class="sec">By Area</div>' + [...reg].map(([k, v]) => row('#area/' + encodeURIComponent(k), k, v.length)).join('');
     b += btn(C.saleMap ? 'Take Homes For Sale Off the Map' : 'Show All Homes For Sale on the Map', `ask('homes','salemap','','Marking')`, 'sv-outline') +
-      btn(C.fixers ? 'No Fixer-Uppers, Please' : 'Offer Fixer-Uppers Too', `ask('homes','fixers','','Changing the listings')`, 'sv-outline');
+      btn(C.fixers ? 'No Fixer-Uppers, Please' : 'Offer Fixer-Uppers Too', `ask('homes','fixers','','Changing the listings')`, 'sv-outline') +
+      btn(C.needs ? 'Turn Needs Off' : 'Turn Needs On', `ask('homes','needs','','Changing')`, 'sv-outline') +
+      (C.needs ? `<div class="note">Food, sleep, hygiene and fun run down with the clock. Your homes fill them up, and shifts pay 10% more while you feel great.${C.feel ? ' ' + esc(C.feel) + '.' : ''}</div>` : '');
     page('Real Estate', b, bank());
   },
 
@@ -459,7 +475,7 @@ const VIEWS = {
       if (x.wrecked)  // insurance (v1.9): a wreck comes back only through a claim
         return page(x.name, hero(photo(x.key), x.name) + `<div class="line">${esc(x.model)}</div><div class="price">Wrecked</div>` +
           btn('Claim Insurance · ' + money(x.claim), `confirm2(this, () => ask('garage','claim','${x.i}:${x.key}','Claiming'), 'Press again to claim')`) +
-          '<div class="note">Delivered beside you, repaired, with its paint and parts. The claim is 5% of what it cost.</div>', bank());
+          '<div class="note">Delivered beside you, repaired, with its paint and parts. The claim is 5% of its price, $500 at least.</div>', bank());
       const kept = x.in ? (C.garages || []).find((g) => g.id === x.in) : null;
       const car = `${x.i}:${x.key}`;
       return page(x.name, hero(photo(x.key), x.name) + `<div class="line">${esc(x.model)}</div><div class="price">${esc(x.where)}</div>` +
@@ -469,7 +485,7 @@ const VIEWS = {
         btn('Bring It Here', `ask('garage','bring','${car}','Bringing it')`, kept || x.near || x.far ? 'sv-outline' : '') +
         btn('Sell · ' + money(x.sells), `confirm2(this, () => ask('garage','sell','${x.i}:${x.key}','Selling'), 'Press again to sell')`, 'sv-outline') +
         `<div class="note">${x.near ? '' : 'Get in it or stand beside it for its Mod Shop. '}${x.kind === 1 ? 'Bring It Here puts it on open water near you. ' : ''}` +
-        `${x.papers ? 'Sells for 60% of what you paid.' : 'Taken off the street, no papers: sells for 10% of its price.'}</div>`, bank());
+        `${x.papers ? 'Sells for 60% of what you paid, or a little more if you got it cheap.' : 'Taken off the street, no papers: sells for 10% of its price, $100,000 at most.'}</div>`, bank());
     }
     if (h[0] === 'cat') {
       const list = dealer.filter((x) => x.cat === h[1]).sort((a, b) => a.price - b.price);
@@ -702,13 +718,14 @@ VIEWS.pets = function (h) {
 // After 4 s unpressed the button goes back to what it said, where it is: the whole page used to be drawn again, which
 // moved the highlight off it to the page's first button (2026-12-18).
 function confirm2(el, fn, text) {
-  if (el.dataset.armed) { fn(); return; }
+  // The second press has to be a press of its own: not a bounce, nor one press told twice.
+  if (el.dataset.armed) { if (Date.now() - Number(el.dataset.armed) >= 300) fn(); return; }
   const was = el.textContent;
-  el.dataset.armed = '1';
+  el.dataset.armed = String(Date.now());
   // What comes after the button's first "·" (the price) stays; a button without one says only the new text.
   const price = was.replace(/^Sell for /, '· ').split('· ').slice(1).join('· ');
   el.textContent = (text || 'Press again to sell') + (price ? ' · ' + price : '');
-  setTimeout(() => { delete el.dataset.armed; el.textContent = was; }, 4000);
+  setTimeout(() => { delete el.dataset.armed; el.textContent = was; }, 6000);
 }
 
 load();

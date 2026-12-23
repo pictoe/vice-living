@@ -6,7 +6,7 @@ Vice Living adds seven apps to the iFruit phone's home screen: **Real Estate**, 
 
 - **Homes:** buy one outright, or as a cheaper fixer-upper. You can look inside before you buy, go there, go inside once it's yours, and sell it for 80% of what it's worth that day. A trip from the phone starts when you put the phone away.
 - **Furniture:** bought inside a home you own. It goes into that home's storage until you place it with Rearrange House.
-- **Cars, boats and aircraft:** a car is delivered beside you (or to the road outside when you're indoors), a boat onto the water, a helicopter or plane onto open ground near you. Each is kept with its paint and parts, and each one left out in the world has a marker on the map. Bring any of them to you, go to them, or sell them: 60% of what you paid, 10% of its price for one taken off the street. The [Mod Shop](#mod-shop) changes paint and parts on any of them.
+- **Cars, boats and aircraft:** a car is delivered beside you (or to the road outside when you're indoors), a boat onto the water, a helicopter or plane onto open ground near you. Each is kept with its paint and parts, and each one left out in the world has a marker on the map. Bring any of them to you, go to them, or sell them: 60% of what you paid, or 10% of its price for one taken off the street (at most $100,000). The [Mod Shop](#mod-shop) changes paint and parts on any of them.
 - **Garages:** about 140 house garages across the map that no mission uses, for sale under Real Estate > Garages. A garage on a home's lot comes with that home.
 - **Businesses:** shops, restaurants, gas stations, motels and clubs. Each pays what it made into BuckMe every in-game day. Upgrade one three times, for 20% more income each time, or do a restock run for 50% more over the next three days (see below).
 - **Clothes (Boutique):** every piece of the game's wardrobe, about 4,800 of them, the ones no store sells too. That covers T-shirts, shirts, hoodies, jackets, pants, dresses, swimwear, shoes, hats, glasses, masks, watches, jewellery and more. Jason's and Lucia's are listed apart, each piece with a photo of it worn. A piece you buy goes straight into the wardrobe of the lead you're playing, and you put it on at a wardrobe at home (it's offered first there) or in any clothes store's changing room. Another lead's pieces can be browsed but are bought as that lead.
@@ -48,6 +48,14 @@ Every midnight in the game, Vice Living adds up your day: what your businesses m
 - **Savings:** BuckMe can only hold so much, and how much depends on your game. What doesn't fit after a sale or a good day waits under Savings in Books and Loans. Move it to your account when there's room, or buy homes and businesses straight from it.
 
 To change the numbers, open `ViceLiving\economy.ini` with the game closed. It sets income, prices, running costs and bills in percent, and turns moving prices, loans and tenants on or off.
+
+**Vehicle prices:** to set your own, open `ViceLiving\my-prices.txt`. Write one vehicle per line, its model name and its price, for example:
+
+```
+windsor2 | 400000
+```
+
+The model names are in `vehicles.txt`, in the same folder. Write the price out: `400000`, `$400,000` or `400.000`. A price of 0 takes the vehicle off sale. It works while the game runs, and a line that isn't right is pointed out on screen.
 
 ## Setup
 
@@ -91,7 +99,7 @@ About 40 seconds after the game starts, Vice Living checks that everything is in
 
 Common cases:
 
-- **No apps on the phone:** with VISE 0.9 and newer they're on the home screen's next page: press Down past the last row. With VISE 0.6 to 0.8, use VISE's **Next Page** tile beside the app. If they aren't there at all, check that `scripts\vice_living_phone.luau` and `plugins\ViceLivingLink.asi` are in place and that VISE is loaded (`vise.log` exists).
+- **No apps on the phone:** with VISE 0.9.5 and newer, Real Estate is on the home screen's first page and the other six apps are on the second: press Down past the last row. With VISE 0.6 to 0.8, use VISE's **Next Page** tile beside the app. If they aren't there at all, check that `scripts\vice_living_phone.luau` and `plugins\ViceLivingLink.asi` are in place and that VISE is loaded (`vise.log` exists).
 - **"ViceLiving.asi isn't running":** the apps are there but can't buy anything. With VISE's bridge, `ViceLiving.asi` and the `ViceLiving` folder belong in `plugins\`. With ViceHook in `mods\`, they belong in `mods\`. The message says which applies.
 - **An app stays dark:** WebView2 is missing, or something stopped `ViceLivingPhone.exe` (some antivirus tools do). Pressing the app again starts it again.
 
@@ -101,9 +109,11 @@ Vice Living also runs on [Project ReVIve](https://github.com/VictoryX-dev/Revive
 
 ## On the phone
 
-Open the phone (D-pad up, or the Up arrow on a keyboard). With VISE 0.9.5 or newer, the apps are on the home screen's next page: press Down past the last row. With an older VISE, the home screen has room for only one added app at a time: use its **Next Page** tile to flip between the seven.
+Open the phone (D-pad up, or the Up arrow on a keyboard). With VISE 0.9.5 or newer, Real Estate is on the first page and the other six apps are on the second: press Down past the last row. With an older VISE, the home screen has room for only one added app at a time: use its **Next Page** tile to flip between the seven.
 
 Inside an app, use the D-pad (or the arrows), A (or Enter) and B (or R on a keyboard, the key the phone itself uses for Back). B or R on an app's first page goes back to the home screen.
+
+With VISE 0.9.8, news about your homes, tenants and businesses comes as a message on the phone, and the app it's about gets a dot. With other versions it shows in the corner of the screen.
 
 ## At home
 
@@ -126,6 +136,25 @@ Everything else happens in the world, with no menu. Look at something and its na
 - **Fixer-uppers:** every job puts its tool out in the room: a broom to sweep, a mop bucket, a toolbox, a drill, a spray bottle or a cleaning trolley. Use the tool to do the job. Each finished job leaves the home in better shape.
 
 The button does nothing while LB or RB is held, while the phone is out, or while Kerosene's, ViceMenu's or Character Creator's menu is open. So their button combinations never trigger it.
+
+## Needs
+
+Jason and Lucia each have four needs. Only those of the lead you're playing fall. From full to empty takes this many hours of game time:
+
+| Need | Lasts | What fills it |
+|---|---|---|
+| Food | 30 hours | the fridge, a meal at the stove |
+| Sleep | 40 hours | a night's sleep, a nap |
+| Hygiene | 48 hours | a shower or a bath, a little at the sink |
+| Fun | 48 hours | a workout, sitting down, a bath, your pets, a party |
+
+The prompt shows where you stand, like "Fridge (Food 15%)". Nothing bad happens when a need runs low; you only get a message now and then. With all four well filled (70% on average) you feel great, and deliveries for your businesses pay 10% more.
+
+To turn needs off, press **Turn Needs Off** at the bottom of the Real Estate app's first page.
+
+## Parties
+
+While you're in a home you own, its page in Real Estate has **Throw a party** for $250. Up to five guests come in, find a place in the room and dance, drink or chat for about six minutes. **Send everyone home** ends it early, and so does leaving. If nobody can come, you get the money back.
 
 ## Pets
 
@@ -174,7 +203,7 @@ On a vehicle's page in **Cars > My Garage**, **Mod Shop** opens when you're in i
 
 ## Insurance
 
-A car of yours that's blown up, or sunk if it isn't a boat, is wrecked. It stays where it is and doesn't come back by itself, and **Bring It Here** and parking turn it away. In **Cars > My Garage** it shows as **Wrecked**: **Claim Insurance** costs 5% of what the car cost (its list price for a car you took off the street), at least $500, and delivers it beside you, repaired, with its paint and parts.
+A car of yours that's blown up, or sunk if it isn't a boat, is wrecked. It stays where it is and doesn't come back by itself, and **Bring It Here** and parking turn it away. In **Cars > My Garage** it shows as **Wrecked**: **Claim Insurance** costs 5% of what the car cost (its list price for a car you took off the street), at least $500 but never more than the car is worth, and delivers it beside you, repaired, with its paint and parts.
 
 Indoors, a car you buy, bring or claim goes to the nearest road outside, facing the way it runs, never into the room.
 

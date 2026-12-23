@@ -32,6 +32,8 @@ std::mutex g_lock;
 struct Event { std::string name, json; };
 std::deque<Event> g_in;  // events for Vice Living, oldest first
 const char kPrefix[] = "leonida_account.";
+const char kNotes[] = "vice_living.phone.notes";  // the script's answer: the game's phone can show our notes
+const char kPadAsk[] = "vice_living.phone.pad_ask";  // the script, while an app is open: tell me the pad's buttons
 const char kToHost[] = "vice_living.phone.to_host";
 const char kFromHost[] = "vice_living.phone.host";
 
@@ -320,7 +322,10 @@ void VISE_CALL onEvent(void*, vise_str_view_t name, vise_str_view_t payload) {
         sendLine(payload.data, payload.len);
         return;
     }
-    if (name.len < sizeof(kPrefix) - 1 || memcmp(name.data, kPrefix, sizeof(kPrefix) - 1) != 0) return;
+    const bool bank = name.len >= sizeof(kPrefix) - 1 && memcmp(name.data, kPrefix, sizeof(kPrefix) - 1) == 0;
+    const bool ours = (name.len == sizeof(kNotes) - 1 && memcmp(name.data, kNotes, name.len) == 0) ||
+                      (name.len == sizeof(kPadAsk) - 1 && memcmp(name.data, kPadAsk, name.len) == 0);
+    if (!bank && !ours) return;
     std::lock_guard<std::mutex> g(g_lock);
     if (g_in.size() >= 64) g_in.pop_front();
     g_in.push_back({std::string(name.data, name.len), payload.data ? std::string(payload.data, payload.len) : std::string()});
@@ -369,7 +374,7 @@ __declspec(dllexport) vise_status_t VISE_CALL vise_plugin_init(const vise_host_a
     if (host->subscribe_event(host->ctx, sv(all, 1), &onEvent, nullptr, &g_sub) != VISE_OK) { g_host = nullptr; return VISE_ERR_UNAVAILABLE; }
     if (findRunner()) tidyOldInstall();
     else say(VISE_LOG_ERROR, "[ViceLiving] cannot find the game folder from plugins\\ViceLivingLink.asi");
-    say(VISE_LOG_INFO, "ViceLivingLink 1.1: event bus up (Vice Living's phone; Vice Living <-> Leonida Account)");
+    say(VISE_LOG_INFO, "ViceLivingLink 1.2: event bus up (Vice Living's phone; Vice Living <-> Leonida Account)");
     return VISE_OK;
 }
 __declspec(dllexport) void VISE_CALL vise_plugin_shutdown(const vise_host_api_v1* host) {

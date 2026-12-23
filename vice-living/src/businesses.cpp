@@ -8,7 +8,7 @@
 #include "kerosene.h"
 #include "labels.h"
 // bank.cpp: the link to Leonida Account
-namespace bank { bool linked(); bool allIncome(); bool add(int64_t, const std::string&); }
+namespace bank { bool linked(); bool allIncome(); bool add(int64_t, const std::string&); void tell(const std::string& from, const std::string& plain, const std::string& text, bool first = false); void news(const std::string& line); }
 #include <functional>
 #include <random>
 namespace economy {  // economy.cpp: prices that move, running costs, loans, the books
@@ -24,6 +24,7 @@ int64_t loansDay(std::vector<std::string>* news); void write(const Day& d);
 bool introduced(); void setIntroduced();
 }
 namespace phone { void touch(); }
+namespace needs { bool great(); }  // needs.cpp
 namespace garages { std::vector<std::pair<Vector3, std::string>> houseFronts(); }  // garages.cpp: customers' driveways
 namespace homes {  // homes.cpp: the most open flat ground near a place
 std::string payBack(int64_t amount);
@@ -208,29 +209,29 @@ int64_t dayEvent(std::vector<std::string>* news, bool* fine) {
     int64_t lost = 0;
     if (kind == "review") {
         addRep(p, 3);
-        news->push_back(util::fmt("A glowing review for %s: its rating is %s now", p.name.c_str(), starsText(repOf(p)).c_str()));
+        news->push_back(p.name + "\n\n" + util::fmt("A glowing review for %s: its rating is %s now", p.name.c_str(), starsText(repOf(p)).c_str()));
     } else if (kind == "badreview") {
         addRep(p, -2);
-        news->push_back(util::fmt("A bad review for %s%s: its rating is %s now", p.name.c_str(),
+        news->push_back(p.name + "\n\n" + util::fmt("A bad review for %s%s: its rating is %s now", p.name.c_str(),
                                   priceOf(p) == 2 ? " (\"too expensive\")" : boostOf(p) == 0 ? " (\"half the shelves were empty\")" : "", starsText(repOf(p)).c_str()));
     } else if (kind == "breakin") {
         if (g_ini.geti("locked." + p.id, 0) == 1) {
             util::log("businesses: a break-in at %s was stopped by its locked doors", p.name.c_str());
-            news->push_back(util::fmt("Someone tried to break into %s last night, but it was locked up", p.name.c_str()));
+            news->push_back(p.name + "\n\n" + util::fmt("Someone tried to break into %s last night, but it was locked up", p.name.c_str()));
         } else {
             lost = std::max<int64_t>(100, takingsOf(p) / 2 / 100 * 100);
             addRep(p, -1);
-            news->push_back(util::fmt("%s was broken into last night: %s of the day's takings gone. Lock it up at its door to keep thieves out.", p.name.c_str(),
+            news->push_back(p.name + "\n\n" + util::fmt("%s was broken into last night: %s of the day's takings gone. Lock it up at its door to keep thieves out.", p.name.c_str(),
                                       homes::moneyText(lost).c_str()));
         }
     } else if (kind == "inspection") {
         if (levelOf(p) > 0 || hasManager(p)) {
             addRep(p, 1);
-            news->push_back(util::fmt("%s passed a health inspection", p.name.c_str()));
+            news->push_back(p.name + "\n\n" + util::fmt("%s passed a health inspection", p.name.c_str()));
         } else {
             lost = std::min<int64_t>(2500, std::max<int64_t>(100, takingsOf(p) / 4 / 100 * 100)), *fine = true;
             addRep(p, -1);
-            news->push_back(util::fmt("%s failed a health inspection: a %s fine. An upgrade or a manager would have passed it.", p.name.c_str(), homes::moneyText(lost).c_str()));
+            news->push_back(p.name + "\n\n" + util::fmt("%s failed a health inspection: a %s fine. An upgrade or a manager would have passed it.", p.name.c_str(), homes::moneyText(lost).c_str()));
         }
     }
     if (!kind.empty()) util::log("businesses: event at %s: %s, lost %lld, rating %d", p.name.c_str(), kind.c_str(), (long long)lost, repOf(p));
@@ -264,7 +265,7 @@ void payday(int days = 1) {
             if (priceOf(p) != 1) addRep(p, priceOf(p) == 0 ? 1 : -1);  // how the customers take its prices
             if (boostOf(p) > 0) {  // a restock lasts kBoostDays paydays
                 g_ini.seti("boost." + p.id, boostOf(p) - 1);
-                if (boostOf(p) == 0 && !hasManager(p)) news.push_back(p.name + " needs restocking: its extra income has run out");
+                if (boostOf(p) == 0 && !hasManager(p)) news.push_back(p.name + "\n\n" + p.name + " needs restocking: its extra income has run out");
             }
             if (hasManager(p) && boostOf(p) == 0) {  // the manager restocks it for the next days
                 g_ini.seti("boost." + p.id, kBoostDays);
@@ -280,7 +281,7 @@ void payday(int days = 1) {
     }
     saveIni();
     const size_t kMost = 4;  // a long sleep can bring a lot of news
-    for (size_t i = 0; i < news.size() && i < kMost; ++i) util::notify("%s", news[i].c_str());
+    for (size_t i = 0; i < news.size() && i < kMost; ++i) bank::news(news[i]);
     if (news.size() > kMost) util::log("economy: %zu more notes not shown", news.size() - kMost);
     const int64_t biz = sum.takings - sum.costs - sum.fees, old = economy::overdue(), late = economy::lateFee();
     const int64_t today = biz + sum.rent - sum.bills - sum.loans, net = today - old - late;
@@ -295,7 +296,7 @@ void payday(int days = 1) {
     } else paid = economy::settle(-net);
     if (firstTime) {
         economy::setIntroduced();
-        util::notify("New: from the next midnight your places have running costs and bills, and prices move. The Businesses app shows it all under Books and Loans, and you can switch it to Relaxed there.");
+        bank::tell("Vice Living", "New: from the next midnight your places have running costs and bills, and prices move. The Businesses app shows it all under Books and Loans, and you can switch it to Relaxed there.", "", true);
     }
     if (!n && !sum.rent && !sum.bills && !sum.loans && !old) return;  // (only the notice to show)
     std::string what;
@@ -305,8 +306,8 @@ void payday(int days = 1) {
     if (sum.bills) part("bills " + homes::moneyText(-sum.bills));
     if (sum.loans) part("loans " + homes::moneyText(-sum.loans));
     if (old) part("overdue " + homes::moneyText(-(old + late)));
-    if (!paid) util::notify("You can't cover today: %s. %s is overdue, and it grows 5%% a day for a week at most (Businesses app, Books and Loans).", what.c_str(), homes::moneyText(-net).c_str());
-    else util::notify("%s: %s%s (%s)", days > 1 ? util::fmt("The last %d days", days).c_str() : "Today", net > 0 ? "+" : "", homes::moneyText(net).c_str(), what.c_str());
+    if (!paid) bank::tell("Vice Living", util::fmt("You can't cover today: %s. %s is overdue, and it grows 5%% a day for a week at most (Businesses app, Books and Loans).", what.c_str(), homes::moneyText(-net).c_str()), "", true);
+    else bank::tell("Vice Living", util::fmt("%s: %s%s (%s)", days > 1 ? util::fmt("The last %d days", days).c_str() : "Today", net > 0 ? "+" : "", homes::moneyText(net).c_str(), what.c_str()), "", true);
     util::log("businesses: uncollected now %lld", (long long)uncollected());
 }
 
@@ -605,6 +606,10 @@ void handOver() {
     } else {
         pay /= 2, ++g_shift.late, addRep(p, -1);
         how = homes::moneyText(pay) + ", half: it was late";
+    }
+    if (needs::great()) {  // looked after yourself (needs.cpp)
+        const int64_t more = (pay / 10 + 5) / 10 * 10;
+        if (more > 0) pay += more, how += util::fmt(", plus %s for feeling great", homes::moneyText(more).c_str());
     }
     g_shift.earned += pay;
     saveIni();

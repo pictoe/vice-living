@@ -69,8 +69,18 @@ bool anyInputHeld() {
 }
 }  // namespace ui
 
-namespace pads { int connectedFamily() { return 0; } void padSeen() {} bool readHid(util::Pad*, int*) { return false; } }
-namespace wine { void noteToast() {} }
+namespace wine {
+void noteToast() {}
+std::string scripts(std::string s) { return s; }
+}
+// Kerosene's gamepad reader (pads.cpp) is built in for PlayStation and Switch pads. Only its reading half runs here:
+// these are what its other half (the pad emulation, run from pads::tick, never called) would ask for.
+namespace instance { bool otherCopyOwns() { return false; } }
+namespace ui {
+bool keyDown(int) { return false; }
+std::string keyName(int) { return {}; }
+int hotkey(Hotkey) { return 0; }
+}
 namespace addons {
 void teleported(Vector3, bool) {}
 void entitySpawned(int, uint64_t, const Entity&) {}
