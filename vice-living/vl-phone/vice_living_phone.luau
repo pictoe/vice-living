@@ -56,8 +56,8 @@ local BUTTONS = {
 	{ b = "down", pad = "DPAD_DOWN", keys = { "DOWN" }, rep = true },
 	{ b = "left", pad = "DPAD_LEFT", keys = { "LEFT" }, rep = true },
 	{ b = "right", pad = "DPAD_RIGHT", keys = { "RIGHT" }, rep = true },
-	{ b = "a", pad = "A", keys = { "RETURN" } },
-	{ b = "b", pad = "B", keys = { "R", "BACKSPACE" } },
+	{ b = "a", pad = "A", keys = { "RETURN", "SPACE" } },
+	{ b = "b", pad = "B", keys = { "R", "BACKSPACE", "CONTROL", "CTRL", "LeftCtrl", "RightCtrl" } },
 	{ b = "x", pad = "X", keys = {} },
 	{ b = "y", pad = "Y", keys = {} },
 }
