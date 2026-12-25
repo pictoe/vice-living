@@ -57,7 +57,7 @@ Each version's zips are on the [Releases](../../releases) page. Updating keeps y
 - **The map of homes for sale** no longer shows homes that aren't.
 - **The front door** (issues #13 and #16): you come in and go out by it, not on the roof or behind the house, in all the big mansions and the houseboat too. Glass doors that the game never opens let you step through with E.
 - **Missions** (issue #17): during the game's own missions Vice Living leaves the wanted level, the guards and where you wake up alone. A mission could stand still before.
-- **Cars you paid for** (issue #15) aren't stolen ones to the police any more, and the game's own mod shops take them. Older ones can get their papers in the Cars app.
+- **Cars you paid for** (issue #15) aren't stolen ones to the police any more, and the game's own mod shops take them. Cars you bought before this version are put right by themselves. A car you took off the street can get papers in the Cars app.
 - **The apps come back** after you switch characters (issue #14).
 - **"Show on the Map"** (issue #13) can be found now: the place is in the map's own list, under Vice Living.
 - **Arriving somewhere,** the camera looks ahead with you instead of back at your face.

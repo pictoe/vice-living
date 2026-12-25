@@ -6,7 +6,7 @@ Buy homes, furniture, businesses, cars, clothes and pets from the game's own pho
 |---|---|---|---|---|---|---|---|
 | 125 | 5 | 140 | 613 | 361 | 3,970 | 4,843 | 56 |
 
-**[Install](#install)** · **[If something doesn't work](#if-something-doesnt-work)** · **[What's new](CHANGELOG.md)**
+**[Install](#install)** · **[If something doesn't work](#if-something-doesnt-work)** · **[What's new](../CHANGELOG.md)**
 
 Vice Living adds seven apps to the iFruit phone's home screen: **Real Estate**, **Cars**, **Furniture**, **Businesses**, **Rearrange House**, **Boutique** and **Pets**. Each one lists what you can buy, with the price and the details.
 
