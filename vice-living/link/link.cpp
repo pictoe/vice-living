@@ -16,6 +16,7 @@
 // vise.h is VISE's SDK header (MIT, letilav0/VISE; LICENSE-VISE beside it). The plugin declares ABI 1.3, the oldest
 // with the event bus: the host table only ever grows at its end, so the fields used here sit where 1.3 put them.
 #include <windows.h>
+#include <psapi.h>
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
@@ -23,6 +24,7 @@
 #include <deque>
 #include <mutex>
 #include <string>
+#include <vector>
 #include "vise.h"
 
 namespace {
@@ -162,6 +164,115 @@ void tidyOldInstall() {
     if (moved) say(VISE_LOG_INFO, "[ViceLiving] moved %d app(s) of an older Vice Living out of phone-kit's apps folder (to scripts\\phone_kit\\old-vice-living): the phone apps are Vice Living's own now", moved);
 }
 
+// ---- Vice Living in a folder nothing loads (v1.21) --------------------------------------------------------------------
+// The release has one layout for everyone: ViceLiving.asi in mods\. ViceHook in mods\ loads it there, but VISE's own
+// ViceHook (ViceHook.dll beside vise_core.dll) loads plugins\ only. Copied in by hand on such a runner, the mod never
+// ran, and an update copied in by hand left the old one running from plugins\. VISE loads this plugin either way, so it
+// moves the mod to plugins\ and asks for one restart. The player's own files (homes, cars, outfits) are never replaced.
+bool g_settled = false;   // moved just now: the new copy runs from the next start
+
+bool hookInMods() {
+    WIN32_FIND_DATAW fd;
+    HANDLE f = FindFirstFileW((g_runner + L"\\mods\\ViceHook*.dll").c_str(), &fd);
+    if (f == INVALID_HANDLE_VALUE) return false;
+    FindClose(f);
+    return true;
+}
+bool viseHook() { return isFile(g_runner + L"\\ViceHook.dll") && isFile(g_runner + L"\\vise_core.dll"); }
+// Is a file of this name loaded from <game folder>\<sub>? `name` may end in * (ViceHook*).
+bool loadedFrom(const wchar_t* sub, const wchar_t* name) {
+    std::vector<HMODULE> mods(2048);
+    DWORD need = 0;
+    if (!K32EnumProcessModules(GetCurrentProcess(), mods.data(), DWORD(mods.size() * sizeof(HMODULE)), &need)) return false;
+    const std::wstring dir = g_runner + L"\\" + sub;
+    const size_t n = wcslen(name);
+    const bool any = n && name[n - 1] == L'*';
+    for (size_t i = 0; i < mods.size() && i < need / sizeof(HMODULE); ++i) {
+        wchar_t buf[MAX_PATH * 2];
+        const DWORD k = GetModuleFileNameW(mods[i], buf, DWORD(std::size(buf)));
+        if (!k || k >= std::size(buf)) continue;
+        const std::wstring path(buf, k);
+        const size_t cut = path.find_last_of(L"\\/");
+        if (cut == std::wstring::npos || _wcsicmp(path.substr(0, cut).c_str(), dir.c_str()) != 0) continue;
+        const std::wstring leaf = path.substr(cut + 1);
+        if (any ? _wcsnicmp(leaf.c_str(), name, n - 1) == 0 : _wcsicmp(leaf.c_str(), name) == 0) return true;
+    }
+    return false;
+}
+// The player's own, not one of the release's: the release has no .ini, and none of these lists.
+bool playersOwn(const std::wstring& name) {
+    const size_t dot = name.find_last_of(L'.');
+    if (dot != std::wstring::npos && _wcsicmp(name.c_str() + dot, L".ini") == 0) return true;
+    for (const wchar_t* own : {L"garage.txt", L"homes-furniture.txt", L"homes-rearranged.txt", L"my-prices.txt"})
+        if (_wcsicmp(name.c_str(), own) == 0) return true;
+    return false;
+}
+// Everything in `from` goes to `to`. A file of the player's that is already in `to` stays, and so does the one in `from`.
+void moveTree(const std::wstring& from, const std::wstring& to, bool top, int* moved, int* failed) {
+    if (!isDir(to)) {
+        if (MoveFileExW(from.c_str(), to.c_str(), 0)) { ++*moved; return; }
+        if (!CreateDirectoryW(to.c_str(), nullptr)) { ++*failed; return; }
+    }
+    std::vector<std::pair<std::wstring, bool>> in;
+    WIN32_FIND_DATAW fd;
+    HANDLE f = FindFirstFileW((from + L"\\*").c_str(), &fd);
+    if (f == INVALID_HANDLE_VALUE) return;
+    do {
+        const std::wstring n = fd.cFileName;
+        if (n != L"." && n != L"..") in.push_back({n, (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0});
+    } while (FindNextFileW(f, &fd));
+    FindClose(f);
+    for (const auto& e : in) {
+        const std::wstring a = from + L"\\" + e.first, b = to + L"\\" + e.first;
+        if (e.second) { moveTree(a, b, false, moved, failed); continue; }
+        if (top && playersOwn(e.first) && isFile(b)) continue;
+        if (MoveFileExW(a.c_str(), b.c_str(), MOVEFILE_REPLACE_EXISTING)) ++*moved;
+        else ++*failed;
+    }
+    RemoveDirectoryW(from.c_str());  // only when it's empty now
+}
+void settleInstall() {
+    const std::wstring from = g_runner + L"\\mods", to = g_runner + L"\\plugins";
+    DeleteFileW((to + L"\\ViceLiving.asi.old").c_str());
+    if (!viseHook() || hookInMods() || !isFile(from + L"\\ViceLiving.asi")) return;
+    if (GetModuleHandleW(L"ViceLiving.asi") && loadedFrom(L"mods", L"ViceLiving.asi")) return;  // something does load mods\ here
+    int moved = 0, failed = 0;
+    if (isDir(from + L"\\ViceLiving")) moveTree(from + L"\\ViceLiving", to + L"\\ViceLiving", true, &moved, &failed);
+    const std::wstring was = to + L"\\ViceLiving.asi";
+    if (!failed && isFile(was) && !MoveFileExW(was.c_str(), (was + L".old").c_str(), MOVEFILE_REPLACE_EXISTING)) ++failed;  // a loaded one can be renamed, not replaced
+    if (!failed && !MoveFileExW((from + L"\\ViceLiving.asi").c_str(), was.c_str(), 0)) {
+        ++failed;
+        MoveFileExW((was + L".old").c_str(), was.c_str(), 0);
+    }
+    if (failed) {
+        say(VISE_LOG_WARN, "[ViceLiving] ViceLiving.asi is in mods\\, which VISE's own ViceHook doesn't load, and %d file(s) could not be moved to plugins\\ (error %lu)", failed, GetLastError());
+        return;
+    }
+    g_settled = true;
+    say(VISE_LOG_INFO, "[ViceLiving] ViceLiving.asi and its folder moved from mods\\ to plugins\\, where VISE's own ViceHook loads it: it runs from the next start of the game");
+}
+// Two copies running at once (ViceHook in mods\ loads mods\, and VISE's own loads plugins\ beside it): every prompt and
+// every payment comes twice. The one in plugins\ is turned off; the player's files only it has go to mods\.
+void oneCopy() {
+    static bool done = false;
+    if (done || !loadedFrom(L"mods", L"ViceLiving.asi") || !loadedFrom(L"plugins", L"ViceLiving.asi")) return;
+    done = true;
+    const std::wstring off = g_runner + L"\\plugins\\ViceLiving.asi", from = g_runner + L"\\plugins\\ViceLiving", to = g_runner + L"\\mods\\ViceLiving";
+    if (!MoveFileExW(off.c_str(), (off + L".off").c_str(), MOVEFILE_REPLACE_EXISTING)) return;
+    int kept = 0;
+    WIN32_FIND_DATAW fd;
+    HANDLE f = FindFirstFileW((from + L"\\*").c_str(), &fd);
+    if (f != INVALID_HANDLE_VALUE) {
+        do {
+            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && playersOwn(fd.cFileName) &&
+                CopyFileW((from + L"\\" + fd.cFileName).c_str(), (to + L"\\" + fd.cFileName).c_str(), TRUE)) ++kept;
+        } while (FindNextFileW(f, &fd));
+        FindClose(f);
+    }
+    g_settled = true;
+    say(VISE_LOG_WARN, "[ViceLiving] two copies of Vice Living were running (mods\\ and plugins\\): the one in plugins\\ is turned off from the next start (ViceLiving.asi.off), %d file(s) of yours brought over", kept);
+}
+
 // ---- the phone host --------------------------------------------------------------------------------------------------
 struct Host {
     std::mutex lock;   // guards the fields below
@@ -283,25 +394,26 @@ void sendLine(const char* data, size_t len) {
 // What the runtime asks about the install, answered without the host: is ViceLiving.asi running, and where is its folder.
 // When ViceLiving.asi isn't loaded, what to do about it: it has to be where the ViceHook in use loads .asi files from.
 std::string advice() {
-    WIN32_FIND_DATAW fd;
-    HANDLE f = FindFirstFileW((g_runner + L"\\mods\\ViceHook*.dll").c_str(), &fd);
-    const bool hookInMods = f != INVALID_HANDLE_VALUE;
-    if (hookInMods) FindClose(f);
-    const bool bridge = isFile(g_runner + L"\\ViceHook.dll") && isFile(g_runner + L"\\vise_core.dll");
+    const bool hook = hookInMods(), bridge = viseHook();
     const bool inMods = isFile(g_runner + L"\\mods\\ViceLiving.asi"), inPlugins = isFile(g_runner + L"\\plugins\\ViceLiving.asi");
-    if (inMods && !inPlugins && !hookInMods && bridge)
-        return "ViceLiving.asi is in mods\\, but your ViceHook is VISE's own, which loads plugins\\. Move ViceLiving.asi and the ViceLiving folder from mods\\ to plugins\\ (or run Install.cmd).";
-    if (inPlugins && !inMods && hookInMods && !bridge)
-        return "ViceLiving.asi is in plugins\\, but your ViceHook is in mods\\ and loads mods\\. Move ViceLiving.asi and the ViceLiving folder to mods\\ (or run Install.cmd).";
-    if (!inMods && !inPlugins) return "ViceLiving.asi isn't in mods\\ or plugins\\. Copy the release's mods folder into the game folder (or run Install.cmd).";
-    if (!hookInMods && !bridge) return "No ViceHook found: Vice Living needs ViceHook (in mods\\) or VISE's own ViceHook. Install VISE, then run Install.cmd.";
+    if (g_settled) return "It was in a folder VISE doesn't load, and has just been moved. Restart the game once.";
+    if (!inMods && !inPlugins) return "ViceLiving.asi isn't in mods\\ or plugins\\. Copy the release's mods folder into the game folder (or run Install.cmd). If it was there, an antivirus may have taken it.";
+    if (!hook && !bridge) return "No ViceHook found: Vice Living needs ViceHook (in mods\\) or VISE's own ViceHook. Install VISE, then run Install.cmd.";
+    if (inMods && !inPlugins && !hook)
+        return "ViceLiving.asi is in mods\\, but your ViceHook is VISE's own, which loads plugins\\. Close the game and run Install.cmd.";
+    if (inPlugins && !inMods && hook && !bridge)
+        return "ViceLiving.asi is in plugins\\, but your ViceHook is in mods\\ and loads mods\\. Close the game and run Install.cmd.";
+    if (inMods && !loadedFrom(L"mods", L"ViceHook*"))
+        return "Your runner didn't load the mods folder. In its launcher, open Mods and turn on Native mods, then start the game again.";
     return "ViceLiving.asi didn't load: the end of mods\\ViceHook.log or vise.log says why.";
 }
 void status() {
+    oneCopy();
     bool asi = false;
     const std::wstring data = dataDir(&asi);
     toLuau(std::string("{\"t\":\"status\",\"asi\":") + (asi ? "true" : "false") + ",\"data\":" + jsonText(narrow(data)) +
-           ",\"advice\":" + jsonText(asi ? std::string() : advice()) + ",\"link\":\"1.1\"}");
+           ",\"advice\":" + jsonText(asi ? std::string() : advice()) +
+           ",\"restart\":" + (g_settled ? "true" : "false") + ",\"link\":\"1.3\"}");
 }
 
 bool has(vise_str_view_t text, const char* needle) {
@@ -364,7 +476,7 @@ __declspec(dllexport) int VLL_Next(char* name, int nameLen, char* json, int json
 __declspec(dllexport) vise_status_t VISE_CALL vise_plugin_init(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     if (!host || !info) return VISE_ERR_INVALID_ARG;
     if (host->abi_major != 1) return VISE_ERR_ABI_MISMATCH;
-    static const char name[] = "ViceLivingLink", version[] = "1.1", author[] = "Vice Living";
+    static const char name[] = "ViceLivingLink", version[] = "1.3", author[] = "Vice Living";
     info->size = sizeof(*info);
     info->abi_major = 1, info->abi_minor = 3;
     info->name = sv(name, sizeof(name) - 1), info->version = sv(version, sizeof(version) - 1), info->author = sv(author, sizeof(author) - 1);
@@ -372,9 +484,9 @@ __declspec(dllexport) vise_status_t VISE_CALL vise_plugin_init(const vise_host_a
     g_host = host;
     static const char all[] = "*";  // exact names can't cover a prefix: everything, filtered in onEvent
     if (host->subscribe_event(host->ctx, sv(all, 1), &onEvent, nullptr, &g_sub) != VISE_OK) { g_host = nullptr; return VISE_ERR_UNAVAILABLE; }
-    if (findRunner()) tidyOldInstall();
+    if (findRunner()) tidyOldInstall(), settleInstall();
     else say(VISE_LOG_ERROR, "[ViceLiving] cannot find the game folder from plugins\\ViceLivingLink.asi");
-    say(VISE_LOG_INFO, "ViceLivingLink 1.2: event bus up (Vice Living's phone; Vice Living <-> Leonida Account)");
+    say(VISE_LOG_INFO, "ViceLivingLink 1.3: event bus up (Vice Living's phone; Vice Living <-> Leonida Account)");
     return VISE_OK;
 }
 __declspec(dllexport) void VISE_CALL vise_plugin_shutdown(const vise_host_api_v1* host) {

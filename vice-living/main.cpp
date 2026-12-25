@@ -1,8 +1,14 @@
 // Vice Living: homes, furniture, businesses and cars you buy, run from the phone's own apps (Vice Living's phone, v1.16).
 // A mod of its own. It is built with Kerosene's shared helpers (MIT, see LICENSE-Kerosene), not inside Kerosene.
 #include "kerosene.h"
+#include "src/face.h"
+#include "src/fitting.h"
 #include "src/hidpads.h"
 #include "src/keys.h"
+#include "src/livein.h"
+#include "src/ownclothes.h"
+#include "src/parts.h"
+#include "src/story.h"
 
 HMODULE g_module = nullptr;
 namespace bank { void tick(double now); std::string lab(const std::string& sub, const std::string& arg); }
@@ -10,7 +16,10 @@ namespace needs { void tick(double now); std::string lab(const std::string& sub,
 namespace party { void tick(double now); std::string lab(const std::string& sub, const std::string& arg); }  // party.cpp: house parties
 namespace economy { std::string lab(const std::string& sub, const std::string& arg); }  // economy.cpp: prices, loans, the books
 namespace doors { std::string lab(const std::string& sub, const std::string& arg); }  // doors.cpp: the game's own doors
-namespace homes { void frame(double now); void onKey(DWORD key, BOOL wasDown, BOOL isUp); }
+namespace uiguard { void start(bool on); }  // uiguard.cpp: a hole in the game's own interface code, closed
+namespace backup { void daily(); }  // backup.cpp: a copy of your homes, cars and outfits, once a day
+namespace homes { void letGo(); void frame(double now); void onKey(DWORD key, BOOL wasDown, BOOL isUp); }
+namespace own { void tick(double now); std::string lab(const std::string& sub, const std::string& arg); }  // ownclothes.cpp: your own clothes, as items of their own
 namespace clothes { std::string lab(const std::string& sub, const std::string& arg); }
 namespace pets { void tick(double now); std::string lab(const std::string& sub, const std::string& arg); }  // pets.cpp
 namespace modshop { std::string lab(const std::string& sub, const std::string& arg); }  // modshop.cpp: the Cars app's Mod Shop
@@ -38,7 +47,7 @@ void commands() {
         for (size_t i = 2; i < w.size(); ++i) rest += (rest.empty() ? "" : " ") + w[i];
         const std::string r = at(0) == "phone" ? phone::lab(at(1), rest) : at(0) == "homes" ? homes::lab(at(1), rest)
                             : at(0) == "garage" ? garage::lab(at(1), rest) : at(0) == "biz" ? biz::lab(at(1), rest)
-                            : at(0) == "eco" ? economy::lab(at(1), rest) : at(0) == "needs" ? needs::lab(at(1), rest) : at(0) == "party" ? party::lab(at(1), rest) : at(0) == "clothes" ? clothes::lab(at(1), rest) : at(0) == "bank" ? bank::lab(at(1), rest) : at(0) == "garages" ? garages::lab(at(1), rest) : at(0) == "pets" ? pets::lab(at(1), rest) : at(0) == "shop" ? modshop::lab(at(1), rest) : at(0) == "doors" ? doors::lab(at(1), rest)
+                            : at(0) == "fit" ? fitting::lab(at(1), rest) : at(0) == "live" ? livein::lab(at(1), rest) : at(0) == "part" ? parts::lab(at(1), rest) : at(0) == "face" ? face::lab(at(1), rest) : at(0) == "eco" ? economy::lab(at(1), rest) : at(0) == "story" ? story::lab(at(1), rest) : at(0) == "needs" ? needs::lab(at(1), rest) : at(0) == "party" ? party::lab(at(1), rest) : at(0) == "own" ? own::lab(at(1), rest) : at(0) == "clothes" ? clothes::lab(at(1), rest) : at(0) == "bank" ? bank::lab(at(1), rest) : at(0) == "garages" ? garages::lab(at(1), rest) : at(0) == "pets" ? pets::lab(at(1), rest) : at(0) == "shop" ? modshop::lab(at(1), rest) : at(0) == "doors" ? doors::lab(at(1), rest)
                             : "unknown command";
         util::log("command %s: %s", line.c_str(), r.c_str());
     }
@@ -52,6 +61,13 @@ void mainScript() {
     // 0.10 and later, and VISE's copy of it; without the call the reader ends by itself a few seconds later.)
     if (HMODULE vh = GetModuleHandleW(L"ViceHook.dll"))
         if (auto reg = reinterpret_cast<void (*)(HMODULE, void (*)())>(GetProcAddress(vh, "unloadHandlerRegister"))) reg(g_module, pads::stopAndWait);
+    jobs::g_run = parts::job;
+    backup::daily();  // before anything of yours is read or written
+    {
+        util::Ini ini;
+        ini.load(util::dataDir() + L"homes.ini");
+        uiguard::start(ini.geti("ui_guard", 1) == 1);
+    }
     models::load();
     homes::buildMenu();  // the features' own state; their pages aren't shown (the phone apps are)
     garage::buildMenu();
@@ -59,24 +75,35 @@ void mainScript() {
     phone::buildMenu();
     util::log("Vice Living ready: homes %d, furniture %d, businesses %d, %s (phone apps: Real Estate, Cars, Furniture, Businesses, Rearrange House, Boutique, Pets)",
               homes::count(), homes::furnCount(), biz::placeCount(), garages::lab("count", "").c_str());
+    for (int k = 0; k < 10; ++k) WAIT(0);  // the game deletes nothing for a script in its very first moment
+    parts::clearMade();
+    parts::letGo("homes", homes::letGo);
     double nextCmd = 0;
     for (;;) {
         const double now = util::now();
         game::learnRotationUnits();
+        parts::watchWorld(now);
         models::validateSome(40);
-        teleport::tick(now);
-        homes::tick(now);
-        keys::tick();
-        homes::frame(now);
-        garage::tick(now);
-        garages::tick(now);
-        biz::tick(now);
-        needs::tick(now);
-        party::tick(now);
-        phone::tick(now);
-        bank::tick(now);
-        pets::tick(now);
-        if (now >= nextCmd) nextCmd = now + 0.25, commands();
+        // each on its own: a fault in one rests that one (parts.cpp). The names are what the player is told.
+        parts::run("trips", teleport::tick, now);
+        parts::run("homes", homes::tick, now);
+        parts::run("keys", [](double) { keys::tick(); }, now);
+        parts::run("homes", homes::frame, now);
+        parts::run("cars", garage::tick, now);
+        parts::run("cars", vtrackers::tick, now);  // take off what garage.cpp asked for (never called here before v1.21: #15)
+        parts::run("cars", vnokey::tick, now);
+        parts::run("garages", garages::tick, now);
+        parts::run("businesses", biz::tick, now);
+        parts::run("mission check", story::tick, now);
+        parts::run("originals", own::tick, now);
+        parts::run("own face", face::tick, now);
+        parts::run("needs", needs::tick, now);
+        parts::run("parties", party::tick, now);
+        parts::run("partner at home", livein::tick, now);
+        parts::run("phone apps", phone::tick, now);
+        parts::run("bank and messages", bank::tick, now);
+        parts::run("pets", pets::tick, now);
+        if (now >= nextCmd) nextCmd = now + 0.25, parts::run("commands", [](double) { commands(); }, now);
         WAIT(0);
     }
 }
@@ -93,6 +120,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {
         g_module = module;
         DisableThreadLibraryCalls(module);
+        own::early(module);
         scriptRegister(module, mainScript);
         scriptRegister(module, jobs::workerMain);
         keyboardHandlerRegister(onKeyEvent);

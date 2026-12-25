@@ -16,7 +16,7 @@ struct Day { int64_t takings = 0, costs = 0, rent = 0, bills = 0, loans = 0, fee
 int mode(); bool loansOn(); int incomePercent(); int costsPercent(); int chance(int n); int weekday(); int dateNumber();
 int64_t priceNow(const std::string& district, int64_t base); std::string marketText(const std::string& district);
 void marketDay(const std::vector<std::string>& districts);
-int64_t overdue(); bool settle(int64_t amount); void clearOverdue(); int64_t lateFee();
+int64_t overdue(); bool settle(int64_t amount); void clearOverdue(); int64_t lateFee(); bool carried();
 int64_t downPayment(int64_t price); int loanDays(const std::string& kind); int64_t loanDaily(const std::string& kind, int64_t price);
 std::string cantBorrow(int64_t price); void borrow(const std::string& kind, const std::string& id, const std::string& name, int64_t price);
 int64_t owes(const std::string& kind, const std::string& id); void closeLoan(const std::string& kind, const std::string& id);
@@ -204,8 +204,11 @@ int64_t dayEvent(std::vector<std::string>* news, bool* fine) {
     if (kind.empty()) {
         const int r = std::uniform_int_distribution<int>(0, 99)(rng);
         const int badReview = priceOf(p) == 2 ? 10 : boostOf(p) == 0 ? 5 : 3;
-        kind = r < 7 ? "review" : r < 7 + badReview ? "badreview" : r < 13 + badReview ? "breakin" : r < 18 + badReview && p.category == "Food & Drink" ? "inspection" : "";
+        const bool isNew = g_ini.geti("new." + p.id, 0) > 0;  // the first three nights only good things happen (v1.21: a fine came the night it was bought)
+        kind = r < 7 ? "review" : isNew ? "" : r < 7 + badReview ? "badreview" : r < 13 + badReview ? "breakin" : r < 18 + badReview && p.category == "Food & Drink" ? "inspection" : "";
     }
+    for (int i : mine)
+        if (const int64_t n = g_ini.geti("new." + g_all[size_t(i)].id, 0); n > 0) g_ini.set("new." + g_all[size_t(i)].id, n > 1 ? std::to_string(n - 1) : "");
     int64_t lost = 0;
     if (kind == "review") {
         addRep(p, 3);
@@ -306,7 +309,8 @@ void payday(int days = 1) {
     if (sum.bills) part("bills " + homes::moneyText(-sum.bills));
     if (sum.loans) part("loans " + homes::moneyText(-sum.loans));
     if (old) part("overdue " + homes::moneyText(-(old + late)));
-    if (!paid) bank::tell("Vice Living", util::fmt("You can't cover today: %s. %s is overdue, and it grows 5%% a day for a week at most (Businesses app, Books and Loans).", what.c_str(), homes::moneyText(-net).c_str()), "", true);
+    if (!paid && economy::carried()) bank::tell("Vice Living", util::fmt("Today's payment didn't go through: %s. %s is added to the next midnight, with nothing on top (or pay it in the Businesses app, Books and Loans).", what.c_str(), homes::moneyText(-net).c_str()), "", true);
+    else if (!paid) bank::tell("Vice Living", util::fmt("You can't cover today: %s. %s is overdue, and it grows 5%% a day for a week at most (Businesses app, Books and Loans).", what.c_str(), homes::moneyText(-net).c_str()), "", true);
     else bank::tell("Vice Living", util::fmt("%s: %s%s (%s)", days > 1 ? util::fmt("The last %d days", days).c_str() : "Today", net > 0 ? "+" : "", homes::moneyText(net).c_str(), what.c_str()), "", true);
     util::log("businesses: uncollected now %lld", (long long)uncollected());
 }
@@ -343,6 +347,7 @@ uint32_t iconOf(const Place& p) {
 // Owned places are green like your homes, those for sale white and smaller; they go up once their height is known.
 void updateBlips() {
     if (!engine::blips::available()) return;
+    labels::dropOldMarkers();
     for (Place& p : g_all) {
         const bool want = owned(p) || g_ini.geti("map." + p.id, 0) == 1;  // (v1.18, #9: one for sale shown from the phone)
         if (p.blip && engine::blips::exists(p.blip) && owned(p) != p.blipMine) engine::blips::remove(p.blip);  // bought or sold: the other size
@@ -354,7 +359,7 @@ void updateBlips() {
             p.blip = engine::blips::addAt(engine::Vec3{p.at.x, p.at.y, knownZ(p)}, util::joaat(owned(p) ? "blip_style_safehouse" : "blip_style_store"));
             engine::blips::setIcon(p.blip, iconOf(p));
             engine::blips::setScale(p.blip, owned(p) ? 0.8f : 0.6f);
-            labels::nameBlip(p.blip, "place_" + p.id, owned(p) ? p.name : p.name + " (for sale)", !owned(p));
+            labels::nameBlip(p.blip, "place_" + p.id, owned(p) ? p.name : "For sale: " + p.name, !owned(p));
         }
     }
 }
@@ -368,7 +373,7 @@ void buy(int i, bool loan = false) {
         if (!no.empty()) return util::notify("%s", no.c_str());
         std::string how;
         if (!homes::charge(now, &how)) return util::notify("Can't buy %s: %s", p.name.c_str(), how.c_str());
-        g_ini.seti("own." + p.id, 1), g_ini.set("paid." + p.id, std::to_string(price));
+        g_ini.seti("own." + p.id, 1), g_ini.set("paid." + p.id, std::to_string(price)), g_ini.seti("new." + p.id, 3);
         if (loan) economy::borrow("biz", p.id, p.name, price);  // first: a crash in between must not leave it yours for the down payment
         saveIni();
         if (loan) util::notify("You own %s: %s down (%s) and %s a day for %d days. It makes about %s a day.", p.name.c_str(), homes::moneyText(now).c_str(), how.c_str(),
@@ -386,9 +391,9 @@ void sell(int i) {
         const int64_t back = worthOf(p), owe = economy::owes("biz", p.id), left = back - owe;
         std::string how;
         if (left < 0 && !homes::charge(-left, &how)) return util::notify("Can't sell %s: its loan is %s more than it brings in, and you can't cover that", p.name.c_str(), homes::moneyText(-left).c_str());
-        if (owe > 0) economy::closeLoan("biz", p.id);
-        for (const char* k : {"own.", "paid.", "lvl.", "boost.", "rep.", "price.", "mgr."}) g_ini.set(std::string(k) + p.id, "");
+        for (const char* k : {"own.", "paid.", "lvl.", "boost.", "rep.", "price.", "mgr.", "new."}) g_ini.set(std::string(k) + p.id, "");
         saveIni();
+        if (owe > 0) economy::closeLoan("biz", p.id);
         const std::string where = left > 0 ? homes::payBack(left) : "to BuckMe";  // a sale isn't income: BuckMe first
         if (owe > 0) util::notify("Sold %s for %s: %s paid off its loan, %s", p.name.c_str(), homes::moneyText(back).c_str(), homes::moneyText(owe).c_str(),
                                   left >= 0 ? (homes::moneyText(left) + " back " + where).c_str() : (homes::moneyText(-left) + " of it from you").c_str());
@@ -472,7 +477,7 @@ void runTick(double now) {
         const float z = groundAt(to.x, to.y);
         if (z != 0.f) { g_run.grounded = true; runBlipAt(game::vec(to.x, to.y, z), true); if (g_run.stage == 2) learnZ(p, z); }
     }
-    if (d > (g_run.stage == 1 ? 20.f : 25.f)) return;  // the community list's places are approximate
+    if (d > 40.f) return;  // the community list's places are approximate
     if (g_run.stage == 1) {
         g_run.stage = 2, g_run.grounded = false;
         const float z = knownZ(p);
@@ -732,11 +737,12 @@ void placePage(ui::Menu& m) {
 std::string mapMarks() {
     std::string s;
     for (const Place& p : g_all)
-        if (p.blip && p.blipMine) s += labels::mark(p.blip, iconOf(p));
+        if (p.blip && (p.blipMine || g_ini.geti("map." + p.id, 0) == 1)) s += labels::mark(p.blip, iconOf(p));
     return s;
 }
 
 // Your savings (v1.19): money BuckMe had no room for. It pays for things too, and can be moved back (economy.cpp withdraw).
+bool isYours(const std::string& id) { if (!g_loaded) load(); return g_ini.geti("own." + id, 0) == 1; }
 int64_t held() { if (!g_loaded) load(); return std::max<int64_t>(0, uncollected()); }
 void hold(int64_t amount) {
     if (amount <= 0) return;
@@ -991,7 +997,7 @@ std::string phoneAct(const std::string& act, const std::string& id) {
     if (act == "map") {  // (v1.18, issue #9) this one on the map, or off it
         const bool on = g_ini.geti("map." + id, 0) != 1;
         g_ini.seti("map." + id, on ? 1 : 0), saveIni(), updateBlips();
-        return g_all[size_t(i)].name + (on ? " is on the map" : " is off the map");
+        return on ? labels::shown(g_all[size_t(i)].name) : g_all[size_t(i)].name + " is off the map";
     }
     if (act == "upgrade") {
         const Place& p = g_all[size_t(i)];

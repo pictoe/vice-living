@@ -1,0 +1,332 @@
+# Vice Living clothes pack: the Piclyst and Pictress outfits. Each [piece] is an item of its own, copied from one of the game's
+# garments; nothing in the game is replaced. How to make a pack of your own: MAKE-YOUR-OWN-CLOTHES.md
+
+[fabric navy_leather]
+copy = D02EF2DE
+colour = base 0 * 0C1650
+colour = base 1 * 1C2766
+colour = base 2 * 0C1650
+colour = base 3 * 2A3570
+colour = pattern 0 * 060B28
+colour = pattern 1 * 101A55
+colour = pattern 2 * 18236A
+
+[fabric navy_swoosh]
+copy = 09898756
+colour = base 0 * 0C1650
+colour = base 1 * 1C2766
+colour = pattern 0 * 060B28
+colour = pattern 1 * 101A55
+
+[fabric burgundy_wool]
+copy = 3DB8C42B
+colour = base 0 * 470F14
+colour = base 1 * 54181D
+colour = base 2 * 622328
+colour = base 3 * 6C2C30
+colour = pattern 0 * 430E13
+colour = pattern 1 * 6E2E33
+colour = sheen * * 4A1A1C
+
+[fabric burgundy_leather]
+copy = 3B69CB94
+colour = base 0 * 3E0D16
+colour = base 1 * 4A121D
+colour = base 2 * 1C0509
+colour = base 3 * 6E2A35
+colour = pattern 0 * 531824
+
+[piclyst_varsity]
+name = Piclyst Varsity Jacket
+for = Jason
+copy = B06E17EE
+group = Jackets & Coats
+price = 480
+about = Black wool and leather, hand-stitched ghosts on the back and sleeve
+colour = base 0 0 0B0B0D
+colour = base 1 0 202023
+colour = base 2 0 5A5A5C
+colour = base 3 0 6A6A6E
+colour = base 0 1 060607
+colour = base 1 1 1C1C1F
+colour = base 2 1 060607
+colour = base 3 1 none
+colour = base 0 2 0B0B0D
+colour = base 1 2 202023
+colour = base 0 3 0B0B0D
+colour = base 1 3 202023
+colour = base 0 4 0B0B0D
+colour = base 0 6 0B0B0D
+colour = base 1 6 202023
+colour = base 0 7 0A0A0C
+colour = base 1 7 none
+colour = base 1 7 1C1C20
+colour = base 3 7 none
+colour = pattern 0 0 1A1A1D
+colour = pattern 1 0 26262A
+colour = pattern 0 3 E7E7E7
+colour = pattern 1 3 919191
+colour = pattern 0 4 141416
+colour = sheen * 0 2A2A2E
+colour = sheen * 1 0A0A0C
+colour = sheen * 2 none
+colour = sheen * 2 2A2A2E
+colour = sheen * 3 none
+colour = sheen * 3 2A2A2E
+colour = sheen * 4 none
+colour = sheen * 6 2A2A2E
+colour = stitching 0 * 111114
+place = 0.0673 0.0792 0.8264 0.8264
+picture = varsity.png varsity_relief.png
+
+
+[piclyst_polo]
+name = Lavender Rib Polo
+for = Jason
+copy = 9F2B55C2
+group = T-Shirts & Tops
+price = 75
+about = Goes under the varsity jacket
+colour = base 0 0 8F87C8
+colour = base 1 0 7A75B0
+colour = base 3 0 C9C5EE
+colour = base 0 1 8F87C8
+colour = base 1 1 7A75B0
+colour = base 3 1 C9C5EE
+colour = base 0 2 8F87C8
+colour = base 1 2 7A75B0
+colour = base 0 3 8F87C8
+colour = base 1 3 7A75B0
+colour = base 0 4 8F87C8
+colour = base 1 4 7A75B0
+colour = base 3 4 C9C5EE
+colour = base 0 5 8F87C8
+colour = base 1 5 7A75B0
+colour = base 3 5 C9C5EE
+colour = base 0 6 8F87C8
+colour = base 1 6 7A75B0
+colour = base 0 7 8F87C8
+colour = base 1 7 7A75B0
+colour = base 3 7 C9C5EE
+colour = pattern 1 0 8F87C8
+colour = pattern 2 0 none
+colour = pattern 2 0 8F87C8
+colour = pattern 3 0 none
+colour = pattern 1 1 8F87C8
+colour = pattern 2 1 none
+colour = pattern 2 1 8F87C8
+colour = pattern 3 1 none
+colour = pattern 1 4 8F87C8
+colour = pattern 2 4 none
+colour = pattern 2 4 8F87C8
+colour = pattern 3 4 none
+colour = pattern 1 5 8F87C8
+colour = pattern 2 5 none
+colour = pattern 2 5 8F87C8
+colour = pattern 3 5 none
+colour = pattern 1 7 8F87C8
+colour = pattern 2 7 none
+colour = pattern 2 7 8F87C8
+colour = pattern 3 7 none
+colour = stitching 0 * 8078BC
+
+
+[piclyst_jeans]
+name = Washed Blue Straight Jeans
+for = Jason
+copy = F47BA101
+group = Pants
+price = 85
+about = A straight cut in light blue
+colour = base 0 0 1F4578
+colour = base 1 0 3A5076
+colour = base 2 0 7F9CC6
+colour = base 3 0 9DB8DC
+colour = base 0 2 1F4578
+colour = base 1 2 3A5076
+colour = base 2 2 7F9CC6
+colour = base 3 2 9DB8DC
+colour = base 0 4 1F4578
+colour = base 1 4 3A5076
+colour = base 2 4 7F9CC6
+colour = base 3 4 9DB8DC
+colour = base 0 5 1F4578
+colour = base 1 5 3A5076
+colour = base 2 5 7F9CC6
+colour = base 3 5 9DB8DC
+colour = pattern 0 0 86A2CC
+colour = stitching 0 * 2F4468
+
+
+[piclyst_hightops]
+name = Navy & Lilac High Tops
+for = Jason
+copy = C28B7E26
+group = Shoes
+price = 160
+about = White leather, navy trim, lilac collar
+colour = base 0 0 ECECEE
+colour = base 1 0 A8A8B0
+colour = base 2 0 ECECEE
+colour = base 3 0 C0C0C8
+colour = base 1 1 141E58
+colour = base 3 1 1C2766
+colour = base 2 2 0C1650
+colour = base 3 2 4A5272
+colour = base 1 6 A79BD3
+colour = base 3 6 A79BD3
+colour = base 0 7 0C1650
+colour = base 1 7 1C2766
+colour = base 3 7 DADADA
+colour = pattern 0 1 0C1650
+colour = pattern 1 1 0C1650
+colour = pattern 0 2 E6E4DC
+colour = pattern 4 2 0C1650
+colour = pattern 0 3 0C1650
+colour = stitching 0 * 2A3570
+fabric = 1 navy_swoosh
+fabric = 3 navy_swoosh
+fabric = 6 navy_leather
+fabric = 7 navy_swoosh
+place = 0 0 1 1
+picture = hightop.png:linear flat_relief.png
+
+
+[piclyst_tee]
+name = Piclyst Sunset T-Shirt
+for = Jason
+copy = 6042DF35
+group = T-Shirts & Tops
+price = 40
+about = Its own print on the chest
+like = C86EEA63
+place = 0.46367 0.54679 0.057147 0.057147
+picture = sunset_tee.png @ -0.11227 0.03293 1.10278 0.94895
+
+
+[pictress_varsity]
+name = Pictress Varsity Jacket
+for = Lucia
+copy = 4200C295
+group = Jackets & Coats
+price = 520
+about = Burgundy wool with leather sleeves
+fabric = 0 burgundy_wool
+fabric = 1 burgundy_leather
+fabric = 4 burgundy_wool
+place = 0.095 0.53 0.83 0.28
+picture = pictress.png pictress_relief.png
+
+
+[pictress_hightops]
+name = Coral High Tops
+for = Lucia
+copy = 6DEB7B70
+group = Shoes
+price = 165
+about = Coral from collar to sole
+colour = base 0 0 F2402F
+colour = base 2 0 none
+colour = base 2 0 F2402F
+colour = base 3 0 none
+colour = base 0 1 F2402F
+colour = base 1 2 none
+colour = base 2 2 F2402F
+colour = base 3 2 F2402F
+colour = base 0 3 F2402F
+colour = base 1 3 D93424
+colour = base 2 3 F2402F
+colour = base 0 4 F2402F
+colour = base 1 4 D93424
+colour = base 2 4 F2402F
+colour = base 3 4 F2402F
+colour = base 0 6 F2402F
+colour = base 1 6 D93424
+colour = base 2 6 F2402F
+colour = base 3 6 F2402F
+colour = base 0 7 F2402F
+colour = base 1 7 D93424
+colour = base 2 7 F2402F
+colour = base 3 7 F2402F
+colour = stitching 0 * F2402F
+
+
+[pictress_match]
+name = Matching Varsity Jacket
+for = Lucia
+copy = 8662D892
+group = Jackets & Coats
+price = 480
+about = The other half of Jason's: black wool, lavender sleeves
+colour = base 0 0 0B0B0D
+colour = base 1 0 202023
+colour = base 2 0 5A5A5C
+colour = base 3 0 6A6A6E
+colour = base 0 1 8F87C8
+colour = base 1 1 8078BC
+colour = base 2 1 B4ADE0
+colour = base 3 1 5C5690
+colour = base 0 2 0B0B0D
+colour = base 1 2 202023
+colour = base 2 2 5A5A5C
+colour = base 3 2 6A6A6E
+colour = base 0 3 0B0B0D
+colour = base 1 3 202023
+colour = base 2 3 5A5A5C
+colour = base 3 3 6A6A6E
+colour = base 0 4 8F87C8
+colour = base 1 4 8078BC
+colour = base 0 6 0B0B0D
+colour = base 1 6 202023
+colour = base 2 6 5A5A5C
+colour = base 3 6 6A6A6E
+colour = pattern 0 0 1A1A1D
+colour = pattern 1 0 26262A
+colour = pattern 0 2 8F87C8
+colour = pattern 1 2 8F87C8
+colour = pattern 0 3 8F87C8
+colour = pattern 1 3 8F87C8
+colour = sheen * 0 2A2A2E
+colour = sheen * 2 2A2A2E
+colour = sheen * 3 2A2A2E
+colour = sheen * 6 2A2A2E
+colour = stitching 0 * 111114
+like = 6D6E1672
+place = 0 0 1 1
+picture = match_back.png match_back_relief.png @ 0.5695 0.535 0.372 0.372
+picture = match_front.png match_front_relief.png @ 0.00747 0.11378 0.52994 0.52994
+
+
+[pictress_navy_hightops]
+name = Navy & Lilac High Tops
+for = Lucia
+copy = D17E3A94
+group = Shoes
+price = 160
+about = The same pair as Jason's
+colour = base 0 0 ECECEE
+colour = base 1 0 A8A8B0
+colour = base 2 0 ECECEE
+colour = base 3 0 C0C0C8
+colour = base 1 1 141E58
+colour = base 3 1 1C2766
+colour = base 2 2 0C1650
+colour = base 3 2 4A5272
+colour = base 1 6 A79BD3
+colour = base 3 6 A79BD3
+colour = base 0 7 0C1650
+colour = base 1 7 1C2766
+colour = base 3 7 DADADA
+colour = pattern 0 1 0C1650
+colour = pattern 1 1 0C1650
+colour = pattern 0 2 E6E4DC
+colour = pattern 4 2 0C1650
+colour = pattern 0 3 0C1650
+colour = stitching 0 * 2A3570
+fabric = 1 navy_swoosh
+fabric = 3 navy_swoosh
+fabric = 6 navy_leather
+fabric = 7 navy_swoosh
+place = 0 0 1 1
+picture = hightop.png:linear flat_relief.png
+

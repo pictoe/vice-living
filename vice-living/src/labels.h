@@ -10,6 +10,7 @@
 #include <set>
 #include <string>
 
+namespace bank { bool mapList(); }  // bank.cpp: the map's list has a "Vice Living" section (VISE 0.9.8 and newer)
 namespace labels {
 using SetFn = BOOL (*)(uint32_t, const char*);
 inline SetFn setter() {
@@ -55,5 +56,31 @@ inline uint32_t garage() { return util::joaat("blip_garage"); }
 inline std::string mark(int blip, uint32_t icon) {
     const auto it = names().find(blip);
     return std::to_string(blip) + ":" + std::to_string(icon) + ":" + (it == names().end() ? "" : it->second) + ";";
+}
+// Our markers outlive the mod when it's loaded again in a running game (VISE's reload key): the new copy doesn't know them,
+// and everything stood on the map twice. Their numbers are kept in the program's own environment, which does outlive it.
+constexpr const wchar_t* kKept = L"VICE_LIVING_MARKERS";
+inline void keepMarkers() {
+    static std::wstring s_kept;
+    std::wstring all;
+    for (const auto& n : names()) if (all.size() < 30000) all += std::to_wstring(n.first) + L",";
+    if (all != s_kept) s_kept = all, SetEnvironmentVariableW(kKept, all.empty() ? nullptr : all.c_str());
+}
+inline void dropOldMarkers() {  // before the first marker of this copy goes up
+    static bool s_done = false;
+    if (s_done) return;
+    s_done = true;
+    std::wstring all(32000, 0);
+    all.resize(GetEnvironmentVariableW(kKept, all.data(), DWORD(all.size())));
+    int n = 0;
+    for (size_t p = 0, e; (e = all.find(L',', p)) != std::wstring::npos; p = e + 1) {
+        int b = _wtoi(all.substr(p, e - p).c_str());
+        if (b && engine::blips::exists(b)) engine::blips::remove(b), ++n;
+    }
+    if (n) util::log("labels: %d markers from before the reload taken off the map", n);
+}
+// "Trailer 1 is on the map": and where, as the map opens where you stand and the marker may be far away.
+inline std::string shown(const std::string& what) {
+    return what + (bank::mapList() ? " is on the map. Open the map and pick the house in the list on the left: it's under Vice Living" : " is on the map, as a small white marker: zoom out to find it");
 }
 }  // namespace labels

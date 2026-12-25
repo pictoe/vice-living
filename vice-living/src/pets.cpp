@@ -1,5 +1,5 @@
 // Vice Living - Pets (2026-12-20): animals you buy in the Pets phone app. The shop is ViceLiving\pets.txt
-// (category|model|label|price|fights; made by character-creator\tools\pets_data.py from the game's own animal models).
+// (category|model|label|price|fights|how many coats; made by character-creator\tools\pets_data.py from the game's own animal models).
 // Pets are shared by Jason and Lucia, as homes are, and are kept in ViceLiving\pets.ini.
 //
 // A pet either lives in one of your homes or goes with you:
@@ -11,7 +11,9 @@
 // A pet that fights (pets.txt says which: the bigger dogs and the bull) goes for whoever fights you. A ped with a gun that
 // fights a pet is turned on you instead (if it's fighting you too) or stopped, so only fists and melee are turned on a pet.
 #include "kerosene.h"
+#include "parts.h"
 #include "engine.h"
+#include "built.h"
 
 #include <algorithm>
 #include <cmath>
@@ -22,22 +24,27 @@ std::string cantAfford(int64_t price);
 void refundTo(int64_t amount);
 std::string moneyText(int64_t v);
 std::string homeLabel(const std::string& id);
+std::string petHomes();                                 // for the app: your homes a pet can live in, [["id","label"],...]
 bool ownsHome(const std::string& id);
 std::string homeHereId();                               // the home you're inside, "" if none
 std::string firstOwnedHome();                           // "" if you own none
 bool petPlace(const std::string& id, Vector3* at);      // where a pet lives in that home (the spot you come in at)
 }
 
+namespace phone { void touch(); }  // phone.cpp
 namespace needs { void fun(int by); }  // needs.cpp
 namespace pets {
 struct PetSpot { Vector3 at; Entity e; int index; std::string label, tap, hold; };
 
 namespace {
-struct Kind { std::string cat, model, label; int price = 0; bool fights = false; uint64_t key = 0; };
+struct Kind { std::string cat, model, label; int price = 0; bool fights = false; uint64_t key = 0; int coats = 1; };
+unsigned g_petNr = 0;
 struct Pet {
+    unsigned nr = ++g_petNr;  // this pet, wherever it is in the list and whatever it's called now: for what waits a while
     int kind = -1;
     std::string name, home;   // home: the id of the home it lives in ("" none)
     bool along = false;       // goes with you
+    int coat = -1;            // which of its model's own looks (v1.21); -1 as the game makes it
     Ped e{};
     bool spawning = false;
     int fails = 0; double retryAt = 0;  // a model that won't come out: tried less and less often
@@ -52,7 +59,7 @@ std::vector<Pet> g_pets;
 util::Ini g_ini;
 bool g_loaded = false;
 double g_next = 0;
-constexpr int kMaxAlong = 3, kMaxPets = 24;
+constexpr int kMaxAlong = 3, kMaxPets = 24, kGroom = 120;  // a new coat at the groomer's
 const char* const kHeNames[] = {"Max", "Rocky", "Duke", "Bruno", "Zeus", "Tank", "Diesel", "Ace", "Milo", "Oliver", "Simba", "Wilbur"};
 const char* const kSheNames[] = {"Bella", "Luna", "Daisy", "Coco", "Roxy", "Lola", "Nala", "Sadie", "Cleo", "Kiki", "Dolly", "Rosie"};
 const char* const kAnyNames[] = {"Kiwi", "Mango", "Peanut", "Biscuit", "Pickles", "Clover", "Sunny", "Ziggy", "Pepper", "Mochi", "Buddy", "Scout"};
@@ -70,13 +77,14 @@ void loadKinds() {
         if (f.size() < 5) continue;
         Kind k;
         k.cat = f[0], k.model = f[1], k.label = f[2], k.price = atoi(f[3].c_str()), k.fights = f[4] == "1", k.key = util::modelKey(f[1]);
+        if (f.size() > 5) k.coats = std::max(1, atoi(f[5].c_str()));
         if (k.price > 0) g_kinds.push_back(k);
     }
-    // The shop for the phone, written once: m model, n name, c category, p price, f fights
+    // The shop for the phone, written once: m model, n name, c category, p price, f fights, o coats
     std::string s = "[";
     for (size_t i = 0; i < g_kinds.size(); ++i)
-        s += util::fmt("%s{\"m\":%s,\"n\":%s,\"c\":%s,\"p\":%d,\"f\":%d}", i ? "," : "", phone::js(g_kinds[i].model).c_str(), phone::js(g_kinds[i].label).c_str(),
-                       phone::js(g_kinds[i].cat).c_str(), g_kinds[i].price, g_kinds[i].fights ? 1 : 0);
+        s += util::fmt("%s{\"m\":%s,\"n\":%s,\"c\":%s,\"p\":%d,\"f\":%d,\"o\":%d}", i ? "," : "", phone::js(g_kinds[i].model).c_str(), phone::js(g_kinds[i].label).c_str(),
+                       phone::js(g_kinds[i].cat).c_str(), g_kinds[i].price, g_kinds[i].fights ? 1 : 0, g_kinds[i].coats);
     util::writeFile(util::dataDir() + L"phone\\pets.json", s + "]");
 }
 int kindOf(const std::string& model) {
@@ -88,14 +96,46 @@ void save() {
     n.seti("count", int(g_pets.size()));
     for (size_t i = 0; i < g_pets.size(); ++i) {
         const Pet& p = g_pets[i];
-        n.set(util::fmt("pet.%zu", i), g_kinds[size_t(p.kind)].model + "|" + p.name + "|" + p.home + "|" + (p.along ? "1" : "0"));
+        n.set(util::fmt("pet.%zu", i), g_kinds[size_t(p.kind)].model + "|" + p.name + "|" + p.home + "|" + (p.along ? "1" : "0") + (p.coat >= 0 ? "|" + std::to_string(p.coat) : ""));
     }
     g_ini = n;
-    g_ini.save(iniPath(), "Vice Living: your pets (Pets app). pet.N=model|name|home id|1 when it goes with you");
+    g_ini.save(iniPath(), "Vice Living: your pets (Pets app). pet.N=model|name|home id|1 when it goes with you|its coat");
+}
+// Which animals are out, on disk: after a reload of the mods nobody knew them any more, and another Luna came beside the first
+// (24 Dec 2026). Only good for this run of the game.
+std::wstring noteFile() { return util::dataDir() + L"pets.on"; }
+void note() {  // written when who's out changed
+    static std::string last;
+    std::string s;
+    for (const Pet& p : g_pets) if (game::exists(p.e)) s += util::fmt("%llu %llu\n", (unsigned long long)p.e.a, (unsigned long long)p.e.b);
+    if (s == last) return;
+    last = s;
+    if (s.empty()) { DeleteFileW(noteFile().c_str()); return; }
+    if (FILE* f = _wfopen(noteFile().c_str(), L"wb")) fprintf(f, "%lu\n%s", GetCurrentProcessId(), s.c_str()), fclose(f);
+}
+void leftOver() {
+    FILE* f = _wfopen(noteFile().c_str(), L"rb");
+    if (!f) return;
+    unsigned long run = 0;
+    int gone = 0;
+    if (fscanf(f, "%lu", &run) == 1 && run == GetCurrentProcessId()) {
+        unsigned long long a = 0, b = 0;
+        while (fscanf(f, "%llu %llu", &a, &b) == 2) {
+            Ped e{};
+            e.a = a, e.b = b;
+            if (!game::exists(e) || e == game::me()) continue;
+            const uint64_t m = game::modelOf(e);
+            if (std::any_of(g_kinds.begin(), g_kinds.end(), [m](const Kind& k) { return k.key == m; })) gone += game::deleteEntity(e) ? 1 : 0;
+        }
+        util::log("pets: %d left over from before the reload sent off", gone);
+    }
+    fclose(f);
+    DeleteFileW(noteFile().c_str());
 }
 void load() {
     g_loaded = true;
     loadKinds();
+    leftOver();
     g_ini.load(iniPath());
     const int n = g_ini.geti("count", 0);
     for (int i = 0; i < n; ++i) {
@@ -103,6 +143,7 @@ void load() {
         if (f.size() < 4) continue;
         Pet p;
         p.kind = kindOf(f[0]), p.name = f[1], p.home = f[2], p.along = f[3] == "1";
+        if (f.size() > 4) p.coat = atoi(f[4].c_str());
         if (p.kind >= 0) g_pets.push_back(p);
     }
     util::log("pets: %zu kinds for sale, %zu owned", g_kinds.size(), g_pets.size());
@@ -183,18 +224,45 @@ void intoYourRoom(const Ped& e) {
     ENTITY::SET_ENTITY_VISIBLE(e, TRUE);
 }
 
+Ped g_coatOn{};  // who is getting a coat now: not deleted in the middle of it
+Pet* byNr(unsigned nr) { for (Pet& p : g_pets) if (p.nr == nr) return &p; return nullptr; }
+bool putCoat(const Ped e, int coat) {  // worker fiber (its own copy of e: the pet can be given away meanwhile)
+    std::string why;
+    g_coatOn = e;
+    parts::End done{[] { g_coatOn = Ped{}; }};
+    untilBuilt(e);
+    if (!game::exists(e)) return false;
+    const looks::Result r = looks::wear(e, coat, &why);
+    if (r != looks::Result::Done) util::log("pets: coat %d wouldn't go on: %s %s", coat, looks::text(r), why.c_str());
+    untilBuilt(e);
+    return r == looks::Result::Done;
+}
 void spawn(int i, Vector3 at, float heading) {
     Pet& p = g_pets[size_t(i)];
     p.spawning = true;
     const uint64_t key = kindFor(p).key;
     const std::string label = p.name;
-    jobs::post("pet", [i, key, at, heading, label] {
+    const unsigned nr = p.nr;
+    // A pet from before there were coats keeps one of them from now on: it used to come in another each time.
+    if (p.coat < 0 && kindFor(p).coats > 1) p.coat = int(GetTickCount64() / 97 % uint64_t(kindFor(p).coats)), save();
+    // goes with the job, however that ends (done, stopped halfway, or no room for it in the queue): the next try may come
+    const std::shared_ptr<void> making(nullptr, [nr](void*) { if (Pet* q = byNr(nr)) q->spawning = false; });
+    jobs::post("pet", [nr, key, at, heading, label, making] {
+        bool through = false;
+        parts::End done{[&] {  // stopped halfway: not again at once
+            if (Pet* q = through ? nullptr : byNr(nr)) ++q->fails, q->retryAt = util::now() + 30;
+        }};
         Ped e{};
         std::string why;
+        // the model first, so that making the animal doesn't have to wait for it
+        game::loadModel(key, 6000);
         const bool ok = vspawn::ped(key, at, heading, &e, &why);
-        if (i >= int(g_pets.size()) || g_pets[size_t(i)].name != label) { if (ok) game::deleteEntity(e); return; }  // gone meanwhile
-        Pet& q = g_pets[size_t(i)];
-        q.spawning = false;
+        const Pet* const now = byNr(nr);  // the coat it has by now: the groomer may have come first
+        if (const int coat = now ? now->coat : -1; ok && coat >= 0) putCoat(e, coat);
+        through = true;
+        Pet* const it = byNr(nr);
+        if (!it) { if (ok) untilBuilt(e), game::deleteEntity(e); return; }  // gone meanwhile
+        Pet& q = *it;
         if (!ok) {
             ++q.fails;
             q.retryAt = util::now() + std::min(60.0, double(1 << std::min(q.fails, 6)));
@@ -209,7 +277,7 @@ void spawn(int i, Vector3 at, float heading) {
     });
 }
 void despawn(Pet& p) {
-    if (game::exists(p.e)) game::deleteEntity(p.e);
+    sendAway(p.e, p.e == g_coatOn);
     p.e = Ped{}, p.task = 0;
 }
 
@@ -347,14 +415,15 @@ void use(int i, bool hold, double now) {
     needs::fun(10);
 }
 
-void buy(int k, const std::string& named) {
-    jobs::post("buy pet", [k, named] {
+void buy(int k, const std::string& named, int coat) {
+    jobs::post("buy pet", [k, named, coat] {
         const Kind kind = g_kinds[size_t(k)];
         if (int(g_pets.size()) >= kMaxPets) return util::notify("You have %d pets: that's the most", kMaxPets);
         std::string how;
         if (!homes::payFor(kind.price, &how)) return util::notify("%s", how.c_str());
         Pet p;
         p.kind = k, p.name = named.empty() ? newName(kind) : named;
+        if (coat >= 0 && coat < kind.coats) p.coat = coat;
         p.home = homes::homeHereId();
         if (p.home.empty()) p.home = homes::firstOwnedHome();
         p.along = alongCount() < kMaxAlong || p.home.empty();
@@ -398,6 +467,7 @@ void tick(double now) {
         if (!p.along && !home) { if (game::exists(p.e)) despawn(p); continue; }
         if (p.spawning || now < p.retryAt) continue;
         if (!alive(p.e)) {
+            if (!parts::settled()) continue;  // not into the loading
             if (game::exists(p.e)) game::deleteEntity(p.e);
             if (p.along) spawn(i, besideYou(slotOf(i)), game::heading(me));
             else spawn(i, place, 0.f);
@@ -408,6 +478,7 @@ void tick(double now) {
         if (p.along) withYou(i, now);
         else atHome(p, place, now);
     }
+    note();
     noGunsOnPets();
     for (Pet& p : g_pets)  // a scenario tried with "pets scenario": did the game take it?
         if (!p.trick.empty() && now > p.trickCheck) {
@@ -419,7 +490,10 @@ void tick(double now) {
 
 bool isPet(const Entity& e) {  // homes.cpp leaves these be when it clears people out of a home
     for (const Pet& p : g_pets) if (game::exists(p.e) && p.e == e) return true;
-    return false;
+    if (game::exists(g_coatOn) && g_coatOn == e) return true;
+    // one that's only just being made isn't on the list yet
+    const uint64_t m = game::modelOf(e);
+    return std::any_of(g_pets.begin(), g_pets.end(), [m](const Pet& p) { return p.spawning && kindFor(p).key == m; });
 }
 // Spots for homes.cpp's look-and-press E: each pet of yours that's out.
 std::vector<PetSpot> spots() {
@@ -441,23 +515,25 @@ std::string phoneJson() {
     std::string s = "\"pets\":[";
     for (size_t i = 0; i < g_pets.size(); ++i) {
         const Pet& p = g_pets[i];
-        s += util::fmt("%s{\"i\":%zu,\"n\":%s,\"m\":%s,\"k\":%s,\"h\":%s,\"a\":%d,\"f\":%d}", i ? "," : "", i, phone::js(p.name).c_str(), phone::js(kindFor(p).model).c_str(),
-                       phone::js(kindFor(p).label).c_str(), phone::js(p.home.empty() ? "" : homes::homeLabel(p.home)).c_str(), p.along ? 1 : 0, kindFor(p).fights ? 1 : 0);
+        s += util::fmt("%s{\"i\":%zu,\"n\":%s,\"m\":%s,\"k\":%s,\"h\":%s,\"a\":%d,\"f\":%d,\"o\":%d}", i ? "," : "", i, phone::js(p.name).c_str(), phone::js(kindFor(p).model).c_str(),
+                       phone::js(kindFor(p).label).c_str(), phone::js(p.home.empty() ? "" : homes::homeLabel(p.home)).c_str(), p.along ? 1 : 0, kindFor(p).fights ? 1 : 0, p.coat);
     }
-    return s + "]";
+    return s + "],\"petHomes\":" + homes::petHomes();
 }
 // The Pets app: buy MODEL; along N, home N, rename N, rehome N (gives it away)
 std::string phoneAct(const std::string& act, const std::string& id) {
     if (!g_loaded) load();
-    if (act == "buy") {  // id: MODEL, or MODEL:NAME with the name chosen in the app
+    if (act == "buy") {  // id: MODEL, or MODEL:NAME:COAT with what was chosen in the app
         const size_t c = id.find(':');
         const int k = kindOf(id.substr(0, c));
-        const std::string named = c == std::string::npos ? "" : cleanName(id.substr(c + 1));
+        const size_t c2 = c == std::string::npos ? c : id.find(':', c + 1);
+        const std::string named = c == std::string::npos ? "" : cleanName(id.substr(c + 1, c2 == std::string::npos ? c2 : c2 - c - 1));
+        const int coat = c2 == std::string::npos || c2 + 1 >= id.size() ? -1 : atoi(id.c_str() + c2 + 1);
         if (k < 0) return "That animal isn't in the shop";
         if (int(g_pets.size()) >= kMaxPets) return util::fmt("You have %d pets: that's the most", kMaxPets);
         const std::string no = homes::cantAfford(g_kinds[size_t(k)].price);
         if (!no.empty()) return no;
-        buy(k, named);
+        buy(k, named, coat);
         return "Buying a " + g_kinds[size_t(k)].label + (named.empty() ? "" : " called " + named);
     }
     const int i = atoi(id.c_str());
@@ -486,6 +562,40 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         save();
         return "Now called " + p.name;
     }
+    if (act == "coat") {  // id: N:COAT, at the groomer's (v1.21)
+        const size_t c = id.find(':');
+        const int coat = c == std::string::npos ? -1 : atoi(id.c_str() + c + 1);
+        if (coat < 0 || coat >= kindFor(p).coats) return "No such coat";
+        if (coat == p.coat) return p.name + " has that coat";
+        const std::string no = homes::cantAfford(kGroom);
+        if (!no.empty()) return no;
+        const bool posted = jobs::post("groomer", [nr = p.nr, coat] {
+            std::string how;
+            const Pet* const was = byNr(nr);
+            if (!was || was->coat == coat) return;  // asked twice before the first was done: paid once
+            if (!homes::payFor(kGroom, &how)) return util::notify("%s", how.c_str());
+            Pet* const q = byNr(nr);
+            if (!q) return homes::refundTo(kGroom);  // given away while the bank answered
+            q->coat = coat;
+            const std::string name = q->name;
+            const Ped e = q->e;
+            save();
+            phone::touch();
+            if (alive(e)) putCoat(e, coat);
+            util::log("pets: %s has coat %d", name.c_str(), coat);
+            util::notify("%s is back from the groomer (%s, %s)", name.c_str(), homes::moneyText(kGroom).c_str(), how.c_str());
+        });
+        return posted ? "Taking " + p.name + " to the groomer" : "The groomer is busy: try again in a moment";
+    }
+    if (act == "moveto") {  // id: N:HOME ID, from anywhere (v1.21)
+        const size_t c = id.find(':');
+        const std::string to = c == std::string::npos ? "" : id.substr(c + 1);
+        if (to.empty() || !homes::ownsHome(to)) return "That home isn't yours";
+        p.home = to;
+        if (!p.along) despawn(p);  // it's at the new place now
+        save();
+        return p.name + " lives at " + homes::homeLabel(to) + " now";
+    }
     if (act == "movehere") {
         const std::string here = homes::homeHereId();
         if (here.empty()) return "Go inside one of your homes first";
@@ -498,6 +608,8 @@ std::string phoneAct(const std::string& act, const std::string& id) {
 }
 
 // The photo studio's list (phone.cpp)
+int coatsOf(int i) { return i >= 0 && i < int(g_kinds.size()) ? g_kinds[size_t(i)].coats : 1; }
+bool coatOn(const Ped& e, int coat) { return putCoat(e, coat); }
 int kindCount() { if (!g_loaded) load(); return int(g_kinds.size()); }
 bool kindAt(int i, std::string* model, uint64_t* key, std::string* cat) {
     if (!g_loaded) load();
@@ -518,7 +630,26 @@ std::string lab(const std::string& sub, const std::string& arg) {
         }
         return s;
     }
-    if (sub == "buy") return phoneAct("buy", arg);
+    if (sub == "buy" || sub == "coat" || sub == "moveto") return phoneAct(sub, arg);
+    if (sub == "coats") {  // how many looks each kind has, into pets-coats.txt (tools\pets_data.py puts them in the shop's list)
+        jobs::post("pets coats", [] {
+            std::string out;
+            for (const Kind& k : g_kinds) {
+                Ped e{};
+                std::string why;
+                if (!vspawn::ped(k.key, game::offset(game::me(), 0.f, 4.f, 0.f), 0.f, &e, &why)) { util::log("pets: %s didn't come (%s)", k.model.c_str(), why.c_str()); continue; }
+                WAIT(250);
+                const int n = looks::count(e, &why);
+                out += k.model + "|" + std::to_string(n) + "\n";
+                util::log("pets: %s has %d coats %s", k.model.c_str(), n, why.c_str());
+                game::deleteEntity(e);
+                WAIT(100);
+            }
+            util::writeFile(util::dataDir() + L"pets-coats.txt", out);
+            util::log("pets: coats counted");
+        });
+        return "counting";
+    }
     if (sub == "rename") {  // rename N [NAME]
         const size_t sp = arg.find(' ');
         return phoneAct("rename", sp == std::string::npos ? arg : arg.substr(0, sp) + ":" + arg.substr(sp + 1));

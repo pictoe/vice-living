@@ -25,6 +25,8 @@
 // request #15).
 #include "kerosene.h"
 
+#include <memory>
+
 namespace teleport {
 namespace {
 // Where you're held while the collision streams in, and for how long at most. The game streams collision around
@@ -290,8 +292,9 @@ bool go(const Request& r) {
     if (freecam::active()) { util::notify("Turn the freecam off first"); return false; }
     if (g_busy) { util::notify(i18n::tr("Still teleporting").c_str()); return false; }
     g_busy = true;
-    if (!jobs::post("Teleporting", [r] { land(r); g_busy = false; })) { g_busy = false; return false; }
-    return true;
+    // let go when the job is gone: done, stopped halfway by a fault, or never fitted in the queue
+    struct Off { ~Off() { g_busy = false; } };
+    return jobs::post("Teleporting", [r, off = std::make_shared<Off>()] { land(r); });
 }
 
 bool busy() { return g_busy; }

@@ -1,0 +1,7 @@
+# Vice Living: motel rooms you can stay in, by the night or the week. As homes.txt, but price is for one night, and one more field at the end:
+# id|kind|label|district|region|origin x|y|z|turn (rad)|living point x|y|z (local)|rooms|floor m2|price a night|design|rooms (local x,y,w,d)|outside the door x,y,z,heading
+Mot_easyinn|Motel|Easy Inn|Port Gellhorn|Towns|-6100.971|4371.165|16.773|-0.3491|-2.54|-1.52|-1.40|1|35|60|int_mot_4_gfa|0.05,0.255,7.80,4.43|-6106.23,4371.46,15.37,-1.92
+Mot_bigday109|Motel|Big Day, Room 109|Ambrosia|Towns|-2787.011|4519.947|22.892|-1.8326|0.55|1.30|0.00|1|30|90|int_mot_3_gfa|-1.11,3.535,4.24,7.09|-2788.31,4519.73,22.89,-1.83
+Mot_bigday105|Motel|Big Day, Room 105|Ambrosia|Towns|-2782.931|4535.177|22.892|-1.8326|0.55|1.30|0.00|1|30|90|int_mot_3_gfa|-1.11,3.535,4.24,7.09|-2784.23,4534.96,22.89,-1.83
+Mot_bigday103|Motel|Big Day, Room 103|Ambrosia|Towns|-2780.896|4542.796|22.893|-1.8326|0.55|1.30|0.00|1|30|90|int_mot_3_gfa|-1.11,3.535,4.24,7.09|-2782.20,4542.58,22.89,-1.83
+Mot_sunlite|Motel|Sunlite Motel|Ocean Beach|Vice City|1916.330|420.165|6.175|-0.1307|-1.57|-3.45|0.00|1|54|45|sb23_mot_1_f1|-0.095,-0.235,5.93,9.03|1914.00,414.47,6.17,-0.13

@@ -28,7 +28,7 @@ local D = require("ui_kit_draw")
 local N = vise.native
 local phone = vise.gameui.phone
 
-local VERSION = "1.20"
+local VERSION = "1.21"
 local W, H = 690, 1206
 local RT_FORMAT = 28 -- what Palmshift and vise-trailer allocate with
 local FRAME_COUNT = "0x030EFF3E882056A7" -- MISC::GET_FRAME_COUNT: stands still while the game is paused
@@ -40,6 +40,7 @@ local WARM_DRAWS = 3 -- draws into a new render target before it goes on the han
 local HAND_WAIT = 8.0 -- how long the handset may take to reach the hand after a tile press
 local SETTLE = 0.5 -- the game draws a frame or two behind scripts: ours stays alive this long after the swap back
 local BLOCK_AFTER = 0.3 -- controls stay taken this long after an app closes, so the closing press doesn't reach the phone
+local LEAD_SETTLE = 2.0 -- another character is played for this long before the apps are asked for again
 local REPEAT_DELAY, REPEAT_EVERY = 0.35, 0.07 -- a held direction repeats, like a menu list
 local EV_TO_HOST, EV_FROM_HOST = "vice_living.phone.to_host", "vice_living.phone.host"
 
@@ -374,8 +375,9 @@ local function try_tiles()
 	for _, id in order do
 		local a = wanted[id]
 		if not a then continue end
-		local icon_key = nil
-		if type(a.icon) == "string" then
+		local icon_key = a.key -- a tile asked for again (watch_lead) still has its picture
+		a.key = nil
+		if not icon_key and type(a.icon) == "string" then
 			local ok, key = pcall(vise.gameui.picture_load, a.icon, "vl_icon_" .. id)
 			if ok and type(key) == "string" then icon_key = key end
 		end
@@ -388,12 +390,43 @@ local function try_tiles()
 			if icon_key then release(icon_key) end
 		else
 			wanted[id] = nil
-			apps[id] = { label = a.label, tile = tile, icon_key = icon_key }
+			apps[id] = { label = a.label, tile = tile, icon_key = icon_key, icon = a.icon }
 			tile_app[tile] = id
 			log("app " .. id .. " on the home screen")
 			if dots[id] then dot(id, true) end
 		end
 	end
+end
+
+-- Issue #14: after switching between Jason and Lucia the apps were gone from the phone. A tile was only ever asked for
+-- once, so one lost in the switch never came back. When the player has had another model for a moment, and the phone is
+-- away, every tile is taken off and asked for again.
+local lead_model, lead_new, lead_at = nil, nil, 0
+local function watch_lead(now: number)
+	local ped = call("PLAYER::PLAYER_PED_ID", "->h")
+	if not valid(ped) then return end
+	local model = call("ENTITY::GET_ENTITY_MODEL", "h->u32", ped)
+	if type(model) ~= "number" or model == 0 then return end
+	if lead_model == nil then lead_model = model end
+	if model == lead_model then
+		lead_new = nil
+		return
+	end
+	if model ~= lead_new then lead_new, lead_at = model, now end
+	if now - lead_at < LEAD_SETTLE or open_app or closing or phone.is_open() then return end
+	lead_model, lead_new = model, nil
+	local n = 0
+	for _, id in order do
+		local a = apps[id]
+		if not a then continue end
+		pcall(phone.app_remove, a.tile)
+		tile_app[a.tile] = nil
+		apps[id] = nil
+		wanted[id] = { label = a.label, icon = a.icon, key = a.icon_key }
+		n += 1
+	end
+	log("playing someone else now: asking for " .. n .. " apps again")
+	try_tiles()
 end
 
 local function register(list)
@@ -426,7 +459,7 @@ vise.events.on(EV_FROM_HOST, function(msg)
 		end
 		close("left the app")
 	elseif t == "status" then
-		status = { asi = msg.asi == true, data = tostring(msg.data or ""), advice = tostring(msg.advice or "") }
+		status = { asi = msg.asi == true, data = tostring(msg.data or ""), advice = tostring(msg.advice or ""), restart = msg.restart == true }
 		log("Vice Living's folder: " .. (if status.data ~= "" then status.data else "not found") .. (if status.asi then "" else " (ViceLiving.asi not loaded yet)"))
 	elseif t == "fatal" then
 		host_ok, host_why = false, tostring(msg.why)
@@ -475,7 +508,8 @@ local function cstr(text: string, most: number): buffer
 	return b
 end
 vise.events.on("vice_living.phone.notes_ask", function()
-	vise.events.emit("vice_living.phone.notes", { v = 1, ok = can_note() })
+	local m = vise.gameui.map
+	vise.events.emit("vice_living.phone.notes", { v = 1, ok = can_note(), map = (m and m.row_add and m.style_add) ~= nil })
 end)
 local NOTE_GAP = 6 -- seconds between two of them, or the first is gone before it's read
 local next_note = 0
@@ -622,11 +656,16 @@ local function tick(dt: number)
 	if status and status.asi == false and now > 60 and not told.asi then
 		say_once("asi", "Vice Living's phone apps are here, but ViceLiving.asi isn't running. " .. status.advice)
 	end
+	-- The plugin put a new copy in place: until the next start, the one from before runs (or none).
+	if status and status.asi and status.restart and now > 45 and not told.restart then
+		say_once("restart", "Vice Living was updated. Restart the game once to finish.")
+	end
 	if not N.available() then
 		if open_app then close("game not available") end
 		return
 	end
 	local moved = game_moved()
+	if moved then pcall(watch_lead, now) end -- never in the way of the apps themselves
 	if moved and #notes_waiting > 0 and now >= next_note then
 		next_note = now + NOTE_GAP
 		show_note(table.remove(notes_waiting, 1))

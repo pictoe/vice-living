@@ -10,6 +10,7 @@
 //    gone. Drive in and stop: E parks it there. On foot, E takes a car out inside the garage, facing the open door.
 // State: garages.ini (own.<id>=1, paid.<id>, door.<id>=x,y,z,heading). The cars: garage.txt's tenth column.
 #include "kerosene.h"
+#include "parts.h"
 #include "labels.h"
 #include "doors.h"
 #include <map>
@@ -238,6 +239,7 @@ void rememberDoor(const Garage& g, Vector3 at, float hd) {
 // ---- blips ----
 void updateBlips() {
     if (!engine::blips::available()) return;
+    labels::dropOldMarkers();
     for (Garage& g : g_all) {
         const bool mine = owned(g);
         if (!mine && g_ini.geti("map." + g.id, 0) != 1) { if (g.blip) engine::blips::remove(g.blip); continue; }  // (v1.18, #9: one for sale shown from the phone)
@@ -248,7 +250,7 @@ void updateBlips() {
             g.blip = engine::blips::addAt(toVec3(centre(g)), util::joaat(mine ? "blip_style_safehouse" : "blip_style_store"));
             engine::blips::setIcon(g.blip, labels::garage());
             if (!mine) engine::blips::setScale(g.blip, 0.7f);
-            labels::nameBlip(g.blip, "garage_" + g.id, mine ? g.label : g.label + " (for sale)", !mine);
+            labels::nameBlip(g.blip, "garage_" + g.id, mine ? g.label : "For sale: " + g.label, !mine);
         }
     }
 }
@@ -348,23 +350,22 @@ struct Here { int g = -1; Offer what = Offer::None; Vector3 spot{}; float headin
 Here g_here;
 
 void park(const Here h) {
-    if (g_working.exchange(true)) return;
+    if (g_working) return;
     const Garage g = g_all[size_t(h.g)];
     g_fadeStart = util::now(), g_fadeUntil = g_fadeStart + 2.4;
-    jobs::post("Parking", [g, h] {
+    jobs::post("Parking", [g, h, mark = parts::held(g_working)] {
         WAIT(700);  // dark first
         const Vector3 stand = doorFront(h.spot, h.heading);
         const std::string r = garage::park(g.id, game::vec(stand.x, stand.y, stand.z + 1.0f), h.heading + 3.14159f);
         util::log("garages: park in %s: %s", g.label.c_str(), r.c_str());
         util::notify("%s", r.c_str());
-        g_working = false;
     });
 }
 void takeOut(const Here h, int car) {
-    if (g_working.exchange(true)) return;
+    if (g_working) return;
     const Garage g = g_all[size_t(h.g)];
     g_fadeStart = util::now(), g_fadeUntil = g_fadeStart + 3.0;
-    jobs::post("Taking a car out", [g, h, car] {
+    jobs::post("Taking a car out", [g, h, car, mark = parts::held(g_working)] {
         WAIT(700);
         Vector3 at = h.spot;  // garage::takeOut moves it beside you if the driveway is taken
         // the real door up (v1.16): the car comes out inside, facing the door (if it doesn't fit, takeOut moves it on out through the door)
@@ -379,7 +380,6 @@ void takeOut(const Here h, int car) {
         const bool ok = garage::takeOut(car, game::vec(at.x, at.y, at.z + 0.3f), h.heading);
         util::log("garages: take out of %s: %s", g.label.c_str(), ok ? "done" : "failed");
         if (!ok) util::notify("Couldn't take it out: try again");
-        g_working = false;
     });
 }
 
@@ -400,7 +400,7 @@ std::string yoursWithin(const Vector3& p, float r) {
 std::string mapMarks() {
     std::string s;
     for (const Garage& g : g_all)
-        if (g.blip && g.blipMine) s += labels::mark(g.blip, labels::garage());
+        if (g.blip && (g.blipMine || g_ini.geti("map." + g.id, 0) == 1)) s += labels::mark(g.blip, labels::garage());
     return s;
 }
 
@@ -498,19 +498,31 @@ void tick(double now) {
         const Garage& g = g_all[i];
         Vector3 s; float h;
         if (!owned(g) || doorOf(g, &s, &h) || game::dist(me, g.origin) > 45.f) continue;
-        g_finding = true;
         const Garage gg = g;
-        jobs::post("garages", [gg] {
+        jobs::post("garages", [gg, mark = parts::held(g_finding)] {
             Vector3 spot; float hd;
             if (findDoor(gg, &spot, &hd)) rememberDoor(gg, spot, hd), updateBlips();
             util::log("garages: door of %s: %s", gg.label.c_str(), g_lastFind.c_str());
-            g_finding = false;
         });
         return;
     }
 }
 
 // ---- the photo studio (phone.cpp shootGarages) ----
+bool ownsAny() {
+    if (!g_loaded) load();
+    for (const Garage& g : g_all) if (owned(g)) return true;
+    return false;
+}
+bool atYours() {  // in a garage of yours, or at its door
+    const Vector3 me = game::coords(game::me());
+    for (const Garage& g : g_all) {
+        if (!owned(g) || game::dist(me, centre(g)) > 25.f) continue;
+        Vector3 at; float hd = 0;
+        if (inside(g, me, 0.5f) || (doorOf(g, &at, &hd) && game::dist(me, at) < 6.f)) return true;
+    }
+    return false;
+}
 int count() { if (!g_loaded) load(); return int(g_all.size()); }
 std::string idOf(int i) { return i >= 0 && i < int(g_all.size()) ? g_all[size_t(i)].id : std::string(); }
 Vector3 nearOf(int i, int k) { return offFrom(g_all[size_t(i)], k); }  // somewhere to land: 25 m off it (k: N, E, S, W)
@@ -614,7 +626,7 @@ std::string phoneAct(const std::string& act, const std::string& id) {
     if (act == "map") {  // (v1.18, issue #9) this one on the map, or off it
         const bool on = g_ini.geti("map." + g_all[size_t(i)].id, 0) != 1;
         g_ini.seti("map." + g_all[size_t(i)].id, on ? 1 : 0), saveIni(), updateBlips();
-        return label + (on ? " is on the map" : " is off the map");
+        return on ? labels::shown(label) : label + " is off the map";
     }
     if (act == "sell") { sell(i); return "Selling " + label; }
     return "Unknown request";

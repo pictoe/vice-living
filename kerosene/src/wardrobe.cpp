@@ -33,7 +33,7 @@ struct CatItem { uint32_t id; uint16_t cat; uint16_t name, variant; uint8_t gend
 // Customization outside the catalog (0.11.0): MetaPed pieces from the game's kit table and Jason's and Lucia's story
 // outfit sets, put on the live look by key (item, pack), and the phone cases (inventory items in the phone's slot).
 struct ExtraItem { uint32_t item, pack; int16_t cat; uint16_t name, variant; uint8_t gender, kind; };
-enum : uint8_t { kExtraStory = 1, kExtraKit = 2, kExtraPhone = 3, kExtraNpcKit = 4 };
+enum : uint8_t { kExtraStory = 1, kExtraKit = 2, kExtraPhone = 3, kExtraNpcKit = 4, kExtraAdded = 5 };
 // Extra Pieces groups across categories (Novelty Masks, Tactical & Military Gear...): catalog pieces (extra 0) and extra
 // pieces (extra 1, by item and pack), each still listed in its own category too.
 struct ThemeItem { uint32_t item, pack; uint8_t theme, extra; };
@@ -264,7 +264,11 @@ std::vector<uint64_t> kitPins(uint32_t item) {
     for (; it != end && it->item == item; ++it) if (it->model) v.push_back(it->model);
     return v;
 }
+// Pieces added to the game while it runs (Vice Living's own clothes): put on by their key like the extra ones.
+struct AddedPiece { ExtraItem row; std::string label, group; };
+std::map<uint32_t, AddedPiece>& added() { static std::map<uint32_t, AddedPiece> m; return m; }
 std::string xlabel(const ExtraItem& x) {
+    if (x.kind == kExtraAdded) { auto it = added().find(x.item); return it == added().end() ? std::string() : it->second.label; }
     std::string n = kStr[x.name];
     if (x.variant && kStr[x.variant][0]) n += " (" + std::string(kStr[x.variant]) + ")";
     return n;
@@ -272,6 +276,7 @@ std::string xlabel(const ExtraItem& x) {
 // An extra piece by item (and pack: a kit item can come in several; 0 the first one listed). 0.12.0: indexed, the NPC
 // kit pieces made the list five times longer and the group pages look each of their pieces up.
 const ExtraItem* extra(uint32_t item, uint32_t pack = 0) {
+    if (!added().empty()) { auto it = added().find(item); if (it != added().end()) return &it->second.row; }
     static std::vector<std::pair<uint32_t, int>> idx;  // (item, row) of every piece but the phone cases, in list order per item
     if (idx.empty()) {
         for (int i = 0; i < kExtraCount; ++i)
@@ -4953,6 +4958,14 @@ void testAdd(const std::string& file) {
 // ---- Spawn by Hash (0.12.0): any piece by its item hash ----------------------------------------------------------
 // 1 a catalog piece, 2 a piece outside the catalog (Extra Pieces), 0 unknown to Kerosene (the game may still have it).
 int itemKind(uint32_t id) { return catalog(id) ? 1 : extra(id) ? 2 : 0; }
+void addPiece(uint32_t item, uint32_t like, bool male, const std::string& label, const std::string& group) {
+    const CatItem* c = catalog(like);
+    const ExtraItem* x = c ? nullptr : extra(like);
+    AddedPiece p;
+    p.row = ExtraItem{item, x ? x->pack : 0u, int16_t(c ? c->cat : x ? x->cat : 0), 0, 0, uint8_t(male ? 1 : 0), kExtraAdded};
+    p.label = label, p.group = group;
+    added()[item] = p;
+}
 std::string itemLabel(uint32_t id) {
     if (const CatItem* c = catalog(id)) return label(*c);
     if (const ExtraItem* x = extra(id)) return xlabel(*x);
@@ -4960,6 +4973,7 @@ std::string itemLabel(uint32_t id) {
 }
 std::string itemGroup(uint32_t id) {
     const CatItem* c = catalog(id);
+    if (!c) if (auto it = added().find(id); it != added().end()) return it->second.group;
     if (!c) return extra(id) ? i18n::tr("Extra Pieces") : std::string();
     return catTitle(c->cat, whoMale() != 0);
 }
@@ -5037,6 +5051,7 @@ namespace {
 // A piece the home wardrobe changes: clothing and accessories in the catalog (not the body, hair, makeup or a colour).
 bool homeClothing(uint32_t id) {
     const CatItem* c = catalog(id);
+    if (!c && added().count(id)) return true;
     return c && !isBody(id) && kCats[c->cat].group == 0;
 }
 uint32_t tokenItem(std::string t) {
@@ -5094,7 +5109,7 @@ void wearOn(const Ped& p, uint32_t id) {
 bool wearOnNow(const Ped& p, uint32_t id) {
     if (!alive(p)) return false;
     const CatItem* c = catalog(id);
-    return wearOnPed(p, pedLabel(p), id, c ? label(*c) : util::fmt("%08X", id), true);
+    return wearOnPed(p, pedLabel(p), id, c ? label(*c) : itemLabel(id).empty() ? util::fmt("%08X", id) : itemLabel(id), true);
 }
 bool stripNow(const Ped& p) {
     if (!alive(p)) return false;

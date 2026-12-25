@@ -1,0 +1,731 @@
+// Vice Living - your own clothes (v1.21, 2026-12-23): new pieces of clothing that are items of their own, so nothing in the
+// game is replaced. A recipe (ViceLiving\clothes\*.txt) says which of the game's garments to copy, in which colours, with
+// which pictures on it; here the copy is added to the game's own lists while it runs. No game file is changed: without the
+// mod they're simply not there.
+//
+// How the game keeps clothes (build 1.0.2.1, character-creator\newmodel\clothing-items.md):
+//  * items: a row per item (its parent item gives the model, the colours' id, the prints it wears). The game has a function
+//    that adds a row, for passers-by's clothes; it copies what it's given and holds the lock. Ours go in through it.
+//  * colours: a hash table read without a lock, filled once while the game starts. Ours go into free places of it, the
+//    entry first and the byte that makes it count last.
+//  * prints: a list sorted by id. Ours is a longer copy of it, put in its place with one write.
+// Pictures are the packs' own PNG files: ViceLivingPictures.dll (pictures\) gives them to the game while it starts.
+#include "kerosene.h"
+
+#include "ownclothes.h"
+#include "parts.h"
+#include "story.h"
+#include "../pictures/picturekey.h"
+
+#include <windows.h>
+#include <algorithm>
+#include <atomic>
+#include <cstring>
+#include <map>
+#include <set>
+
+namespace clothes { void ownListChanged(); }
+
+namespace own {
+namespace {
+constexpr uint64_t kItems = 0x0AB566C0, kColours = 0x08D47538, kPrints = 0x08F02DD8, kReserve = 0x026A9E0, kAdd = 0x3E4A090;
+constexpr uint8_t kReserveSig[] = {0x56, 0x53, 0x48, 0x83, 0xEC, 0x28, 0x89, 0xCB, 0x48, 0x8D, 0x0D};
+constexpr uint8_t kAddSig[] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x68};
+constexpr uint32_t kPrintTag = 0xD9F1087B;  // an item's tag that lists its prints
+constexpr uint32_t kOwnColoursPrint = 0x9EC9F9F7;  // a print of the game's whose layer is drawn in the picture's own colours, over the whole garment
+
+#pragma pack(push, 1)
+struct List { uint32_t n, room; uint64_t at; };
+struct Tag { uint32_t name, zero, n, room; uint64_t at; };                 // 0x18
+struct Row { uint32_t item, parent, x8; int32_t packs; uint64_t packsAt; uint32_t cat, tint[2], colours; uint32_t x28, x2c; uint64_t tags; uint16_t tagN, tagRoom; uint32_t x3c, x40, x44; uint64_t x48, x50; };
+struct Colour { uint32_t kind, rgb; uint8_t layer, zone; uint16_t x; };    // 12
+struct Garment { uint32_t type, flags, fabric[8], a2[8], a3[8]; List f, c, i, t; };  // 0xA8, the fourth colour table's
+struct Fabric { uint32_t type, parent; List f, c, i, t; uint32_t x48, x4c; };        // 0x50, the second's
+#pragma pack(pop)
+static_assert(sizeof(Row) == 0x58 && sizeof(Colour) == 12 && sizeof(Garment) == 0xA8 && sizeof(Fabric) == 0x50 && sizeof(Tag) == 0x18, "the game's layouts");
+
+struct Paint { uint32_t kind; uint8_t layer, zone; uint32_t rgb; bool none; };
+struct Picture { std::vector<uint64_t> keys;  float x = 0, y = 0, w = 1, h = 1; bool placed = false; };
+struct FabricRecipe { std::string pack, key; uint32_t id = 0, copy = 0; std::vector<Paint> paints; };
+struct Recipe {
+    std::string pack, key, name, group, desc;
+    char who = 0;
+    int price = 0;
+    uint32_t id = 0, copy = 0;
+    std::vector<Paint> paints;
+    std::vector<std::pair<int, std::string>> fabrics;  // zone, a fabric's id or one of our own by name
+    std::vector<Picture> pictures;
+    uint32_t like = 0;            // the print whose settings the pictures take (0: kOwnColoursPrint)
+    float x = 0, y = 0, w = 1, h = 1;  // where on the garment's layout the pictures lie
+    bool in = false;
+};
+std::vector<Recipe> g_recipes;
+std::vector<FabricRecipe> g_fabrics;
+bool g_loaded = false, g_ready = false, g_faulted = false;
+std::string g_why;
+uint64_t g_base = 0;
+
+// Memory the game keeps pointing at: never given back, a reload of this mod included.
+uint8_t* keep(size_t n) {
+    static uint8_t* at = nullptr;
+    static size_t left = 0;
+    n = (n + 15) & ~size_t(15);
+    if (n > left) {
+        const size_t room = std::max<size_t>(n, 1 << 20);
+        at = static_cast<uint8_t*>(VirtualAlloc(nullptr, room, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+        left = at ? room : 0;
+        if (!at) return nullptr;
+    }
+    uint8_t* p = at;
+    at += n, left -= n;
+    return p;
+}
+template <class T> T& ref(uint64_t p) { return *reinterpret_cast<T*>(p); }
+
+uint32_t kindOf(const std::string& w) {
+    return w == "base" ? 0xF574261Bu : w == "pattern" ? 0x587B7F6Du : w == "sheen" ? 0xEC2767CAu : w == "stitching" ? 0x1C85BDF6u : uint32_t(strtoul(w.c_str(), nullptr, 16));
+}
+std::vector<std::string> words(const std::string& s) {
+    std::vector<std::string> v;
+    for (const std::string& w : util::split(s, ' ')) if (!util::trim(w).empty()) v.push_back(util::trim(w));
+    return v;
+}
+uint32_t idOf(const std::string& what, const std::string& key) {
+    const uint32_t h = util::joaat((what + key).c_str());
+    return h ? h : 1;
+}
+bool paint(const std::string& value, std::vector<Paint>* out) {  // KIND LAYER ZONE RRGGBB|none, * for "any"
+    const std::vector<std::string> w = words(value);
+    if (w.size() != 4) return false;
+    auto num = [](const std::string& s) { return uint8_t(s == "*" ? 255 : atoi(s.c_str())); };
+    const uint32_t c = uint32_t(strtoul(w[3].c_str(), nullptr, 16));
+    out->push_back({kindOf(w[0]), num(w[1]), num(w[2]), 0xFF000000u | (c & 0xFF) << 16 | (c & 0xFF00) | (c >> 16 & 0xFF), w[3] == "none"});
+    return out->back().kind != 0;
+}
+
+void readPack(const std::wstring& path, const std::string& pack, const std::string& file) {
+    Recipe r;
+    FabricRecipe f;
+    int mode = 0, line = 0;  // 0 nothing yet, 1 a piece, 2 a fabric
+    auto done = [&] {
+        if (mode == 1) {
+            if (!r.copy || r.name.empty() || !r.who) util::log("own clothes: %s: [%s] needs name, for and copy: left out", file.c_str(), r.key.c_str());
+            else if (std::any_of(g_recipes.begin(), g_recipes.end(), [&](const Recipe& o) { return o.id == r.id; })) util::log("own clothes: %s: a second [%s]: left out", file.c_str(), r.key.c_str());
+            else g_recipes.push_back(r);
+        } else if (mode == 2 && f.copy) g_fabrics.push_back(f);
+        mode = 0;
+    };
+    for (const std::string& raw : util::readLines(path)) {
+        ++line;
+        std::string l = util::trim(raw);
+        if (l.empty() || l[0] == '#' || l[0] == ';') continue;
+        if (l[0] == '[') {
+            done();
+            std::string key = util::trim(l.substr(1, l.find(']') == std::string::npos ? std::string::npos : l.find(']') - 1));
+            if (key.rfind("fabric ", 0) == 0) f = FabricRecipe(), f.pack = pack, f.key = util::trim(key.substr(7)), f.id = idOf("viceliving_fabric_", pack + "/" + f.key), mode = 2;
+            else r = Recipe(), r.pack = pack, r.key = key, r.id = idOf("viceliving_clothes_", pack + "/" + key), mode = 1;
+            continue;
+        }
+        const size_t e = l.find('=');
+        if (e == std::string::npos || !mode) { util::log("own clothes: %s line %d isn't a setting", file.c_str(), line); continue; }
+        const std::string k = util::trim(l.substr(0, e)), v = util::trim(l.substr(e + 1));
+        bool ok = true;
+        if (k == "copy") (mode == 1 ? r.copy : f.copy) = uint32_t(strtoul(v.c_str(), nullptr, 16));
+        else if (k == "colour" || k == "color") ok = paint(v, mode == 1 ? &r.paints : &f.paints);
+        else if (mode == 2) ok = false;
+        else if (k == "name") r.name = v;
+        else if (k == "about") r.desc = v;
+        else if (k == "group") r.group = v;
+        else if (k == "price") r.price = std::max(0, atoi(v.c_str()));
+        else if (k == "for") r.who = v.empty() ? 0 : v[0] == 'j' || v[0] == 'J' || v[0] == 'm' || v[0] == 'M' ? 'M' : 'F';
+        else if (k == "fabric") { const std::vector<std::string> w = words(v); ok = w.size() == 2 && atoi(w[0].c_str()) >= 0 && atoi(w[0].c_str()) < 8; if (ok) r.fabrics.emplace_back(atoi(w[0].c_str()), w[1]); }
+        else if (k == "like") r.like = uint32_t(strtoul(v.c_str(), nullptr, 16));
+        else if (k == "place") ok = sscanf(v.c_str(), "%f %f %f %f", &r.x, &r.y, &r.w, &r.h) == 4 && r.w > 0.001f && r.h > 0.001f;
+        else if (k == "picture") {  // NAMES [@ x y w h]
+            Picture p;
+            const size_t at = v.find('@');
+            for (const std::string& w : words(at == std::string::npos ? v : v.substr(0, at))) {
+                vlpic::Ref q;
+                ok = ok && vlpic::parse(pack, w, p.keys.size(), &q);
+                p.keys.push_back(q.key);
+            }
+            if (at != std::string::npos) p.placed = sscanf(v.c_str() + at + 1, "%f %f %f %f", &p.x, &p.y, &p.w, &p.h) == 4 && p.w > 0.001f && p.h > 0.001f, ok = ok && p.placed;
+            ok = ok && !p.keys.empty() && p.keys.size() <= 5;
+            if (ok) r.pictures.push_back(p);
+        } else ok = false;
+        if (!ok) util::log("own clothes: %s line %d: \"%s\" isn't understood", file.c_str(), line, l.c_str());
+    }
+    done();
+}
+void load() {
+    g_loaded = true;
+    g_recipes.clear(), g_fabrics.clear();
+    const std::wstring dir = util::dataDir() + L"clothes\\";
+    auto inside = [](const std::wstring& what, bool folders) {
+        std::vector<std::wstring> v;
+        WIN32_FIND_DATAW d{};
+        HANDLE h = FindFirstFileW(what.c_str(), &d);
+        if (h == INVALID_HANDLE_VALUE) return v;
+        do if (((d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) == folders && d.cFileName[0] != L'.') v.push_back(d.cFileName); while (FindNextFileW(h, &d));
+        FindClose(h);
+        std::sort(v.begin(), v.end());
+        return v;
+    };
+    const std::vector<std::wstring> packs = inside(dir + L"*", true);  // a folder is a pack: its .txt files and PNG pictures
+    for (const std::wstring& p : packs)
+        for (const std::wstring& f : inside(dir + p + L"\\*.txt", false)) readPack(dir + p + L"\\" + f, util::toUtf8(p), util::toUtf8(p + L"\\" + f));
+    // A piece's photo for the Boutique: <key>.jpg in its pack. The phone shows it from phone\clothes with the game's own.
+    const std::wstring shown = util::dataDir() + L"phone\\clothes\\";
+    for (const Recipe& r : g_recipes) {
+        const std::wstring from = dir + util::toWide(r.pack) + L"\\" + util::toWide(r.key) + L".jpg", to = shown + util::toWide(util::fmt("%08X.jpg", r.id));
+        WIN32_FILE_ATTRIBUTE_DATA a{}, b{};
+        if (!GetFileAttributesExW(from.c_str(), GetFileExInfoStandard, &a)) continue;
+        if (GetFileAttributesExW(to.c_str(), GetFileExInfoStandard, &b) && a.nFileSizeLow == b.nFileSizeLow && !CompareFileTime(&a.ftLastWriteTime, &b.ftLastWriteTime)) continue;
+        CreateDirectoryW((util::dataDir() + L"phone").c_str(), nullptr), CreateDirectoryW(shown.c_str(), nullptr);
+        CopyFileW(from.c_str(), to.c_str(), FALSE);
+    }
+    if (!packs.empty()) util::log("own clothes: %zu pieces and %zu fabrics in %zu packs", g_recipes.size(), g_fabrics.size(), packs.size());
+}
+
+// ---- the game's lists ----
+bool readable(uint64_t p, size_t n) { return p > 0x10000 && util::memReadable(p, n); }
+bool check() {
+    static int state = 0;
+    if (state) return state > 0;
+    state = -1;
+    g_base = reinterpret_cast<uint64_t>(getGameBase());
+    if (!g_base || !readable(g_base + kAdd, 16) || memcmp(reinterpret_cast<void*>(g_base + kAdd), kAddSig, sizeof kAddSig) || !readable(g_base + kReserve, 16) ||
+        memcmp(reinterpret_cast<void*>(g_base + kReserve), kReserveSig, sizeof kReserveSig)) {
+        g_why = "this game build keeps its clothes differently";
+        util::log("own clothes: %s", g_why.c_str());
+        return false;
+    }
+    state = 1;
+    return true;
+}
+// The entry of `key` in one of the game's tables of 16s: its value, 0 not there. slot: bytes from one entry to the next.
+uint64_t find(uint32_t groups, uint64_t table, uint32_t key, uint32_t slot, uint32_t head) {
+    if (!groups || (groups & (groups - 1)) || !readable(table, 16)) return 0;
+    const uint64_t size = 16 + 16ull * slot;
+    for (uint32_t g = (key >> 7) & (groups - 1), tries = 0; tries < groups; ++tries, g = (g + 1) & (groups - 1)) {
+        const uint8_t* c = reinterpret_cast<uint8_t*>(table + g * size);
+        bool gap = false;
+        for (int i = 0; i < 16; ++i) {
+            if (c[i] == uint8_t(key & 0x7F) && ref<uint32_t>(table + g * size + 16 + i * slot) == key) return table + g * size + 16 + i * slot + head;
+            gap = gap || c[i] >= 0x80;
+        }
+        if (gap) return 0;
+    }
+    return 0;
+}
+// A new entry (or the one there already, to be written over): where its value goes. *mark: the byte to set to `key & 0x7F` once it's written.
+uint64_t place(uint32_t groups, uint64_t table, uint32_t key, uint32_t slot, uint32_t head, uint8_t** mark) {
+    *mark = nullptr;
+    if (const uint64_t v = find(groups, table, key, slot, head)) return v;
+    if (!groups || (groups & (groups - 1)) || !readable(table, 16)) return 0;
+    const uint64_t size = 16 + 16ull * slot;
+    for (uint32_t g = (key >> 7) & (groups - 1), tries = 0; tries < groups; ++tries, g = (g + 1) & (groups - 1)) {
+        uint8_t* c = reinterpret_cast<uint8_t*>(table + g * size);
+        for (int i = 0; i < 16; ++i)
+            if (c[i] >= 0x80) { *mark = c + i; ref<uint32_t>(table + g * size + 16 + i * slot) = key; return table + g * size + 16 + i * slot + head; }
+    }
+    return 0;
+}
+struct ItemMap { uint64_t vt; uint32_t room, n; uint64_t rows; uint32_t groups, used; uint64_t table; uint8_t valid; };
+const Row* rowOf(uint32_t item) {
+    const uint64_t maps = readable(g_base + kItems, 8) ? ref<uint64_t>(g_base + kItems) : 0;
+    if (!readable(maps, 0x30)) return nullptr;
+    const ItemMap& m = ref<ItemMap>(maps);
+    if (!m.valid || m.n < 1000) return nullptr;
+    const uint64_t e = find(m.groups, m.table, item, 12, 4);
+    if (!e || ref<uint32_t>(e) >= m.n) return nullptr;
+    const Row* r = reinterpret_cast<const Row*>(m.rows + uint64_t(ref<uint32_t>(e)) * sizeof(Row));
+    return readable(reinterpret_cast<uint64_t>(r), sizeof(Row)) && r->item == item ? r : nullptr;
+}
+struct Tables { uint32_t groups, n; uint64_t table; };
+Tables* colourTable(int k) {  // 1 the fabrics', 3 the garments'
+    const uint64_t root = readable(g_base + kColours, 8) ? ref<uint64_t>(g_base + kColours) : 0;
+    return readable(root, 0x40) ? reinterpret_cast<Tables*>(root + 16ull * k) : nullptr;
+}
+bool before(const Colour& a, const Colour& b) { return a.kind != b.kind ? a.kind < b.kind : a.zone != b.zone ? a.zone < b.zone : a.layer < b.layer; }
+// The list with our colours in it, in memory of our own
+bool repaint(List* l, const std::vector<Paint>& paints) {
+    if (paints.empty()) return true;
+    std::vector<Colour> v;
+    if (l->n) {
+        if (l->n > 512 || !readable(l->at, l->n * sizeof(Colour))) return false;
+        v.assign(reinterpret_cast<Colour*>(l->at), reinterpret_cast<Colour*>(l->at) + l->n);
+    }
+    for (const Paint& p : paints) {
+        auto it = std::find_if(v.begin(), v.end(), [&](const Colour& c) { return c.kind == p.kind && c.layer == p.layer && c.zone == p.zone; });
+        if (p.none) { if (it != v.end()) v.erase(it); continue; }
+        if (it != v.end()) it->rgb = p.rgb;
+        else v.push_back({p.kind, p.rgb, p.layer, p.zone, 0});
+    }
+    std::sort(v.begin(), v.end(), before);
+    uint8_t* at = keep(v.size() * sizeof(Colour) + 16);
+    if (!at) return false;
+    memcpy(at, v.data(), v.size() * sizeof(Colour));
+    l->n = l->room = uint32_t(v.size()), l->at = reinterpret_cast<uint64_t>(at);
+    return true;
+}
+bool addFabric(const FabricRecipe& f, std::string* why) {
+    Tables* t = colourTable(1);
+    const uint64_t from = t ? find(t->groups, t->table, f.copy, 0x58, 8) : 0;
+    if (!from) { *why = util::fmt("the game has no fabric %08X", f.copy); return false; }
+    Fabric v = ref<Fabric>(from);
+    if (!repaint(&v.c, f.paints)) { *why = "the fabric's colors couldn't be read"; return false; }
+    uint8_t* mark = nullptr;
+    const uint64_t at = place(t->groups, t->table, f.id, 0x58, 8, &mark);
+    if (!at) { *why = "no room for a fabric"; return false; }
+    ref<Fabric>(at) = v;
+    if (mark) { MemoryBarrier(); *mark = uint8_t(f.id & 0x7F); ++t->n; }
+    return true;
+}
+bool addColours(const Recipe& r, uint32_t from, uint32_t id, std::string* why) {
+    Tables* t = colourTable(3);
+    const uint64_t src = t ? find(t->groups, t->table, from, 0xB0, 8) : 0;
+    if (!src) { *why = util::fmt("the game has no colors %08X", from); return false; }
+    Garment v = ref<Garment>(src);
+    for (const auto& z : r.fabrics) {
+        uint32_t id2 = 0;
+        for (const FabricRecipe& f : g_fabrics) if (f.key == z.second && f.pack == r.pack) id2 = f.id;
+        v.fabric[z.first] = id2 ? id2 : uint32_t(strtoul(z.second.c_str(), nullptr, 16));
+    }
+    if (!repaint(&v.c, r.paints)) { *why = "its colors couldn't be read"; return false; }
+    uint8_t* mark = nullptr;
+    const uint64_t at = place(t->groups, t->table, id, 0xB0, 8, &mark);
+    if (!at) { *why = "no room for its colors"; return false; }
+    ref<Garment>(at) = v;
+    if (mark) { MemoryBarrier(); *mark = uint8_t(id & 0x7F); ++t->n; }
+    return true;
+}
+// Prints: records of 0xE0 bytes {type, id +4, place +0x20 (12 floats), category +0x6C, layers +0xA0 {n, room, at}}, layers of 0x140
+// {.., five picture keys +8, place +0xE0 (12 floats)}
+//
+// While a print is being put together for somebody, the game keeps a pointer to its record and writes what it has loaded into
+// the record itself: two pointers (+0xC8, +0xD0) and two references (+0xD8, +0xDC), and six references in each layer (+0x120).
+// So a record must never be copied with those in it: the game then gives the same texture back through both copies, and falls
+// over (larp-image+0x136970, about 2 s after the world appeared in one start of three, 2026-12-24). Every copy starts empty.
+constexpr uint32_t kPrint = 0xE0, kLayer = 0x140, kNoRef = 0x0FFFFFFF;
+bool inUse(const uint8_t* p) {
+    uint64_t v[2]; uint32_t r[2];
+    memcpy(v, p + 0xC8, sizeof v), memcpy(r, p + 0xD8, sizeof r);
+    return v[0] || v[1] || r[0] != kNoRef || r[1] != kNoRef;
+}
+void empty(uint8_t* p) {
+    memset(p + 0xC8, 0, 16);
+    memcpy(p + 0xD8, &kNoRef, 4), memcpy(p + 0xDC, &kNoRef, 4);
+}
+void emptyLayer(uint8_t* q) { memset(q + 0x120, 0, 20), memcpy(q + 0x134, &kNoRef, 4); }
+List* printList() {
+    const uint64_t root = readable(g_base + kPrints, 8) ? ref<uint64_t>(g_base + kPrints) : 0;
+    return readable(root, 0x20) ? reinterpret_cast<List*>(root + 8) : nullptr;
+}
+uint8_t* printOf(const List& l, uint32_t id) {
+    if (l.n < 1000 || l.n > 200000 || !readable(l.at, 16)) return nullptr;
+    uint32_t lo = 0, hi = l.n;
+    auto idAt = [&](uint32_t i) { return ref<uint32_t>(l.at + uint64_t(i) * kPrint + 4); };
+    while (lo < hi) {
+        const uint32_t m = (lo + hi) / 2;
+        if (idAt(m) < id) lo = m + 1; else hi = m;
+    }
+    return lo < l.n && idAt(lo) == id ? reinterpret_cast<uint8_t*>(l.at + uint64_t(lo) * kPrint) : nullptr;
+}
+void lay(uint8_t* m, float x, float y, float w, float h) {  // the matrix that puts a picture there
+    const float v[12] = {1 / w, 0, 0, 0, 0, 1 / h, 0, 0, -x / w, -y / h, 1, 0};
+    memcpy(m, v, sizeof v);
+}
+bool makePrint(const Recipe& r, uint32_t was, uint32_t id, std::vector<uint8_t>* out, std::string* why) {
+    const List* l = printList();
+    if (!l) { *why = "the game's prints aren't loaded"; return false; }
+    const uint8_t* like = printOf(*l, r.like ? r.like : kOwnColoursPrint);
+    const uint8_t* own = was ? printOf(*l, was) : nullptr;
+    if (!like) { *why = util::fmt("the game has no print %08X", r.like); return false; }
+    const List& ll = *reinterpret_cast<const List*>(like + 0xA0);
+    if (!ll.n || ll.n > 32 || !readable(ll.at, ll.n * kLayer)) { *why = "that print has no pictures to go by"; return false; }
+    out->assign(like, like + kPrint);
+    uint8_t* p = out->data();
+    empty(p);
+    memcpy(p + 4, &id, 4);
+    if (own) memcpy(p + 0x6C, own + 0x6C, 4);
+    lay(p + 0x20, r.x, r.y, r.w, r.h);
+    uint8_t* layers = keep(r.pictures.size() * kLayer);
+    if (!layers) { *why = "no memory"; return false; }
+    for (size_t i = 0; i < r.pictures.size(); ++i) {
+        const Picture& pic = r.pictures[i];
+        uint8_t* q = layers + i * kLayer;
+        memcpy(q, reinterpret_cast<uint8_t*>(ll.at) + std::min<size_t>(i, ll.n - 1) * kLayer, kLayer);
+        for (size_t k = 0; k < 5; ++k) {
+            const uint64_t key = k < pic.keys.size() ? pic.keys[k] : 0;
+            memcpy(q + 8 + 8 * k, &key, 8);
+        }
+        emptyLayer(q);
+        lay(q + 0xE0, pic.x, pic.y, pic.w, pic.h);
+    }
+    List nl{uint32_t(r.pictures.size()), uint32_t(r.pictures.size()), reinterpret_cast<uint64_t>(layers)};
+    memcpy(p + 0xA0, &nl, sizeof nl);
+    return true;
+}
+bool addPrints(std::vector<std::vector<uint8_t>>& v, std::string* why) {
+    if (v.empty()) return true;
+    List* l = printList();
+    if (!l || !readable(l->at, size_t(l->n) * kPrint)) { *why = "the game's prints aren't loaded"; return false; }
+    std::vector<std::vector<uint8_t>> fresh;
+    for (auto& p : v) {
+        uint32_t id;
+        memcpy(&id, p.data() + 4, 4);
+        if (uint8_t* have = printOf(*l, id)) memcpy(have + 8, p.data() + 8, 0xC8 - 8);  // a reload: ours is there, written again (not what the game has in it)
+        else fresh.push_back(p);
+    }
+    if (fresh.empty()) return true;
+    auto idAt = [](const uint8_t* p) { uint32_t i; memcpy(&i, p + 4, 4); return i; };
+    std::sort(fresh.begin(), fresh.end(), [&](const auto& a, const auto& b) { return idAt(a.data()) < idAt(b.data()); });
+    const uint32_t n = l->n + uint32_t(fresh.size());
+    uint8_t* at = keep(size_t(n) * kPrint);
+    if (!at) { *why = "no memory"; return false; }
+    const uint8_t* old = reinterpret_cast<uint8_t*>(l->at);
+    const auto layersOf = [](const uint8_t* p) { List ll; memcpy(&ll, p + 0xA0, sizeof ll); return ll; };
+    size_t f = 0, o = 0, layers = 0, busy = 0;
+    for (uint32_t i = 0; i < l->n; ++i) {
+        const List ll = layersOf(old + size_t(i) * kPrint);
+        if (ll.n > 64 || ll.n != ll.room) { *why = "the game's prints aren't as expected"; return false; }
+        layers += ll.n;
+    }
+    uint8_t* room = layers ? keep(layers * kLayer) : nullptr;
+    if (layers && !room) { *why = "no memory"; return false; }
+    for (uint32_t i = 0; i < n; ++i) {
+        const bool ours = f < fresh.size() && (o >= l->n || idAt(fresh[f].data()) < idAt(old + o * kPrint));
+        uint8_t* p = at + size_t(i) * kPrint;
+        memcpy(p, ours ? fresh[f].data() : old + o * kPrint, kPrint);
+        ours ? ++f : ++o;
+        if (ours) continue;
+        busy += inUse(p);
+        empty(p);
+        List ll = layersOf(p);
+        if (!ll.n) continue;
+        if (!readable(ll.at, size_t(ll.n) * kLayer)) { *why = "the game's prints couldn't be read"; return false; }
+        memcpy(room, reinterpret_cast<uint8_t*>(ll.at), size_t(ll.n) * kLayer);  // (layers of their own too: the old ones stay the old record's)
+        for (uint32_t k = 0; k < ll.n; ++k) emptyLayer(room + size_t(k) * kLayer);
+        ll.at = reinterpret_cast<uint64_t>(room), ll.room = ll.n;
+        room += size_t(ll.n) * kLayer;
+        memcpy(p + 0xA0, &ll, sizeof ll);
+    }
+    util::log("own clothes: %zu prints join the game's %u (%zu layers, %zu in use just now)", fresh.size(), l->n, layers, busy);
+    l->at = reinterpret_cast<uint64_t>(at);  // the longer list first, then how long it is
+    MemoryBarrier();
+    l->n = l->room = n;
+    return true;
+}
+bool addRow(const Recipe& r, const Row& from, uint32_t colours, uint32_t print, std::string* why) {
+    std::vector<Tag> tags;
+    if (from.tagN) {
+        if (from.tagN > 64 || !readable(from.tags, from.tagN * sizeof(Tag))) { *why = "its tags couldn't be read"; return false; }
+        tags.assign(reinterpret_cast<Tag*>(from.tags), reinterpret_cast<Tag*>(from.tags) + from.tagN);
+    }
+    uint32_t prints[1] = {print};
+    if (print) {
+        auto it = std::find_if(tags.begin(), tags.end(), [](const Tag& t) { return t.name == kPrintTag; });
+        if (it == tags.end()) it = tags.insert(std::find_if(tags.begin(), tags.end(), [](const Tag& t) { return t.name > kPrintTag; }), Tag{kPrintTag, 0, 1, 1, 0});
+        it->n = it->room = 1, it->at = reinterpret_cast<uint64_t>(prints);
+    }
+    Row row = from;
+    row.item = r.id;
+    if (!row.parent) row.parent = from.item;
+    row.colours = colours;
+    row.tags = reinterpret_cast<uint64_t>(tags.data()), row.tagN = row.tagRoom = uint16_t(tags.size());
+    reinterpret_cast<void(__fastcall*)(uint8_t, uint64_t)>(g_base + kReserve)(0, 1);
+    reinterpret_cast<void(__fastcall*)(uint8_t, const Row*)>(g_base + kAdd)(0, &row);  // copies all of it
+    return rowOf(r.id) != nullptr;
+}
+int guarded(int (*fn)()) {
+    __try { return fn(); } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+}
+std::string g_report;
+int addAll() {
+    std::string why;
+    std::set<std::string> bad;
+    for (const FabricRecipe& f : g_fabrics) if (!addFabric(f, &why)) util::log("own clothes: fabric %s: %s", f.key.c_str(), why.c_str()), bad.insert(f.pack + "/" + f.key);
+    std::vector<std::vector<uint8_t>> prints;
+    struct Go { Recipe* r; Row from; uint32_t colours, print; };
+    std::vector<Go> go;
+    for (Recipe& r : g_recipes) {
+        const Row* from = rowOf(r.copy);
+        r.in = false;
+        why.clear();
+        if (!from) { util::log("own clothes: %s: the game has no item %08X", r.name.c_str(), r.copy); continue; }
+        if (std::any_of(r.fabrics.begin(), r.fabrics.end(), [&](const auto& z) { return bad.count(r.pack + "/" + z.second) != 0; })) continue;
+        Go g{&r, *from, from->colours, 0};
+        if (!r.paints.empty() || !r.fabrics.empty()) {
+            g.colours = idOf("viceliving_colours_", r.pack + "/" + r.key);
+            if (!addColours(r, from->colours, g.colours, &why)) { util::log("own clothes: %s: %s", r.name.c_str(), why.c_str()); continue; }
+        }
+        if (!r.pictures.empty()) {
+            uint32_t was = 0;
+            for (int i = 0; i < from->tagN && i < 64 && readable(from->tags, from->tagN * sizeof(Tag)); ++i) {
+                const Tag& t = ref<Tag>(from->tags + i * sizeof(Tag));
+                if (t.name == kPrintTag && t.n && readable(t.at, 4)) was = ref<uint32_t>(t.at);
+            }
+            g.print = idOf("viceliving_print_", r.pack + "/" + r.key);
+            std::vector<uint8_t> p;
+            if (!makePrint(r, was, g.print, &p, &why)) { util::log("own clothes: %s: %s", r.name.c_str(), why.c_str()); continue; }
+            prints.push_back(p);
+        }
+        go.push_back(g);
+    }
+    if (!addPrints(prints, &why)) { util::log("own clothes: %s", why.c_str()); return 0; }
+    int n = 0;
+    for (Go& g : go) {
+        if (rowOf(g.r->id)) { g.r->in = true, ++n; continue; }  // a reload: it's there
+        why.clear();
+        g.r->in = addRow(*g.r, g.from, g.colours, g.print, &why);
+        if (g.r->in) ++n; else util::log("own clothes: %s wasn't taken%s%s", g.r->name.c_str(), why.empty() ? "" : ": ", why.c_str());
+    }
+    return n;
+}
+bool listsThere() {
+    if (!rowOf(0xB06E17EEu)) return false;  // a jacket of the game's own
+    const Tables* t = colourTable(3);
+    const List* l = printList();
+    return t && t->n > 1000 && l && l->n > 1000;
+}
+
+}  // namespace
+bool isOwn(uint32_t id) { return std::any_of(g_recipes.begin(), g_recipes.end(), [id](const Recipe& r) { return r.id == id; }); }
+namespace {
+// ---- yours: bought, put on, kept on ----
+// The game's save keeps only its own pieces, so after a load, a switch or a scene the lead is back in the piece that was
+// under ours. ViceLiving\clothes-own.ini has what each lead owns and wears; what the game took off goes on again, what
+// you changed yourself stays changed.
+struct On { uint32_t id, cat, under; };
+struct Lead { std::vector<uint32_t> owned; std::vector<On> on; };
+Lead g_lead[2];  // Jason, Lucia
+bool g_yours = false;
+std::atomic<int> g_dressing{0};  // dressing jobs under way
+constexpr uint64_t kJasonModel = 0xFBF1DAE41545B75Dull, kLuciaModel = 0x6B13B6B43F959856ull;
+char playing() {
+    const uint64_t m = game::modelOf(game::basePed());
+    return m == kJasonModel ? 'M' : m == kLuciaModel ? 'F' : 0;
+}
+Lead& lead(char who) {
+    if (!g_yours) {
+        g_yours = true;
+        util::Ini ini;
+        ini.load(util::dataDir() + L"clothes-own.ini");
+        for (int i = 0; i < 2; ++i) {
+            const std::string k = i ? "lucia" : "jason";
+            for (const std::string& t : util::split(ini.get(k + ".owned"), ',')) if (const uint32_t id = uint32_t(strtoul(util::trim(t).c_str(), nullptr, 16))) g_lead[i].owned.push_back(id);
+            for (const std::string& t : util::split(ini.get(k + ".on"), ',')) {
+                On o{};
+                if (sscanf(t.c_str(), " %x:%x:%x", &o.id, &o.cat, &o.under) == 3 && o.id) g_lead[i].on.push_back(o);
+            }
+        }
+    }
+    return g_lead[who == 'F'];
+}
+void keepYours() {
+    util::Ini ini;
+    for (int i = 0; i < 2; ++i) {
+        std::string o, w;
+        for (uint32_t id : g_lead[i].owned) o += util::fmt("%s%08X", o.empty() ? "" : ",", id);
+        for (const On& p : g_lead[i].on) w += util::fmt("%s%08X:%08X:%08X", w.empty() ? "" : ",", p.id, p.cat, p.under);
+        ini.set(i ? "lucia.owned" : "jason.owned", o), ini.set(i ? "lucia.on" : "jason.on", w);
+    }
+    ini.save(util::dataDir() + L"clothes-own.ini", "# Vice Living: the clothes packs' pieces each lead owns, and wears (piece:category:the piece under it)\n");
+}
+const Recipe* recipe(uint32_t id) {
+    for (const Recipe& r : g_recipes) if (r.id == id) return &r;
+    return nullptr;
+}
+// It's on now: into the list, in place of what was in its category.
+void nowOn(char who, uint32_t id, const std::vector<metaped::Worn>& was, const std::vector<metaped::Worn>& is) {
+    Lead& l = lead(who);
+    On o{id, 0, 0};
+    for (const metaped::Worn& p : is) if (p.item == id) o.cat = p.cat;
+    for (const metaped::Worn& p : was) if (p.cat == o.cat && p.item != id) o.under = p.item;
+    for (size_t i = 0; i < l.on.size();) {
+        if (l.on[i].cat != o.cat) { ++i; continue; }
+        if (l.on[i].id == o.under || l.on[i].id == id) o.under = l.on[i].under;  // one of ours was there: what was under that
+        l.on.erase(l.on.begin() + ptrdiff_t(i));
+    }
+    l.on.push_back(o);
+    keepYours();
+}
+void putOn(std::vector<uint32_t> ids, bool say) {  // posts the job
+    jobs::post("Dressing", [ids, say, mark = parts::counted(g_dressing)] {
+        const char who = playing();
+        for (uint32_t id : ids) {
+            const Recipe* r = recipe(id);
+            if (!r || r->who != who) continue;
+            const Ped me = game::me();
+            std::vector<metaped::Worn> was, is;
+            metaped::worn(me, &was);
+            const bool ok = wardrobe::wearOnNow(me, id);
+            metaped::worn(me, &is);
+            const bool on = ok && std::any_of(is.begin(), is.end(), [id](const metaped::Worn& p) { return p.item == id; });
+            util::log("own clothes: %s %s", r->name.c_str(), on ? "is on" : "didn't go on");
+            if (on) nowOn(who, id, was, is);
+            if (say) util::notify(on ? "%s: on" : "%s didn't go on just now: try again in a moment", r->name.c_str());
+        }
+    });
+}
+void keepOn(double now) {
+    static Ped last;
+    static double seen = 0, since = 0;
+    static bool event = true;  // the game dressed them (a load, a switch, a scene): what's missing goes on again
+    static int tries = 0;
+    static std::vector<metaped::Worn> before;
+    if (g_dressing) return;
+    const Ped me = game::me();
+    const char who = playing();
+    if (!who || !game::exists(me) || !(me == game::basePed()) || ENTITY::IS_ENTITY_DEAD(me) || CAM::IS_SCREEN_FADED_OUT() || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) {
+        event = true, since = now, tries = 0;
+        return;
+    }
+    if (!(me == last) || now - seen > 15) event = true, since = now, tries = 0, last = me, before.clear();
+    seen = now;
+    Lead& l = lead(who);
+    if (l.owned.empty() && l.on.empty()) return;
+    std::vector<metaped::Worn> is;
+    if (!metaped::worn(me, &is) || is.empty()) return;
+    for (const metaped::Worn& p : is)  // put on another way (an outfit at the wardrobe): it's worn from now on
+        if (isOwn(p.item) && owns(p.item) && std::none_of(l.on.begin(), l.on.end(), [&](const On& o) { return o.id == p.item; })) { nowOn(who, p.item, before, is); break; }
+    std::vector<On> gone;
+    for (const On& o : l.on) if (isOwn(o.id) && std::none_of(is.begin(), is.end(), [&](const metaped::Worn& p) { return p.item == o.id; })) gone.push_back(o);
+    if (gone.empty()) {
+        before = is;
+        if (event && now - since > 20) event = false, tries = 0;
+        return;
+    }
+    if (now - since < 4) return;
+    // (a piece put on by its key can stay there too: that's no story outfit)
+    // On a mission the story has them in an outfit: ours after it. (Only on a mission: a save can hold one in free roam for good, and the
+    // jacket bought there never came back after a restart, 2026-12-24.)
+    if (const uint32_t held = wardrobe::heldOutfit(); story::on() && held && !isOwn(held) && wardrobe::itemLabel(held).empty()) {
+        static uint32_t told = 0;
+        if (held != told) told = held, util::log("own clothes: the story holds an outfit (%08X): yours goes on after it", held);
+        event = true, since = now, tries = 0;
+        return;
+    }
+    auto itemIn = [](const std::vector<metaped::Worn>& v, uint32_t cat) { for (const metaped::Worn& p : v) if (p.cat == cat) return p.item; return 0u; };
+    bool others = false;  // more than ours changed: the game dressed them again, to change something else
+    for (const metaped::Worn& p : before) if (!isOwn(p.item) && itemIn(is, p.cat) != p.item) others = true;
+    std::vector<uint32_t> again;
+    for (const On& o : gone) {
+        const uint32_t there = itemIn(is, o.cat);
+        if (event || (others && (!there || there == o.under))) { again.push_back(o.id); continue; }
+        util::log("own clothes: %08X was changed for %08X: left so", o.id, there);
+        l.on.erase(std::remove_if(l.on.begin(), l.on.end(), [&](const On& q) { return q.id == o.id; }), l.on.end());
+        keepYours();
+    }
+    before = is;
+    if (again.empty()) return;
+    if (++tries > 4) return;  // it won't stay on now: the next load or switch
+    since = now, event = true;
+    util::log("own clothes: the game took %zu off: on again", again.size());
+    putOn(again, false);
+}
+}  // namespace
+
+const std::string& problem() { return g_why; }
+bool ready() { return g_ready; }
+bool owns(uint32_t id) { const Recipe* r = recipe(id); return r && std::count(lead(r->who).owned.begin(), lead(r->who).owned.end(), id); }
+bool wears(uint32_t id) { const Recipe* r = recipe(id); return r && std::any_of(lead(r->who).on.begin(), lead(r->who).on.end(), [id](const On& o) { return o.id == id; }); }
+void gain(uint32_t id) { const Recipe* r = recipe(id); if (r && !owns(id)) lead(r->who).owned.push_back(id), keepYours(); }
+void wear(uint32_t id) { putOn({id}, true); }
+void hold(bool on) { on ? ++g_dressing : --g_dressing; }
+void takeOff(uint32_t id) {
+    jobs::post("Dressing", [id, mark = parts::counted(g_dressing)] {
+        const Recipe* r = recipe(id);
+        if (r && playing() == r->who) {
+            uint32_t under = 0;
+            std::vector<On>& on = lead(r->who).on;
+            for (const On& o : on) if (o.id == id) under = o.under;
+            on.erase(std::remove_if(on.begin(), on.end(), [id](const On& o) { return o.id == id; }), on.end());
+            keepYours();
+            const Ped me = game::me();
+            const bool ok = under && !isOwn(under) ? wardrobe::wearOnNow(me, under) : wardrobe::takeOffNow(me, id);
+            util::log("own clothes: %s off, %08X back: %s", r->name.c_str(), under, ok ? "done" : "not done");
+            util::notify(ok ? "%s: off" : "%s didn't come off just now", r->name.c_str());
+        }
+    });
+}
+// An outfit chosen at the wardrobe: only its own pieces of ours are worn from now on.
+void outfitChosen(const std::string& list) {
+    const char who = playing();
+    if (!who) return;
+    std::vector<On>& on = lead(who).on;
+    const size_t n = on.size();
+    on.erase(std::remove_if(on.begin(), on.end(), [&](const On& o) { return list.find(util::fmt("%08X", o.id)) == std::string::npos; }), on.end());
+    if (on.size() != n) keepYours();
+}
+std::vector<Piece> pieces() {
+    std::vector<Piece> v;
+    for (const Recipe& r : g_recipes) if (r.in) v.push_back({r.id, r.who, r.price, r.name, r.group, r.desc});
+    return v;
+}
+// The picture helper: loaded as early as can be (the game reads its list of pictures once, while it starts) and never let go
+DWORD WINAPI startPictures(void* module) {
+    wchar_t at[MAX_PATH * 2] = {};
+    GetModuleFileNameW(static_cast<HMODULE>(module), at, DWORD(std::size(at)));
+    std::wstring dir(at);
+    dir = dir.substr(0, dir.find_last_of(L'\\') + 1) + L"ViceLiving\\";
+    if (HMODULE m = LoadLibraryW((dir + L"ViceLivingPictures.dll").c_str()))
+        if (auto go = reinterpret_cast<void (*)(const wchar_t*)>(GetProcAddress(m, "vlPicturesStart"))) go((dir + L"clothes\\").c_str());
+    return 0;
+}
+void early(void* module) {
+    if (HANDLE h = CreateThread(nullptr, 0, startPictures, module, 0, nullptr)) CloseHandle(h);
+}
+void picturesLog() {
+    static int (*next)(char*, int) = nullptr;
+    if (!next) if (HMODULE m = GetModuleHandleW(L"ViceLivingPictures.dll")) next = reinterpret_cast<int (*)(char*, int)>(GetProcAddress(m, "vlPicturesLog"));
+    char l[600];
+    for (int i = 0; next && i < 8 && next(l, int(sizeof l)); ++i) util::log("pictures: %s", l);
+}
+void tick(double now) {
+    static double next = 0;
+    if (now < next || g_faulted) return;
+    next = now + 2.0;
+    picturesLog();
+    if (!g_loaded) load();
+    if (g_recipes.empty() || !check()) return;
+    if (g_ready && std::all_of(g_recipes.begin(), g_recipes.end(), [](const Recipe& r) { return !r.in || rowOf(r.id); })) return keepOn(now);
+    if (!listsThere()) return;
+    const int n = guarded(addAll);
+    if (n < 0) {
+        g_faulted = true, g_why = "the game's lists weren't as expected";
+        return util::log("own clothes: %s: switched off until the next start", g_why.c_str());
+    }
+    for (const Recipe& r : g_recipes) if (r.in) wardrobe::addPiece(r.id, r.copy, r.who == 'M', r.name, r.group);
+    util::log("own clothes: %d of %zu pieces are in the game", n, g_recipes.size());
+    g_ready = true;
+    clothes::ownListChanged();
+}
+// Dev commands: own list | own wear KEY | own reload
+std::string lab(const std::string& sub, const std::string& arg) {
+    if (sub == "list") {
+        std::string o = util::fmt("%s%s; ", g_ready ? "ready" : "not ready", g_why.empty() ? "" : (" (" + g_why + ")").c_str());
+        for (const Recipe& r : g_recipes) o += util::fmt("%s %08X %c %s; ", r.key.c_str(), r.id, r.who, !r.in ? "out" : wears(r.id) ? "worn" : owns(r.id) ? "yours" : "in");
+        return o;
+    }
+    if (sub == "reload") { load(); g_ready = false; return "read again"; }
+    for (const Recipe& r : g_recipes)
+        if (r.key == arg) {
+            if (sub == "wear") { wear(r.id); return "putting on " + r.name; }
+            if (sub == "off") { takeOff(r.id); return "taking off " + r.name; }
+            if (sub == "give") { gain(r.id); return r.name + " is yours"; }
+            if (sub == "drop") { std::vector<uint32_t>& o = lead(r.who).owned; o.erase(std::remove(o.begin(), o.end(), r.id), o.end()); keepYours(); return r.name + " isn't yours"; }
+        }
+    return "own list | own reload | own wear|off|give|drop KEY";
+}
+}  // namespace own
+
+// For the Character Creator (its whole outfit goes on around our pieces): 1 when the item is one of them; cat: any item's category.
+extern "C" __declspec(dllexport) int ViceLivingPiece(uint32_t item, uint32_t* cat) {
+    if (cat) {
+        const own::Row* r = own::rowOf(item);
+        *cat = r ? r->cat : 0;
+    }
+    return own::isOwn(item) ? 1 : 0;
+}

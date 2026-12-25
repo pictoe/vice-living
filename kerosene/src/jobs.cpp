@@ -17,6 +17,8 @@ std::vector<Job> g_queue;
 std::string g_current;
 }  // namespace
 
+void (*g_run)(const std::string& label, const std::function<void()>& fn) = nullptr;
+
 bool post(const char* label, std::function<void()> fn) {
     if (g_queue.size() >= 32) {
         util::notify("Busy: %s is still running", i18n::tr(g_current.empty() ? "a job" : g_current.c_str()).c_str());
@@ -44,7 +46,7 @@ void workerMain() {
             Job job = std::move(g_queue.front());
             g_queue.erase(g_queue.begin());
             g_current = job.label;
-            job.fn();
+            g_run ? g_run(job.label, job.fn) : job.fn();
             g_current.clear();
         }
         WAIT(0);

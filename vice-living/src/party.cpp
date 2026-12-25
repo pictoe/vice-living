@@ -4,6 +4,8 @@
 //
 // Everything that takes time is a step in tick(), never a wait there. Only paying and making people run as jobs.
 #include "kerosene.h"
+#include "parts.h"
+#include "built.h"
 #include "engine.h"
 
 #include <algorithm>
@@ -164,6 +166,8 @@ void bringOne(double now) {
     const unsigned number = g_number;
     const float heading = std::atan2(-(spot.x - from.x), spot.y - from.y);
     g_making = true;
+    // let go with the job, however that ends (skipped too); unless it was let go in the job already, when the next may be under way
+    const std::shared_ptr<bool> mark(new bool(true), [](bool* m) { if (*m) g_making = false; delete m; });
     const std::string place = g_id;
     const bool posted = jobs::post("party guest", [=] {
         Ped e{};
@@ -173,8 +177,8 @@ void bringOne(double now) {
         bool ok = game::loadModel(key, 6000);  // first, so that making them doesn't have to wait for it
         if (!ok) why = "their model didn't load";
         else if (ok = vspawn::ped(key, from, heading, &e, &why); !ok) g_lateAt = place, g_lateTill = util::now() + 60;
-        g_making = false;
-        if (number != g_number || g_id.empty() || g_ending) { if (ok) game::deleteEntity(e); return; }
+        *mark = g_making = false;
+        if (number != g_number || g_id.empty() || g_ending) { if (ok) sendAway(e); return; }
         if (!ok) { ++g_failed; util::log("party: %s didn't come (%s)", look.c_str(), why.c_str()); return; }
         engine::entity::keep(H(e));
         engine::ped::ignoreEvents(H(e));
@@ -190,7 +194,7 @@ void bringOne(double now) {
         note();
         util::log("party: guest %d is here (%s)", int(g_guests.size()), look.c_str());
     });
-    if (!posted) { g_making = false; g_next = now + 1; return; }  // too much waiting its turn: a moment later
+    if (!posted) { g_next = now + 1; return; }  // too much waiting its turn: a moment later
     ++g_come;
     g_next = now + 3.5;
 }
@@ -269,9 +273,7 @@ std::string start(const std::string& id, const std::string& label) {
     if (homes::homeHereId() != id) return "Go to " + label + " first: a party needs its host";
     if (PLAYER::GET_PLAYER_WANTED_LEVEL(game::me()) > 0) return "Not with the police after you";
     if (const std::string no = homes::cantAfford(kPrice); !no.empty()) return no;
-    g_starting = true;
-    const bool queued = jobs::post("party", [id, label] {
-        struct Done { ~Done() { g_starting = false; } } done;  // only then: finding room and paying both take a moment
+    const bool queued = jobs::post("party", [id, label, mark = parts::held(g_starting)] {  // held till it's done: finding room and paying both take a moment
         Vector3 door{};
         if (homes::homeHereId() != id) return util::notify("Go back inside first: a party needs its host");
         if (!homes::petPlace(id, &door)) return;
@@ -290,7 +292,7 @@ std::string start(const std::string& id, const std::string& label) {
         util::notify("Party at %s (%s, %s): your friends are on their way", label.c_str(), homes::moneyText(kPrice).c_str(), how.c_str());
         phone::touch();
     });
-    if (!queued) { g_starting = false; return "Busy just now: try again in a moment"; }
+    if (!queued) { return "Busy just now: try again in a moment"; }
     return "Calling your friends";
 }
 std::string stop() {

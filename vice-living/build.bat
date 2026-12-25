@@ -12,11 +12,15 @@ if not exist "%K%\build\ViceHook.lib" lib /nologo /machine:x64 /def:"%K%\sdk\vic
 set "LIBDIR=%K%\build"
 if exist build\ViceHook.lib set "LIBDIR=build"
 set "SRC="
-for %%f in (util game jobs wallet teleport engine_vicehook models i18n nokey trackers spawn myshop vehmods vehpresets metaped wardrobe looks) do call set "SRC=%%SRC%% "%K%\src\%%f.cpp""
-cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /Brepro /D_CRT_SECURE_NO_WARNINGS /DKEROSENE_MOD_NAME=\"ViceLiving\" /DKEROSENE_MOD_DIR=L\"ViceLiving\" /I"%K%\sdk\vicehook\inc" /I"%K%\src" /Fobuild\ main.cpp shim.cpp vehspot.cpp src\homes.cpp src\garage.cpp src\businesses.cpp src\phone.cpp src\clothes.cpp src\pets.cpp src\modshop.cpp src\garages.cpp src\keys.cpp src\bank.cpp src\doors.cpp src\economy.cpp src\hidpads.cpp src\needs.cpp src\party.cpp %SRC% /link /Brepro /LIBPATH:"%LIBDIR%" ViceHook.lib user32.lib gdi32.lib /OUT:build\ViceLiving.asi
+for %%f in (util game jobs wallet teleport engine_vicehook models i18n nokey trackers spawn myshop vehmods vehpresets metaped wardrobe looks heat) do call set "SRC=%%SRC%% "%K%\src\%%f.cpp""
+cl /nologo /MP8 /std:c++17 /O2 /EHa /MT /LD /utf-8 /W3 /Brepro /D_CRT_SECURE_NO_WARNINGS /DKEROSENE_MOD_NAME=\"ViceLiving\" /DKEROSENE_MOD_DIR=L\"ViceLiving\" /I"%K%\sdk\vicehook\inc" /I"%K%\src" /Fobuild\ main.cpp shim.cpp vehspot.cpp src\homes.cpp src\garage.cpp src\businesses.cpp src\phone.cpp src\clothes.cpp src\face.cpp src\fitting.cpp src\livein.cpp src\parts.cpp src\pets.cpp src\modshop.cpp src\garages.cpp src\keys.cpp src\bank.cpp src\doors.cpp src\economy.cpp src\hidpads.cpp src\needs.cpp src\party.cpp src\ownclothes.cpp src\story.cpp src\backup.cpp src\uiguard.cpp %SRC% /link /Brepro /LIBPATH:"%LIBDIR%" ViceHook.lib user32.lib gdi32.lib /OUT:build\ViceLiving.asi
 if errorlevel 1 exit /b 1
 echo Built build\ViceLiving.asi
 rem ViceLivingLink.asi (plugins\): the VISE plugin that carries Vice Living's messages to Leonida Account (VISE event bus)
 cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /Brepro /Fobuild\ link\link.cpp /link /Brepro /OUT:build\ViceLivingLink.asi
 if errorlevel 1 exit /b 1
 echo Built build\ViceLivingLink.asi
+rem ViceLivingPictures.dll (ViceLiving\): gives the game the clothes packs' own pictures
+cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /Brepro /Fobuild\ pictures\pictures.cpp ole32.lib windowscodecs.lib /link /Brepro /OUT:build\ViceLivingPictures.dll
+if errorlevel 1 exit /b 1
+echo Built build\ViceLivingPictures.dll

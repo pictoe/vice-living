@@ -1,0 +1,44 @@
+Vice Living: other people's work in it, and where it is used
+============================================================
+
+Each of these is under the MIT License; its text is at the end of this file. The full licence files are in the licenses folder.
+
+Kerosene
+  Built into ViceLiving.asi: talking to ViceHook and the game, money, teleports, cars, clothes and the mod shop's rules.
+  Licence and copyright: licenses\LICENSE-Kerosene
+
+VISE
+  plugins\ViceLivingLink.asi and the phone script use its plugin interface. How the game says that a story mission is on,
+  keeps its map markers and shows its objective line was learned from VISE's source.
+  Licence and copyright: licenses\LICENSE-VISE
+
+vise-textures and stream-texture (part of VISE's tools)
+  ViceLivingPictures.dll: how the game's picture files are laid out and how it reads them.
+  Copyright (c) 2026 letilav0
+
+addrlib, from the Mesa 3D Graphics Library
+  ViceLivingPictures.dll: the order in which a picture's pixels are stored.
+  Copyright (c) Advanced Micro Devices, Inc.
+
+phone-kit
+  mods\ViceLiving\phone and the phone script are a fork of phone-kit 0.3.0 (MIT or Apache-2.0).
+  Licence and copyright: licenses\LICENSE-phone-kit-MIT and licenses\LICENSE-phone-kit-APACHE
+
+Facts about the game (names and sizes of objects) were looked up in the public lists of ragetools/vi-data and in the output of vicerpf.
+No code of theirs is in here.
+
+
+The MIT License
+---------------
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the
+following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE
+OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

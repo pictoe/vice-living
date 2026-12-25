@@ -128,6 +128,7 @@ double g_nextAsk = 0, g_nextNote = 0, g_notesHeard = 0;  // the last answer from
 constexpr double kNotesSilence = 25.0;
 double g_padAsked = -1e9, g_nextPad = 0;  // the pad for the phone script: see padRelay
 int g_padSent = 0, g_padFor = 0, g_padTold = -1;  // the buttons last told; which opening of an app asks, and was told
+bool g_mapList = false;  // our script put a "Vice Living" section in the map's list
 struct Note { std::string json, plain; };
 std::deque<Note> g_notes;
 
@@ -143,6 +144,7 @@ void read(double now) {
             const bool on = field(j, "ok") == "true";
             if (on != g_notesOn) util::log("bank: notes on the phone %s", on ? "on" : "off");
             g_notesOn = on, g_notesHeard = now;
+            g_mapList = field(j, "map") == "true";
             continue;
         }
         if (n == "vice_living.phone.pad_ask") { g_padAsked = now, g_padFor = int(num(j, "n", 0)); continue; }
@@ -180,6 +182,7 @@ Reply waitFor(int id, double secs) {
 }  // namespace
 
 bool linked() { return g_linked; }
+bool mapList() { return g_mapList; }
 bool send(const char* name, const std::string& json) { return emit(name, json); }  // to the scripts beside us (VISE), over the same link
 
 // Game thread: something the player should hear. As a message on the phone from `from` (`text`: their own words, a text
@@ -193,7 +196,7 @@ void tell(const std::string& from, const std::string& plain, const std::string& 
     }
     util::log("phone note from %s: %s", from.c_str(), body.c_str());
     Note note{"{\"from\":\"" + esc(from) + "\",\"body\":\"" + esc(body) + "\",\"plain\":\"" + esc(plain) + "\",\"sms\":" + (text.empty() ? "false" : "true") + ",\"app\":\"" +
-                                (from == "Vice Living" ? "" : from.rfind("Tenants, ", 0) == 0 ? "realestate" : "biz") + "\"}", plain};  // (app: whose tile gets a dot)
+                                (from == "Vice Living" ? "" : from.rfind("Tenants, ", 0) == 0 || from.rfind("Front desk, ", 0) == 0 ? "realestate" : "biz") + "\"}", plain};  // (app: whose tile gets a dot)
     if (first) g_notes.push_front(std::move(note));
     else g_notes.push_back(std::move(note));
 }
@@ -235,7 +238,14 @@ static void notes(double now) {
     }
     if (!up) return;
     if (now >= g_nextAsk) g_nextAsk = now + 10.0, emit("vice_living.phone.notes_ask", "{\"v\":1}");
-    if (g_notes.empty() || now < g_nextNote) return;
+    // Not within some seconds of a trip: the screen is still fading in, so it would be missed. (24 Dec: with VISE 0.9.8 and
+    // 0.9.9 the game could stop when trips came every few seconds with notices in between. This makes that rarer, no more.)
+    static Vector3 was{};
+    static double settled = 0;
+    const Vector3 at = game::coords(game::me());
+    if (game::dist(at, was) > 45.f) settled = now + 12.0;  // further than anything moves between two frames
+    was = at;
+    if (g_notes.empty() || now < g_nextNote || now < settled) return;
     g_nextNote = now + (emit("vice_living.phone.note", g_notes.front().json) ? g_notes.pop_front(), kNoteGap : 1.0);
 }
 

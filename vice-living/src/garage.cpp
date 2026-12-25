@@ -13,9 +13,13 @@
 //    back by itself. The Cars app claims it: 5% of what it cost (at least $500) and it's delivered beside you, repaired,
 //    with all its parts. (Before, a wreck came back whole for nothing once you'd been away from it.)
 // Data: garage.txt, one car a line: name|model key|parts|placed|x|y|z|heading|price paid|kept in (a garage you own,
-// garages.cpp)|wrecked (1)
+// garages.cpp)|wrecked (1)|what the workshop did (v1.21: four digits, engine 0-3, brakes 0-3, tires 0-1, body 0-1)
+//  * Workshop (v1.21): engine, brakes, tires and body of a road car of yours, while you're beside it or it's kept in a garage of
+//    yours. The game's own power, top speed, tire and body natives, set again whenever you drive it; braking is ours (Kerosene's
+//    Brake Power, MIT, see LICENSE-Kerosene).
 #include "kerosene.h"
 #include "doors.h"
+#include "parts.h"
 #include "labels.h"
 #include "carprices.h"
 
@@ -29,7 +33,7 @@ bool airSpotFor(uint64_t key, Vector3* pos, float* heading, float* run);
 float lengthOf(uint64_t key);
 float reachOf(uint64_t key);  // how far its body reaches from its middle
 }
-namespace modshop { void forget(); }  // modshop.cpp: the list of cars changed (a car's place in it may be another car now)
+namespace modshop { void forget(); bool open(); }  // modshop.cpp: the list of cars changed (a car's place in it may be another car now)
 
 #include <algorithm>
 #include <cmath>
@@ -57,7 +61,17 @@ struct Car {
     int blip = 0;         // its map marker (this session)
     int kind = -1;        // 0 road, 1 boat, 2 helicopter, 3 plane (vehicles::kindOf, asked once)
     bool anchored = false;  // a boat at anchor (this session)
+    bool driven = false;    // you were in it a moment ago (this session)
+    int tune[4] = {};       // the workshop's work: engine, brakes, tires, body
 };
+struct Tune { const char* id; const char* name; int most; int64_t cost[3]; const char* what[3]; };
+const Tune kTunes[] = {
+    {"engine", "Engine", 3, {2500, 7500, 15000}, {"Sharper throttle", "Pulls harder, a higher top speed", "All it can take"}},
+    {"brakes", "Brakes", 3, {2000, 5000, 10000}, {"Better pads", "Bigger discs", "Racing brakes"}},
+    {"tires", "Tires", 1, {6000, 0, 0}, {"Bulletproof: they don't burst", "", ""}},
+    {"body", "Body", 1, {12000, 0, 0}, {"Reinforced: it takes harder knocks", "", ""}},
+};
+bool tuned(const Car& c) { return c.tune[0] | c.tune[1] | c.tune[2] | c.tune[3]; }
 std::vector<Car> g_cars;
 bool g_loaded = false, g_dirty = false, g_stay = true;
 int g_main = -1, g_car = -1, g_dealer = -1, g_dealerCat = -1, g_phone = -1;
@@ -85,18 +99,21 @@ void load() {
         c.paid = _atoi64(f[8].c_str());
         if (f.size() >= 10) c.in = util::trim(f[9]);
         if (f.size() >= 11) c.wrecked = util::trim(f[10]) == "1";
+        if (f.size() >= 12)
+            for (size_t k = 0; k < 4 && k < f[11].size(); ++k) c.tune[k] = std::clamp(f[11][k] - '0', 0, kTunes[k].most);
         if (c.key) g_cars.push_back(c);
     }
 }
 void save() {
-    std::string out = "# Vice Living garage: name|model key|parts|placed|x|y|z|heading|price paid|kept in|wrecked\n";
+    std::string out = "# Vice Living garage: name|model key|parts|placed|x|y|z|heading|price paid|kept in|wrecked|workshop\n";
     for (const Car& c : g_cars) {
         std::string items;
         for (size_t i = 0; i < c.items.size(); ++i) items += util::fmt(i ? ",%08X" : "%08X", c.items[i]);
         // the parts go in on their own: util::fmt stops at 1,024 characters, and a car has up to ~150 parts (9 each). Cut short,
         // the line lost its last fields and the car was dropped when the list was read again (v1.0 to v1.7).
         out += c.name + util::fmt("|%016llX|", (unsigned long long)c.key) + items +
-               util::fmt("|%d|%.2f|%.2f|%.2f|%.3f|%lld|", c.placed ? 1 : 0, c.at.x, c.at.y, c.at.z, c.heading, (long long)c.paid) + c.in + (c.wrecked ? "|1" : "") + "\n";
+               util::fmt("|%d|%.2f|%.2f|%.2f|%.3f|%lld|", c.placed ? 1 : 0, c.at.x, c.at.y, c.at.z, c.heading, (long long)c.paid) + c.in + (c.wrecked ? "|1" : tuned(c) ? "|0" : "") +
+               (tuned(c) ? util::fmt("|%d%d%d%d", c.tune[0], c.tune[1], c.tune[2], c.tune[3]) : "") + "\n";
     }
     util::writeFile(path(), out);
     g_dirty = false;
@@ -283,6 +300,13 @@ int64_t sellsFor(const Car& c) {
     const int64_t bare = std::min<int64_t>(100000, (worthOf(c.key) / 10 + 50) / 100 * 100);
     return c.paid > 0 ? std::max(bare, (c.paid * 6 / 10 + 50) / 100 * 100) : bare;
 }
+// What papers cost for a car off the street: 30% of its list price, $1,000 at least. It then counts as paid that much (so it
+// sells for 60% of the fee at most: no money in it). -1: it has papers, or no dealer sells one (police, military).
+int64_t papersFee(const Car& c) {
+    const int64_t worth = worthOf(c.key);
+    if (c.paid > 0 || worth <= 0) return -1;
+    return std::max<int64_t>(1000, (worth * 3 / 10 + 50) / 100 * 100);
+}
 bool isBoat(uint64_t key) {
     const models::Model* m = models::find(models::VEHICLES, key);
     return m && m->category == "Boats";
@@ -343,6 +367,25 @@ bool wreckedNow(const Car& c) {
 }
 
 // ---- in the world ----
+// Yours in the game's eyes too (issue #15). The game marks a car stolen as you get in, unless it was made yours: then the
+// police (and mods that read the mark) stop you in it and the auto shops turn it away. Only for a car with papers.
+bool stolen(const Vehicle& v) { return VEHICLE::IS_VEHICLE_STOLEN(v) != FALSE; }
+void giveTitle(const Vehicle& v) {
+    VEHICLE::SET_VEHICLE_HAS_BEEN_OWNED_BY_PLAYER(v, TRUE);
+    VEHICLE::SET_VEHICLE_IS_STOLEN(v, FALSE);
+    vh::invoke<void>(0x61DEA2C9752A9062ull, v, FALSE);        // SET_VEHICLE_IS_WANTED
+    vh::invoke<void>(0x83EC5DAEB55542D8ull, v, TRUE);         // SET_CAN_RESPRAY_VEHICLE
+}
+// The parts it wears now are the ones it comes back with. Before v1.21 that was read only when you parked it in a garage or
+// used our own Mod Shop: a car left on the street after a visit to the game's mod shop lost what you paid for there.
+void keepParts(Car& c) {
+    if (modshop::open()) return;  // our shop shows parts on it too, and keeps what you buy itself
+    std::vector<uint32_t> now = myshop::parts(c.v), had = c.items;
+    std::sort(now.begin(), now.end()), std::sort(had.begin(), had.end());
+    if (now.empty() || now == had) return;
+    util::log("garage: %s: %zu parts now, %zu before: kept as it is", c.name.c_str(), now.size(), had.size());
+    c.items = now, g_dirty = true;
+}
 // Worker fiber: makes car `i` at the spot with its parts back on. Its own vehicle: not one of the spawner's.
 bool make(int i, Vector3 at, float heading) {
     if (i < 0 || i >= int(g_cars.size())) return false;
@@ -366,6 +409,7 @@ bool make(int i, Vector3 at, float heading) {
     if (kind >= 2) VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY(v, TRUE, 0, TRUE);
     if (vtrackers::enabled()) vtrackers::watch(v, true, c.name);  // the tracker comes off, the look stays
     if (vnokey::enabled()) vnokey::watch(v);
+    if (c.paid > 0) giveTitle(v);
     c.v = v;
     util::log("garage: %s made at (%.1f, %.1f, %.1f), %zu parts put on", c.name.c_str(), at.x, at.y, at.z, c.items.size());
     return true;
@@ -449,6 +493,23 @@ void claim(int i) {
     });
 }
 
+void buyPapers(int i) {
+    jobs::post("Papers", [i] {
+        if (i < 0 || i >= int(g_cars.size())) return;
+        const int64_t fee = papersFee(g_cars[size_t(i)]);
+        const std::string name = g_cars[size_t(i)].name;
+        if (fee <= 0) return util::notify(g_cars[size_t(i)].paid > 0 ? "%s has papers already" : "Nobody writes papers for %s", name.c_str());
+        std::string how;
+        if (!homes::charge(fee, &how)) return util::notify("Can't get papers: %s", how.c_str());
+        Car& c = g_cars[size_t(i)];
+        c.paid = fee;
+        if (c.v.valid() && game::exists(c.v)) giveTitle(c.v);
+        save();
+        util::log("garage: papers for %s: %lld", name.c_str(), (long long)fee);
+        util::notify("%s has papers now: it's legally yours (%s, %s)", name.c_str(), homes::moneyText(fee).c_str(), how.c_str());
+        ui::refresh();
+    });
+}
 void sell(int i) {
     jobs::post("Selling a car", [i] {
         if (i < 0 || i >= int(g_cars.size())) return;
@@ -678,7 +739,71 @@ void updateBlips(const Vehicle& mine) {
 }
 
 // UI fiber. Every 1.5 s: remember where saved cars were left; take far ones out of the world; bring back near ones.
+// The workshop's work on the car you drive, every frame (v1.21): power and braking last only as long as they're asked for.
+// How far a pedal is down, 0 to 1: by the player's own bindings, else the usual key (by its place on the keyboard: Z on a
+// French one) or trigger.
+float pedal(bool gas) {
+    const float said = PAD::GET_CONTROL_NORMAL(0, util::joaat(gas ? "INPUT_VEH_ACCELERATE" : "INPUT_VEH_BRAKE"));
+    util::Pad pad{};
+    const float trigger = util::padState(&pad) ? float(gas ? pad.rightTrigger : pad.leftTrigger) / 255.f : 0.f;
+    const UINT vk = MapVirtualKeyW(gas ? 0x11 : 0x1F, MAPVK_VSC_TO_VK);
+    const float key = vk && (GetAsyncKeyState(int(vk)) & 0x8000) ? 1.f : 0.f;
+    return std::clamp(std::max({said, trigger > 0.25f ? trigger : 0.f, key}), 0.f, 1.f);
+}
+void tuneFrame(double now) {
+    static Vehicle s_car;
+    static int s_at = -1, s_ms = -1;
+    static double s_look = 0;
+    const Vehicle v = game::vehicle();
+    if (!v.valid() || !g_loaded) { s_at = -1, s_ms = -1, s_look = 0, s_car = Vehicle{}; return; }
+    if (now >= s_look || !same(v, s_car)) {
+        const bool fresh = !same(v, s_car);
+        s_look = now + 2.0, s_car = v, s_at = -1;
+        for (size_t i = 0; i < g_cars.size(); ++i)
+            if (tuned(g_cars[i]) && g_cars[i].v.valid() && same(g_cars[i].v, v)) s_at = int(i);
+        if (s_at >= 0) {
+            const Car& c = g_cars[size_t(s_at)];
+            static int s_top = -1;
+            if (fresh) s_top = -1;
+            if (c.tune[0] && s_top != c.tune[0]) {
+                const float top[] = {0.f, 5.f, 10.f, 18.f};
+                VEHICLE::MODIFY_VEHICLE_TOP_SPEED(v, top[c.tune[0]]), s_top = c.tune[0];
+                util::log("garage: workshop: %s: engine %d, brakes %d, tires %d, body %d", c.name.c_str(), c.tune[0], c.tune[1], c.tune[2], c.tune[3]);
+            }
+            if (c.tune[2]) VEHICLE::SET_VEHICLE_TYRES_CAN_BURST(v, FALSE);
+            if (c.tune[3]) VEHICLE::SET_VEHICLE_STRONG(v, TRUE), VEHICLE::SET_VEHICLE_WHEELS_CAN_BREAK(v, FALSE);
+        }
+    }
+    if (s_at < 0 || s_at >= int(g_cars.size()) || !same(g_cars[size_t(s_at)].v, v)) { s_ms = -1; return; }
+    const Car& c = g_cars[size_t(s_at)];
+    if (VEHICLE::GET_PED_IN_VEHICLE_SEAT(v, -1) != game::me() || teleport::busy()) { s_ms = -1; return; }
+    const float push[] = {0.f, 1.f, 2.f, 3.5f}, top[] = {0.f, 0.05f, 0.10f, 0.18f}, brake[] = {1.f, 1.3f, 1.6f, 2.f};
+    const int ms = MISC::GET_GAME_TIMER(), step = s_ms < 0 ? 0 : ms - s_ms;
+    s_ms = ms;
+    if ((!c.tune[0] && !c.tune[1]) || step <= 0 || step > 250) return;
+    if (ENTITY::IS_ENTITY_IN_AIR(v) || ENTITY::IS_ENTITY_IN_WATER(v)) return;
+    const Vector3 vel = vh::invoke<Vector3>(0x95BE623A0D24F67Eull, v, FALSE);  // GET_ENTITY_SPEED_VECTOR, in the world
+    const Vector3 fwd = ENTITY::GET_ENTITY_FORWARD_VECTOR(v);
+    const float ground = std::sqrt(vel.x * vel.x + vel.y * vel.y), dt = std::min(0.1f, float(step) / 1000.f);
+    if (vel.x * fwd.x + vel.y * fwd.y < 1.f || ground < 1.f) return;  // at a stand or rolling back the same key reverses
+    const float gas = pedal(true), stop = pedal(false);
+    if (c.tune[0] && gas > 0.1f && stop < 0.1f && VEHICLE::IS_VEHICLE_ON_ALL_WHEELS(v)) {
+        // More pull where the car is heading, less of it the nearer its (raised) top speed. (The game's own call for more power,
+        // SET_VEHICLE_CHEAT_POWER_INCREASE, does nothing here: measured on a runway, 2026-12-24.)
+        const float most = std::max(20.f, VEHICLE::GET_VEHICLE_ESTIMATED_MAX_SPEED(v)) * (1.f + top[c.tune[0]]), left = 1.f - ground / most;
+        const float along = (vel.x * fwd.x + vel.y * fwd.y) / ground;  // sliding sideways: no push
+        if (left > 0 && along > 0.85f) {
+            const float more = push[c.tune[0]] * gas * std::min(1.f, left * 2.f) * dt;
+            ENTITY::SET_ENTITY_VELOCITY(v, game::vec(vel.x + fwd.x * more, vel.y + fwd.y * more, vel.z + fwd.z * more));
+        }
+        return;
+    }
+    if (!c.tune[1] || stop < 0.25f) return;
+    const float keep = std::max(0.f, ground - (brake[c.tune[1]] - 1.f) * 8.f * dt) / ground;
+    ENTITY::SET_ENTITY_VELOCITY(v, game::vec(vel.x * keep, vel.y * keep, vel.z));
+}
 void tick(double now) {
+    tuneFrame(now);
     myPrices();
     static double next = 0;
     if (now < next) return;
@@ -700,9 +825,29 @@ void tick(double now) {
         }
         if (c.v.valid()) {
             if (same(c.v, mine)) {  // you drive it: a boat lets go of its anchor
+                static double s_look = 0;
+                if (c.paid > 0 && util::now() >= s_look) {  // a tracker keeps the mod shops from serving it (#15)
+                    s_look = util::now() + 5.0;
+                    if (vtrackers::look(c.v).item) vtrackers::watch(c.v, true, c.name);
+                }
+                // What the game's own mod shops put on it is kept too. Read on the move only: standing in a shop it may wear
+                // something you're just looking at.
+                static double s_parts = 0;
+                if (util::now() >= s_parts && ENTITY::GET_ENTITY_SPEED(c.v) > 4.f) s_parts = util::now() + 10.0, keepParts(c);
+                c.driven = true;
+                // Where it stays if you're gone the next moment: Go There from the driver's seat leaves it on the street, and
+                // the game may take it away before it was ever seen standing (it came back at its last parking spot).
+                const Vector3 p = game::coords(c.v);
+                if (!ENTITY::IS_ENTITY_IN_AIR(c.v) && (!c.placed || game::dist(p, c.at) > 1.0f))
+                    c.placed = true, c.at = p, c.heading = game::heading(c.v), g_dirty = true;
+                if (c.paid > 0 && stolen(c.v)) {
+                    giveTitle(c.v);
+                    util::log("garage: %s was marked stolen: it's yours, mark %s", c.name.c_str(), stolen(c.v) ? "still there" : "taken off");
+                }
                 if (c.anchored) VEHICLE::SET_BOAT_ANCHOR(c.v, FALSE), c.anchored = false;
                 continue;
             }
+            if (c.driven && !mine.valid()) c.driven = false, keepParts(c);  // you got out of it
             const Vector3 p = game::coords(c.v);
             if (!c.anchored && kindOf(c) == 1 && ENTITY::GET_ENTITY_SPEED(c.v) < 0.5f && ENTITY::IS_ENTITY_IN_WATER(c.v) &&
                 VEHICLE::IS_VEHICLE_SEAT_FREE(c.v, -1)) {
@@ -717,7 +862,7 @@ void tick(double now) {
                 jobs::post("garage", [ci] { unmake(ci); });
                 return;
             }
-        } else if (g_stay && c.placed && c.in.empty() && !c.wrecked && game::dist(c.at, me) < 150.f) {
+        } else if (g_stay && c.placed && c.in.empty() && !c.wrecked && parts::settled() && game::dist(c.at, me) < 150.f) {
             const int ci = int(i);
             const Vector3 at = c.at;
             const float hd = c.heading;
@@ -730,6 +875,16 @@ void tick(double now) {
 void goTo(int i);  // below: Go There
 
 std::string lab(const std::string& sub, const std::string& arg) {
+    if (sub == "title") {  // what the game makes of the car you're in (or were in last): title | title give | title hot
+        const Vehicle v = game::vehicle();
+        if (!v.valid()) return "get in a car";
+        if (arg == "give") giveTitle(v);
+        if (arg == "hot") VEHICLE::SET_VEHICLE_HAS_BEEN_OWNED_BY_PLAYER(v, FALSE), VEHICLE::SET_VEHICLE_IS_STOLEN(v, TRUE);
+        const int i = indexOf(v);
+        return util::fmt("%s: tracker %08X, stolen %d, operating stolen %d, population type %u, yours %s, paid %lld", modelName(game::modelOf(v)).c_str(), vtrackers::look(v).item, stolen(v) ? 1 : 0,
+                         vh::invoke<BOOL>(0xEC62D94C3159124Cull, game::me()) ? 1 : 0, uint32_t(ENTITY::GET_ENTITY_POPULATION_TYPE(v)),
+                         i >= 0 ? "yes" : "no", i >= 0 ? (long long)g_cars[size_t(i)].paid : 0LL);
+    }
     if (!g_loaded) load();
     if (sub == "list") {
         std::string out;
@@ -845,6 +1000,30 @@ std::string lab(const std::string& sub, const std::string& arg) {
         for (const auto& v : all)
             if (game::dist(v.at, me) < r) out += util::fmt("[%u %s at %.1f %.1f %.1f] ", v.slot, modelName(v.model).c_str(), v.at.x, v.at.y, v.at.z);
         return out;
+    }
+    if (sub == "tunes") {  // tunes N ABCD (tests): the workshop's work on car N set to that, nothing paid
+        int i = -1; char t[8] = "";
+        if (sscanf(arg.c_str(), "%d %4s", &i, t) != 2 || i < 0 || i >= int(g_cars.size()) || strlen(t) != 4) return "tunes N ABCD";
+        for (int k = 0; k < 4; ++k) g_cars[size_t(i)].tune[k] = std::clamp(t[k] - '0', 0, kTunes[k].most);
+        return "set";
+    }
+    if (sub == "face") {  // face H (tests): the car you're in turned that way (radians)
+        const Vehicle v = game::vehicle();
+        if (!v.valid()) return "not in a car";
+        ENTITY::SET_ENTITY_HEADING(v, float(atof(arg.c_str())));
+        return "turned";
+    }
+    if (sub == "clock") {  // clock SECS (tests): the speed of the car you're in, four times a second, in the log
+        jobs::post("clock", [secs = std::clamp(atof(arg.c_str()), 1.0, 30.0)] {
+            std::string s, p;
+            for (const double t0 = util::now(); util::now() - t0 < secs; WAIT(250)) {
+                const Vehicle v = game::vehicle();
+                if (v.valid()) s += util::fmt("%.1f ", ENTITY::GET_ENTITY_SPEED(v)), p += util::fmt("%.1f/%.1f(%.1f/%.1f) ", PAD::GET_CONTROL_NORMAL(0, util::joaat("INPUT_VEH_ACCELERATE")), PAD::GET_CONTROL_NORMAL(0, util::joaat("INPUT_VEH_BRAKE")), pedal(true), pedal(false));
+            }
+            util::log("garage: clock: %s", s.c_str());
+            util::log("garage: pedals: %s", p.c_str());
+        });
+        return "timing";
     }
     if (sub == "getout") { TASK::TASK_LEAVE_VEHICLE(game::me(), game::vehicle(), 0, Entity{}, 0, 0); return "out"; }
     if (sub == "bring") { bringHere(atoi(arg.c_str())); return "bringing"; }
@@ -1168,10 +1347,17 @@ std::string phoneJson() {
         const bool inWorld = c.v.valid() && game::exists(c.v);
         const bool isNear = inWorld && !c.wrecked && (same(c.v, mine) || game::dist(game::coords(c.v), me) < 12.f + vehicles::reachOf(c.key));
         const bool isFar = c.placed && c.in.empty() && !c.wrecked && !(inWorld && same(c.v, mine)) && game::dist(inWorld ? game::coords(c.v) : c.at, me) > 200.f;
-        s += util::fmt("%s{\"i\":%zu,\"name\":%s,\"model\":%s,\"key\":\"%016llx\",\"where\":%s,\"in\":%s,\"wrecked\":%d,\"claim\":%lld,\"sells\":%lld,\"papers\":%d,\"kind\":%d,\"near\":%d,\"far\":%d}", i ? "," : "", i,
+        s += util::fmt("%s{\"i\":%zu,\"name\":%s,\"model\":%s,\"key\":\"%016llx\",\"where\":%s,\"in\":%s,\"wrecked\":%d,\"claim\":%lld,\"sells\":%lld,\"papers\":%d,\"papersFee\":%lld,\"kind\":%d,\"near\":%d,\"far\":%d,\"tune\":%s}", i ? "," : "", i,
                        phone::js(c.name).c_str(), phone::js(modelName(c.key)).c_str(), (unsigned long long)c.key,
                        phone::js(whereText(c)).c_str(), phone::js(c.in).c_str(), c.wrecked ? 1 : 0, (long long)claimFee(c),
-                       (long long)sellsFor(c), c.paid > 0 ? 1 : 0, kindOf(c), isNear ? 1 : 0, isFar ? 1 : 0);
+                       (long long)sellsFor(c), c.paid > 0 ? 1 : 0, (long long)papersFee(c), kindOf(c), isNear ? 1 : 0, isFar ? 1 : 0,
+                       kindOf(c) == 0 ? util::fmt("[%d,%d,%d,%d]", c.tune[0], c.tune[1], c.tune[2], c.tune[3]).c_str() : "null");
+    }
+    s += "],\"tunes\":[";  // the workshop's list
+    for (const Tune& t : kTunes) {
+        s += util::fmt("%s{\"id\":\"%s\",\"name\":\"%s\",\"steps\":[", &t == kTunes ? "" : ",", t.id, t.name);
+        for (int k = 0; k < t.most; ++k) s += util::fmt("%s[%lld,%s]", k ? "," : "", (long long)t.cost[k], phone::js(t.what[k]).c_str());
+        s += "]}";
     }
     return s + "]";
 }
@@ -1213,6 +1399,42 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         if (i < 0) return "That car isn't in your garage any more";
         sell(i);
         return "Selling " + g_cars[size_t(i)].name;
+    }
+    if (act == "papers") {
+        const int i = carFor(id);
+        if (i < 0) return "That car isn't in your garage any more";
+        const std::string no = homes::cantAfford(papersFee(g_cars[size_t(i)]));
+        if (!no.empty()) return no;
+        buyPapers(i);
+        return "Papers for " + g_cars[size_t(i)].name;
+    }
+    if (act == "tune") {  // "<place>:<model>:<engine, brakes, tires or body>" (v1.21)
+        const int i = carFor(id);
+        if (i < 0) return "That car isn't in your garage any more";
+        const Car& c = g_cars[size_t(i)];
+        const std::string what = id.substr(id.rfind(':') + 1);
+        size_t k = 0;
+        while (k < 4 && what != kTunes[k].id) ++k;
+        if (k == 4 || kindOf(g_cars[size_t(i)]) != 0) return "The workshop does road cars only";
+        if (c.wrecked) return c.name + " is wrecked: claim it on insurance first";
+        const bool here = c.v.valid() && game::exists(c.v) && (same(c.v, game::vehicle()) || game::dist(game::coords(c.v), game::coords(game::me())) < 12.f + vehicles::reachOf(c.key));
+        if (c.in.empty() && !here) return "Stand beside it, or keep it in a garage of yours";
+        if (c.tune[k] >= kTunes[k].most) return "It has that already";
+        const int64_t cost = kTunes[k].cost[c.tune[k]];
+        const std::string no = homes::cantAfford(cost);
+        if (!no.empty()) return no;
+        jobs::post("workshop", [i, k, key = c.key, was = c.tune[k], cost] {
+            if (i >= int(g_cars.size()) || g_cars[size_t(i)].key != key || g_cars[size_t(i)].tune[k] != was) return;
+            std::string how;
+            if (!homes::charge(cost, &how)) return util::notify("%s", how.c_str());
+            Car& car = g_cars[size_t(i)];
+            ++car.tune[k];
+            save();
+            phone::touch();
+            util::log("garage: workshop: %s: %s %d for %lld (%s)", car.name.c_str(), kTunes[k].id, car.tune[k], (long long)cost, how.c_str());
+            util::notify("%s: %s fitted (%s, %s)", car.name.c_str(), kTunes[k].name, homes::moneyText(cost).c_str(), how.c_str());
+        });
+        return std::string("Working on the ") + util::lower(kTunes[k].name);
     }
     if (act == "claim") {
         const int i = carFor(id);

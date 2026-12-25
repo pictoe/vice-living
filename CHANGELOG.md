@@ -2,6 +2,71 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.21: Originals, motels, a partner at home and a bigger furniture shop
+
+### New: Originals, clothes no store has
+
+- **Nine pieces to start with** in the Boutique, five for Jason and four for Lucia: varsity jackets, high tops, a polo, jeans and a tee. They are items of their own: nothing in the game is replaced to get them. Buy them on the phone, put them on and take them off there or at home. They stay on when you load, switch characters or reload the mod.
+- **Make your own clothes.** Drop a folder with a small text file and your PNG pictures into `ViceLiving\clothes` and the piece is in the shop. MAKE-YOUR-OWN-CLOTHES.md shows how.
+- **A fitting room.** "Try It On" puts a piece on you right where you stand: left and right for the next one, up and down for another kind, Enter or A to buy. Leave, and you wear what you came in.
+
+### New: a furniture shop twice the size
+
+- **Nearly 4,000 pieces in 19 departments,** sorted by what they are. One sofa is one entry with its colors on the page, not ten entries, and pictures and posters are a wall you look over.
+- **See It in the Room** sets a piece down in front of you before you pay, with its front to you. Lamps and shelves hang on the wall or the ceiling.
+- **New pictures** of every piece, pet and coat: furniture on a plain background, dogs sitting up for theirs.
+
+### New: living together
+
+- **Jason or Lucia can live with you.** Ask the one you aren't playing to move into a home of yours. They sleep at night, are in the kitchen in the morning, out in the day, and in the evening they watch TV, read or have a drink on the sofa. No bed in the house? Then they sleep on the sofa.
+- **Meet Up at Home** has them wait for you there, whatever the hour. Press E or D-pad right at them for a moment together, hold it to take them along.
+
+### New: motels
+
+- **Five rooms at three motels:** the Easy Inn in Port Gellhorn, the Big Day in Ambrosia and the Sunlite in Ocean Beach. Press E or D-pad right at a room's door for a night, hold it for a week at the price of five nights. The real door opens and you can use what's in the room. Checkout is at 11:00, and the front desk texts you before.
+
+### New: more to do with what you own
+
+- **Go Home** is the first thing in Real Estate: one press to any home of yours.
+- **House prices are yours to set,** from 10% to 500%, and so is what you get back when you sell. They are in Books and Loans.
+- **A workshop** for cars you own: engine, brakes, bulletproof tires and a stronger body.
+- **Pets have coats.** Choose one when you buy, or go to the groomer later. A pet keeps its coat now; before, it could come back in another. Move a pet to any home of yours from the phone.
+- **Every app has its own color,** so you see at a glance where you are.
+
+### Installing
+
+- **Install.cmd finds your game itself,** refuses a wrong folder, and ends with a plain list when something is missing that would keep the mod from running. It writes `install-report.txt`, which is what to attach to an issue. It takes seconds now instead of minutes.
+- **More than 32 VISE scripts** used to mean no phone apps at all, because VISE runs none of them then. The installer makes room in `vise.ini`.
+- **It tells you about a newer version** and can get it for you, checked against the release's checksums.
+- **Your homes, cars and outfits are backed up** to Documents\Vice Living\backup, once a day when you play and before every install. With a new runner in a new folder, the installer offers to bring them along.
+- **Uninstall.cmd** takes the mod out and leaves what you own.
+- **It knows which runners and VISE versions we have played with** and says so when yours isn't one. It warns about VISE 0.9.0, about a folder that mixes two VODKA versions, and when the launcher starts the game from another folder.
+
+### Changed
+
+- **Rearrange House always shows your house.** In ordinary houses it began above the ceiling, where only the yard was drawn. It begins in the room you're in and stays in the rooms.
+- **The guards at a home you own work for you** (issue #16): they no longer mind you, and they go after whoever attacks you. At a home that's for sale they let you look around.
+- **Restocking a business** works from anywhere around the building. A new business has no break-ins, bad reviews or inspections for its first three nights.
+- **Mod shop work stays on your car,** also when you leave it on the street. A car you leave with Go There waits where you left it.
+- **The phone tells you how it went** right after buying, selling or bringing a car, and the button you pressed stays the one that's picked.
+
+### Fixed
+
+- **A home full of poison gas.** House 4, Capri is where the game keeps its Fumigation House, and going in could kill you. It isn't for sale any more. If you own it, a message tells you, and selling it gives back all you paid.
+- **Furniture you place faces you.** Rearrange House used to show you the back of every sofa and shelf first.
+- **The map of homes for sale** no longer shows homes that aren't.
+- **The front door** (issues #13 and #16): you come in and go out by it, not on the roof or behind the house, in all the big mansions and the houseboat too. Glass doors that the game never opens let you step through with E.
+- **Missions** (issue #17): during the game's own missions Vice Living leaves the wanted level, the guards and where you wake up alone. A mission could stand still before.
+- **Cars you paid for** (issue #15) aren't stolen ones to the police any more, and the game's own mod shops take them. Older ones can get their papers in the Cars app.
+- **The apps come back** after you switch characters (issue #14).
+- **"Show on the Map"** (issue #13) can be found now: the place is in the map's own list, under Vice Living.
+- **Arriving somewhere,** the camera looks ahead with you instead of back at your face.
+- **People who turn up in your home** a little later than the rest are out of your way too.
+- **Our prompts** no longer stay on the screen over the pause menu.
+- **Homes laid out the wrong way round.** In a new install the mod could learn a home's floor plan mirrored and keep it: half a room counted as outside, and the front door, safe and seats sat in the wrong places. A home that was already wrong in your game puts itself right.
+- **The game closing by itself** when a phone message or a corner notice came close to a trip. The game wrote to a piece of its own interface that was already gone. Vice Living closes that hole when it starts (`ui_guard=0` in homes.ini leaves the game as it is).
+- **Jason or Lucia without a head.** After trying faces in the Character Creator and going back to their own, or after taking the creator out, a restart could leave them with hair, eyes and teeth only. Their own head comes back by itself within a few seconds of loading.
+
 ## v1.20: needs, parties and phone messages
 
 ### New: needs

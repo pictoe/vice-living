@@ -16,7 +16,7 @@ namespace {
 enum Need { Food, Sleep, Hygiene, Fun, kNeeds };
 struct Info { const char* key; const char* label; double hours; const char* low; };
 const Info kInfo[kNeeds] = {  // hours: how many of the game's hours from full to empty (an hour is two real minutes)
-    {"food", "Food", 30, "Getting hungry. A fridge or a cooker at home sorts that out."},
+    {"food", "Food", 30, "Getting hungry. A fridge or a stove at home sorts that out."},
     {"sleep", "Sleep", 40, "Getting tired. A night in a bed at home sorts that out."},
     {"hygiene", "Hygiene", 48, "Time to freshen up. A shower or a bath at home sorts that out."},
     {"fun", "Fun", 48, "Getting bored. Work out, pet your pet or put your feet up at home."},

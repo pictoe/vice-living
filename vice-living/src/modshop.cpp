@@ -10,6 +10,7 @@
 // take-off natives, and the first-livery quirk. Real Garages VI's Rafi's Garage (korpsicle, MIT) showed the shape of it:
 // a part on the car while it's highlighted, and leaving puts back what wasn't bought.
 #include "kerosene.h"
+#include "parts.h"
 
 #include <algorithm>
 #include <cmath>
@@ -239,8 +240,7 @@ void faceIt() {
 // Worker fiber, one at a time: puts on the part to show (g_want), or the vehicle back as bought, until it shows what's wanted.
 void work() {
     if (g_working) return;
-    g_working = true;
-    jobs::post("Mod Shop", [] {
+    jobs::post("Mod Shop", [mark = parts::held(g_working)] {
         for (int k = 0; k < 20; ++k) {
             const uint32_t want = g_open ? g_want : 0;
             if (want == g_showing || !game::exists(g_v)) break;
@@ -257,7 +257,6 @@ void work() {
             g_showing = want;
         }
         if (!game::exists(g_v)) g_showing = 0;
-        g_working = false;
     });
 }
 

@@ -59,6 +59,7 @@ namespace util {
 bool memReadable(uint64_t p, size_t n);
 std::string fmt(const char* f, ...);
 void notify(const char* f, ...);  // corner notification (skipped in clean recording mode) + one log line
+extern void (*g_onNotify)(const char* text);  // also told each one (Vice Living's phone shows it on its page)
 void toast(const char* f, ...);   // corner notification only: for when the same event already has its own log line
 void log(const char* f, ...);     // ViceHook.log, prefixed "[Kerosene]"
 std::string upper(std::string s);
@@ -180,6 +181,7 @@ bool busy();
 size_t queued();  // jobs waiting (not the one running)
 const char* current();
 void workerMain();  // script entry of the worker fiber
+extern void (*g_run)(const std::string& label, const std::function<void()>& fn);  // how a job is run, when a standalone mod guards its own
 }  // namespace jobs
 
 // ============================================================================================

@@ -18,7 +18,7 @@ namespace biz { bool ownedNear(const Vector3& p, float r); int placeOfDoor(const
 
 namespace doors {
 namespace {
-constexpr uint64_t kTable = 0x7C22880, kObjPool = 0xABBE2E8, kVehPool = 0xABBE8C8;  // (vehicle pool: VISE's notes)
+constexpr uint64_t kTable = 0x7C22880, kObjPool = 0xABBE2E8, kVehPool = 0xABBE8C8, kPedPool = 0xABB6918;  // (vehicle pool: VISE's notes; people: as metaped.cpp has it)
 constexpr uint64_t REQUEST_DOOR_FLAGS = 0x395269F19E3F424Eull, SET_DOOR_OPEN_RATIO = 0xD86113579EC79365ull;
 
 template <class T> bool rd(uint64_t p, T* out) {
@@ -59,6 +59,7 @@ bool peek(uint64_t addr, void* out, size_t n) {
 }
 std::vector<PoolVeh> poolVehicles() { return poolOf(kVehPool); }
 std::vector<PoolVeh> poolObjects() { return poolOf(kObjPool); }
+std::vector<PoolVeh> poolPeds() { return poolOf(kPedPool); }
 std::vector<PoolVeh> poolOf(uint64_t at) {
     std::vector<PoolVeh> out;
     if (!getGameBase()) return out;
@@ -167,6 +168,12 @@ void tick(double now) {
     }
 }
 
+// A door of your home that the game keeps shut for good, unlocked or not (0x00200000: Mansion 1's glass doors to its pool, issue #16).
+bool stuckDoor(const Vector3& me, Vector3* at) {
+    for (const Door& d : around(me, 2.2f))
+        if ((d.flags & 0x01200000u) == 0x01200000u && !(d.flags & 1u) && homes::doorIsYours(d.at)) { *at = d.at; return true; }
+    return false;
+}
 // A business door you stand at: tap locks or unlocks the whole place; hold starts or ends a delivery shift (v1.17).
 bool bizDoorSpot(const Vector3& me, Vector3* at, std::string* label, std::string* tap, std::string* hold, int* place) {
     for (const Door& d : around(me, 2.5f)) {

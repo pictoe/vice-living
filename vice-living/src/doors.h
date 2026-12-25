@@ -24,4 +24,5 @@ struct PoolVeh { uint32_t slot = 0; uint64_t model = 0, addr = 0; Vector3 at{}; 
 bool peek(uint64_t addr, void* out, size_t n);  // a safe read of the game's memory (tests)
 std::vector<PoolVeh> poolVehicles();
 std::vector<PoolVeh> poolObjects();  // the same for the object pool (tests, issue #9d: things with no collision too)
+std::vector<PoolVeh> poolPeds();     // everybody, dead ones too
 }  // namespace doors

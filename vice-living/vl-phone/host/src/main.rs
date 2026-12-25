@@ -59,6 +59,7 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const FILES: &[(&str, &str, bool)] = &[
     ("catalog", "catalog.json", false),
     ("results", "results.json", false),
+    ("furniture", "furniture.json", false),
     ("clothes", "clothes.json", false),
     ("pets", "pets.json", false),
     ("modshop", "modshop.json", false),
@@ -709,6 +710,7 @@ fn done_capture(bytes: Option<Vec<u8>>) {
     let Some((dir, name, bytes, seq)) = next else { return };
     if let Err(e) = write_atomic(&dir, &name, &bytes) {
         log(format!("cannot write a frame: {e}"));
+        with_host(|h| h.last_hash = 0); // or the same picture would never be tried again
         return;
     }
     if seq > FRAMES_KEPT {

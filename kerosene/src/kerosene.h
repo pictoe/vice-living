@@ -770,6 +770,7 @@ void wearOutfit(const std::string& list, const std::string& what);  // the list'
 std::string outfitClothes(const std::string& list);  // the clothes of such a list, sorted (to tell two outfits apart)
 // Spawn by Hash (0.12.0): any piece by its item hash.
 int itemKind(uint32_t id);                    // 1 catalog piece, 2 Extra Pieces, 0 unknown to Kerosene (the game may still have it)
+void addPiece(uint32_t item, uint32_t like, bool male, const std::string& label, const std::string& group);  // a piece another mod put into the game's item list (Vice Living's own clothes): dressed by its key
 std::string itemLabel(uint32_t id);           // its name, "" when Kerosene doesn't know it
 std::string itemGroup(uint32_t id);           // its category ("Eyewear"), "" when unknown
 void wearItem(const Ped& p, uint32_t id);     // Jason / Lucia you control: their wardrobe; anyone else: their live look (posts the job)
