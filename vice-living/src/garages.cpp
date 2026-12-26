@@ -13,6 +13,7 @@
 #include "parts.h"
 #include "labels.h"
 #include "doors.h"
+#include "bar.h"
 #include <map>
 
 #include <algorithm>
@@ -471,9 +472,7 @@ bool frame(double now) {
     const bool acts = g_here.what == Offer::Park || g_here.what == Offer::ParkInside || g_here.what == Offer::TakeOut;
     std::string line = acts ? homes::useKey() + ":  " + tap : tap;
     if (!hold.empty()) line += "      Hold " + homes::useKey() + ":  " + hold;
-    const float w = std::clamp(float(line.size()) * 0.0056f + 0.04f, 0.50f, 0.96f);  // as wide as the line
-    drawRect(0.5f - w / 2, 0.76f, w, 0.045f, 0x000000A0);
-    drawText(line.c_str(), 0.5f, 0.769f, 0.022f, 0xFFFFFFFF, 1);
+    bar::line(line, 0.76f, 0.022f, 0.045f, 0.50f);
     return true;
 }
 void use(bool tap, bool hold) {

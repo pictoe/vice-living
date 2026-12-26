@@ -200,6 +200,7 @@ void tell(const std::string& from, const std::string& plain, const std::string& 
     if (first) g_notes.push_front(std::move(note));
     else g_notes.push_back(std::move(note));
 }
+bool phoneHere() { return g_notesOn; }  // the phone's script is there and answers (welcome.cpp)
 int64_t balance() { return g_linked ? g_balance : -1; }
 std::string who() { return g_who; }
 bool allIncome() { g_loaded = false, load(); return util::lower(g_ini.get("income", "buckme")) == "bank"; }  // read again: edited by hand

@@ -1,0 +1,5 @@
+# Beds and benches that are part of a building (there's no object for them): layout|bed or seat|x|y|its top above the living room's floor|
+# degrees in the layout: the way you face on a seat, the way a bed's head end points|where you stand x|y|name
+int_trl_1_gfa_bespoke|bed|0.05|-4.85|0.62|90|0.20|-3.40|Bed
+int_trl_1_gfa_bespoke|seat|-0.82|3.30|0.45|-90|-0.25|2.50|Bench
+int_trl_1_gfa_bespoke|seat|0.66|3.25|0.45|90|0.20|2.45|Bench

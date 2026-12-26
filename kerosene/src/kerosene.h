@@ -766,11 +766,11 @@ void testAdd(const std::string& file);  // lab: addlist
 bool clothesOrHair(uint32_t id);  // a wardrobe item that is clothing, an accessory or a hairstyle (not makeup, nails, a colour)
 void testOutfit(int n);      // lab: Wardrobe > Outfits > Wear Outfit N
 std::string outfitNow();     // what the lead you are wears, as a saved outfit's list ("" if unreadable)
-void wearOutfit(const std::string& list, const std::string& what);  // the list's clothes 1:1, body / face / hair as they are now (posts the job)
+bool wearOutfit(const std::string& list, const std::string& what);  // the list's clothes 1:1, body / face / hair as they are now (posts the job)
 std::string outfitClothes(const std::string& list);  // the clothes of such a list, sorted (to tell two outfits apart)
 // Spawn by Hash (0.12.0): any piece by its item hash.
 int itemKind(uint32_t id);                    // 1 catalog piece, 2 Extra Pieces, 0 unknown to Kerosene (the game may still have it)
-void addPiece(uint32_t item, uint32_t like, bool male, const std::string& label, const std::string& group);  // a piece another mod put into the game's item list (Vice Living's own clothes): dressed by its key
+void addPiece(uint32_t item, uint32_t like, bool male, const std::string& label, const std::string& group, uint32_t pack = 0);  // a piece another mod put into the game's item list (Vice Living's own clothes): dressed by its key
 std::string itemLabel(uint32_t id);           // its name, "" when Kerosene doesn't know it
 std::string itemGroup(uint32_t id);           // its category ("Eyewear"), "" when unknown
 void wearItem(const Ped& p, uint32_t id);     // Jason / Lucia you control: their wardrobe; anyone else: their live look (posts the job)
@@ -778,8 +778,43 @@ void takeOffItem(const Ped& p, uint32_t id);  // the same, off
 std::vector<std::pair<uint32_t, std::string>> findItems(const std::string& text, size_t most);  // by name: every word
 bool isStoryCharacter(const Ped& p);      // p is Jason or Lucia (the Wardrobe's own test)
 void wearOn(const Ped& p, uint32_t id);   // one catalog piece onto any ped's live look (posts the job)
-bool wearOnNow(const Ped& p, uint32_t id);    // the same, now and quietly (worker fiber; Vice Living's photo studio)
+struct BodyItem { uint32_t id = 0; std::string kind, name; int gender = 0; bool body[2] = {false, false}; };
+std::vector<BodyItem> bodyItems();            // hair, colours, beards, make-up, nails, tattoos: the game's own, and which bodies (key gender) each has a version for
+bool sharesPlace(uint32_t a, uint32_t b);     // both sit on the same part of the body
+bool samePlace(uint32_t a, uint32_t b);       // a goes where b sits (a dress: the top and the trousers)
+void hiddenLeftOver();                            // Vice Living: at the start: whoever a reload left out of sight is seen again
+bool wearOnNow(const Ped& p, uint32_t id, bool chosen = false);    // the same, now and quietly (worker fiber; Vice Living's photo studio)
 bool takeOffNow(const Ped& p, uint32_t id);   // that piece off again (worker fiber)
+bool markNow(uint32_t id);  // (v1.22, in a job) a wardrobe piece that's on already counts as worn in the wardrobe; the body isn't touched
+// Vice Living: nobody is left half dressed. bares: what `worn` covers now (1 the top half, 2 the legs) and wouldn't be with `set` on
+// (underwear only counts when it's in the set); together: `ids` without those that push each other off, in the order they go on.
+int bares(const std::vector<uint32_t>& worn, const std::vector<uint32_t>& set);
+std::vector<uint32_t> together(const std::vector<uint32_t>& ids);
+std::vector<uint32_t> wornNow(const Ped& p);
+// While one of these lives, p is out of sight for as long as a half that was covered isn't (the game takes a dress off before the new
+// things are on). `set`: what's going on; underwear counts when it's in there.
+struct Modest {
+    Modest(const Ped& p, std::vector<uint32_t> set);
+    Modest(const Ped& p, std::vector<uint32_t> set, std::vector<uint32_t> came);  // came: what they had on before (the fitting room): that decides what has to be covered
+    ~Modest();
+    int bare() const;                 // the halves that were covered and aren't
+    bool settle(bool spares = true);  // worker fiber, at the end: until they're covered again; else with something of theirs. False: still bare
+    Ped p{};
+    std::vector<uint32_t> set, came;
+    int need = 0;
+};
+void modestFrame();                           // every frame
+bool underwear(uint32_t id);                  // a bra, briefs, a bikini
+bool changing();                              // one of them lives
+int coverOf(const std::vector<uint32_t>& ids, bool under);  // the halves these cover; under: underwear and leggings count too
+int coveredNow(const Ped& p);                 // 1 the top half, 2 the legs, by something that isn't underwear
+bool coverFor(const Ped& p, const std::vector<uint32_t>& set);  // the same for a whole look
+bool coverRest(const Ped& p, uint32_t id);    // worker fiber: before id goes on: something of theirs for the half it would leave bare. False: there's nothing
+bool coverWithout(const Ped& p, uint32_t id, const std::vector<uint32_t>& back);  // the same before id comes off and `back` goes on
+bool offSafely(const Ped& p, uint32_t id, const std::vector<uint32_t>& chosen);  // worker fiber: off, unless it's what covers them
+void keepCovered(const Ped& p);               // worker fiber: the wardrobe's own list covers what's covered now (it's what they wear after a load)
+void unmarkNow(uint32_t id);                  // Vice Living: not worn any more in the wardrobe either (worker fiber): a tattoo came back with the next switch
+void underNow(uint32_t id);  // what a piece of ours lies over still counts as worn in the wardrobe
 bool stripNow(const Ped& p);                  // every piece off that comes off (worker fiber)
 bool isOnNow(const Ped& p, uint32_t id);      // that piece is on p now (worker fiber)
 void testRemove(uint32_t id);  // the menu's take-off path (simulator)

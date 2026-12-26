@@ -11,6 +11,7 @@ void job(const std::string& label, const std::function<void()>& fn);            
 // and each would be made a second time inside the first. made() notes one, clearMade() takes away those of before the reload.
 // hid: somebody of the game's we hid while you're home, shown again instead.
 void made(uint64_t a, uint64_t b, uint64_t model, bool hid = false);
+void moved(uint64_t a, uint64_t b, uint64_t model, const Vector3& was);  // one of the game's own, put out of the way: WAS is where it goes back to
 void clearMade();
 std::string lab(const std::string& sub, const std::string& arg);                  // "part", "part fault NAME"
 // Done however the job ends, a fault included: `parts::End done{[] { g_working = false; }};` at its top.

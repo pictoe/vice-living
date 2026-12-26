@@ -133,11 +133,13 @@ void dress(const Ped& e, char who) {
     }
     if (want.empty()) return util::log("livein: what %s wears couldn't be read: they come as they are", who == 'M' ? "Jason" : "Lucia");
     int on = 0;
+    wardrobe::Modest modest(e, want);
     for (uint32_t id : want) if (wardrobe::isOnNow(e, id) || wardrobe::wearOnNow(e, id)) ++on;
     v.clear();
     if (metaped::worn(e, &v))
         for (const metaped::Worn& p : v)
             if (p.item && metaped::listable(p.cat) && !metaped::hair(p.cat) && !metaped::covers(p.cat) && std::find(want.begin(), want.end(), p.item) == want.end()) wardrobe::takeOffNow(e, p.item);
+    modest.settle(false);
     util::log("livein: dressed: %d of %zu pieces on (%s)", on, want.size(), fromBody ? "from their body" : "from their wardrobe");
 }
 const Spot* placeFor(Plan p) {  // the best place for it, else a place on the floor

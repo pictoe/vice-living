@@ -28,7 +28,7 @@ local D = require("ui_kit_draw")
 local N = vise.native
 local phone = vise.gameui.phone
 
-local VERSION = "1.21"
+local VERSION = "1.22"
 local W, H = 690, 1206
 local RT_FORMAT = 28 -- what Palmshift and vise-trailer allocate with
 local FRAME_COUNT = "0x030EFF3E882056A7" -- MISC::GET_FRAME_COUNT: stands still while the game is paused
@@ -50,6 +50,8 @@ local BLOCK = {
 	0xAD7FCC5B, 0x1AF81D9E, 0xA65EBAB4, 0x65F9EC5B, 0x82A9B758, 0xDEB34313,
 	0x43DBF61F, 0x37933367, 0xC7B5340A, 0x308588E6, 0x22A3B800, 0x156F7119,
 	0xD596CFB0, 0x771D6E13, 0x7C0162C0, 0x4CF871D0,
+	-- the X button and, on foot, Space: they opened the game's Reminders behind our app (25 Dec; menu option, frontend X, script X)
+	0xFBD7B3E6, 0x6DB8C62F, 0xA4DB0458,
 }
 -- One button, every way it comes in: the pad, and keys. R is the phone's own Back key (its hint says EXIT R).
 local BUTTONS = {
@@ -57,6 +59,7 @@ local BUTTONS = {
 	{ b = "down", pad = "DPAD_DOWN", keys = { "DOWN" }, rep = true },
 	{ b = "left", pad = "DPAD_LEFT", keys = { "LEFT" }, rep = true },
 	{ b = "right", pad = "DPAD_RIGHT", keys = { "RIGHT" }, rep = true },
+	-- Space also in a car: with the phone up it doesn't pull the handbrake, it's the game's own Select there (tried 25 Dec)
 	{ b = "a", pad = "A", keys = { "RETURN", "SPACE" } },
 	{ b = "b", pad = "B", keys = { "R", "BACKSPACE", "CONTROL", "CTRL" } },
 	{ b = "x", pad = "X", keys = {} },

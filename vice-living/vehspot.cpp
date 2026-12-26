@@ -165,7 +165,9 @@ bool roofed(float x, float y, float z) {
 // before ahead of you, for when you're moving). On the Road: the road slots first. Its height: the ground there plus
 // the model's own base height, when that ground is on your level. False when nothing nearby is clear: a crowded spot
 // makes nothing rather than an overlap.
-bool findSpot(const Footprint& fp, bool sideFirst, Spot* out) {
+bool wet(float x, float y, float gz);  // below
+bool waterZ(float x, float y, float hint, float* out);
+bool findSpot(const Footprint& fp, bool sideFirst, Spot* out, bool orRoad = false) {
     g_onRoad = false;
     Ped me = game::me();
     if (!game::exists(me)) return false;
@@ -227,6 +229,8 @@ bool findSpot(const Footprint& fp, bool sideFirst, Spot* out) {
         float gz = 0.f;
         const bool found = game::groundZ(game::vec(x, y, 0.f), &gz);
         if (found && gz > baseZ + 2.5f) continue;
+        // never into the water (2026-12-26: off a pier the "ground" is the sea bed, and the car sank)
+        if (float w; found ? wet(x, y, gz) : waterZ(x, y, baseZ, &w) && w > baseZ - 12.f) continue;
         const int rank = !found ? 1 : gz > baseZ - 2.5f ? 0 : 2;
         if (rank >= bestRank) continue;
         const float ground = rank == 0 ? gz : baseZ;
@@ -236,6 +240,12 @@ bool findSpot(const Footprint& fp, bool sideFirst, Spot* out) {
         bestRank = rank;
         if (rank == 0) break;
     }
+    if (orRoad && bestRank > 0)  // nothing level beside you (a pier, a slope): the nearest road
+        for (const Spot& s : roadSlots(rp, rh, fp, 120.f)) {
+            if (wet(s.pos.x, s.pos.y, s.ground) || !clear(Box{s.pos.x, s.pos.y, s.ground + fp.bottom, s.heading, fp.halfLen, fp.halfWid}, obs)) continue;
+            *out = s;
+            return true;
+        }
     return bestRank < 3;
 }
 
@@ -501,6 +511,12 @@ float halfLength(const Vehicle& v) { return footprint(game::modelOf(v)).halfLen;
 bool spotFor(uint64_t key, Vector3* pos, float* heading) {
     Spot s;
     if (!findSpot(footprint(key), false, &s)) return false;
+    *pos = s.pos, *heading = s.heading;
+    return true;
+}
+bool spotOrRoad(uint64_t key, Vector3* pos, float* heading) {  // (v1.22) where nothing beside you is level, a road near you
+    Spot s;
+    if (!findSpot(footprint(key), false, &s, true)) return false;
     *pos = s.pos, *heading = s.heading;
     return true;
 }

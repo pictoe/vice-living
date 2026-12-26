@@ -118,6 +118,11 @@ async function tryOn(id) {  // the fitting room: on you, before you pay
   await ask('clothes', 'try', id, 'One moment');
   phone.close();
 }
+async function tryLook(ids) {
+  for (let k = 0; busy && k < 40; k++) await new Promise((r) => setTimeout(r, 150));  // (the first look round is still under way)
+  await ask('clothes', 'trylook', ids, 'One moment');
+  phone.close();
+}
 async function startRearrange() {
   await ask('homes', 'rearrange', 'x', 'Starting');
   phone.close();
@@ -150,15 +155,24 @@ function card(o) {
     <div class="tx"><div class="t">${esc(o.title)}</div>${o.price ? `<div class="p">${esc(o.price)}</div>` : ''}<div class="l">${esc(o.line || '')}</div></div>
     ${o.badge ? `<span class="bd">${esc(o.badge)}</span>` : ''}</a>`;
 }
+// A color by its name, behind a picture that isn't there (v1.22): some pieces have none, and ten tiles with the same letter say nothing.
+// Neon Pink isn't here: the game gives that name to pieces of any color.
+const DYES = { black: '#17171a', white: '#f2f2f0', gray: '#8b8b8e', 'light gray': '#c4c4c6', 'ash gray': '#a3a4a2', 'deep gray': '#3f4043', 'dark gray': '#3f4043', silver: '#c0c2c6', 'dark slate': '#36434b',
+  cream: '#efe6cf', 'light beige': '#e0d3b8', sandstone: '#c9ae86', tan: '#c39b6b', camel: '#b98a50', brown: '#6b4629', taupe: '#8a7a6a', 'warm taupe': '#9b8570', 'dark taupe': '#574b41', gold: '#c9a13c',
+  mustard: '#c99a1f', yellow: '#f0cd35', 'golden yellow': '#f2b92c', apricot: '#f4b184', orange: '#ee7f27', 'neon orange': '#ff6a1a', coral: '#f3715f', red: '#cc2b2b', 'blood red': '#a11219', 'dark red': '#7d1219',
+  burgundy: '#611428', pink: '#f09ab8', 'hot pink': '#ec3d8f', lilac: '#bba0d8', purple: '#6c3f9c', navy: '#1b2547', 'dark blue': '#1f3568', blue: '#2f62c0', 'dusty blue': '#6985a8', 'light blue': '#a3c7e8', 'pale blue': '#b7d3e6',
+  aqua: '#3fc3c9', teal: '#1f7f82', 'bright teal': '#14a9a6', 'dark teal': '#114e52', mint: '#a7e0c4', 'light green': '#9fd08a', green: '#3c8f45', 'emerald green': '#12805a', 'forest green': '#22532f', 'deep green': '#173f2a',
+  'dark green': '#173f2a', olive: '#6c6d35', 'dark olive': '#444726', 'gray olive': '#7c7d64', 'light sage': '#bcc9ac', 'sage gray': '#94a08a' };
+const dye = (name) => DYES[String(name || '').replace(/^.*\(|\)$/g, '').replace(/ #\d+$/, '').toLowerCase()] || '';
 // A tile (v1.21): the picture first, then a name and a line. Two across, or three for things you know by their picture.
 function tile(o) {
-  return `<a class="tile${o.on ? ' on' : ''}" href="${o.href}"${o.act ? ` onclick="${o.act}"` : ''}><div class="ph">${o.photo ? `<img loading="lazy" src="${esc(o.photo)}" onerror="this.remove()">` : ''}<span>${esc(o.mark || (o.title || '?')[0])}</span></div>` +
+  return `<a class="tile${o.on ? ' on' : ''}" href="${o.href}"${o.act ? ` onclick="${o.act}"` : ''}><div class="ph"${o.dye ? ` style="background:${o.dye}"` : ''}>${o.photo ? `<img loading="lazy" src="${esc(o.photo)}" onerror="this.remove()">` : ''}<span>${o.dye ? '' : esc(o.mark || (o.title || '?')[0])}</span></div>` +
     (o.title && !o.bare ? `<div class="t">${esc(o.title)}</div>` : '') + (o.line ? `<div class="l">${o.price ? `<b>${esc(o.price)}</b> ` : ''}${esc(o.line)}</div>` : o.price ? `<div class="l"><b>${esc(o.price)}</b></div>` : '') + '</a>';
 }
 // A piece's colours, on its page: choosing one shows that piece in this page's place (Back still goes to the list). The one on
 // show is marked, and keeps the highlight after a choice; opened from a list, the page starts on its main button.
 let picked = '';
-const swatches = (list, on, id, label) => tiles(list.map((y) => tile({ href: '#' + id(y), act: `event.preventDefault(); picked = '#${id(y)}'; location.replace(picked)`, photo: APP.photos + (y.i || y.id) + '.jpg', title: label(y), bare: true, on: y === on })), 'swatches');
+const swatches = (list, on, id, label) => tiles(list.map((y, k) => tile({ dye: dye(label(y)), mark: k + 1, href: '#' + id(y), act: `event.preventDefault(); picked = '#${id(y)}'; location.replace(picked)`, photo: y.i ? pic1(y) : APP.photos + y.id + '.jpg', title: label(y), bare: true, on: y === on })), 'swatches');
 const tiles = (list, cls = '') => `<div class="tiles ${cls}">${list.join('')}</div>`;
 // A list of yours with nothing in it: what comes here, and the way to it
 const none = (text, go) => `<div class="empty">${text}</div>` + btn(go || 'See What\'s for Sale', 'history.back()');
@@ -284,7 +298,12 @@ function booksView(h) {
   }
   if (h[1] === 'mode') return page('Economy', `<div class="price">${MODES[e.mode][0]}</div><div class="line">${MODES[e.mode][1]}</div><div class="sec">Change it</div>` +
     [0, 1, 2].filter((k) => k !== e.mode).map((k) => `<div class="note">${MODES[k][1]}</div>` +
-      btn('Switch to ' + MODES[k][0], `confirm2(this, () => ask('eco','mode${k}','','Changing the economy'), 'Press again to switch')`, 'sv-outline')).join(''));
+      btn('Switch to ' + MODES[k][0], `confirm2(this, () => ask('eco','mode${k}','','Changing the economy'), 'Press again to switch')`, 'sv-outline')).join('') +
+    '<div class="sec">Fresh Start</div>' + (e.fresh
+      ? `<div class="note">You're living on what you earn. ${e.aside > 0 ? money(e.aside) + ' is put aside for you' : 'You had nothing to put aside'}${C.savings > 0 ? ', and your savings wait too' : ''}. Ending it brings all of it back; the economy and needs stay as they are.</div>` +
+        btn(e.aside > 0 ? 'Take My Money Back' : 'End the Fresh Start', `confirm2(this, () => ask('eco','freshend','','Getting it'), 'Press again to end it')`, 'sv-outline')
+      : `<div class="note">Start over with $500, a hard economy and needs on. The rest of your cash and BuckMe is put aside, and you can take it back any time. Until then your savings${C.leonida >= 0 ? ' and your bank account' : ''} can't be spent in these apps. What you own stays yours.</div>` +
+        btn('Start Fresh', `confirm2(this, () => ask('eco','fresh','','Putting your money aside'), 'Press again to start')`, 'sv-outline')));
   // What homes cost and sell for (v1.21): ten at a time, or back to the usual.
   if (h[1] === 'homeprices') {
     const set = (name, v, usual, lo, hi, k, text) => `<div class="sec">${name}</div><div class="price">${v}%</div><div class="line">${text}</div>` +
@@ -303,9 +322,10 @@ function booksView(h) {
   b += row('#books/mode', 'Economy', MODES[e.mode][0]);
   return page('Books and Loans', b, bank());
 }
-function hero(photo, title, plain) {
+function hero(photo, title, plain, cls = '') {
   const other = plain && plain !== photo ? `if (!this.dataset.p) { this.dataset.p = 1; this.src = '${esc(plain)}'; } else this.remove()` : 'this.remove()';
-  return `<div class="hero">${photo ? `<img src="${esc(photo)}" onerror="${other}">` : ''}<span>${esc((title || '?')[0])}</span></div>`;
+  const c = /\)$/.test(title || '') ? dye(title) : '';
+  return `<div class="hero ${cls}"${c ? ` style="background:${c}"` : ''}>${photo ? `<img src="${esc(photo)}" onerror="${other}">` : ''}<span>${c ? '' : esc((title || '?')[0])}</span></div>`;
 }
 
 function render() {
@@ -540,7 +560,7 @@ const VIEWS = {
         }
         b += btn('Sell for ' + money(x.sells || 0), `confirm2(this, () => ask('homes','sell',${id},'Selling'))`, 'sv-destructive');
       } else {
-        b += `<div class="price">${money(x.price)}</div>` + market(x.area) + (x.bills ? `<div class="line">Bills: ${money(x.bills)} a day · Rents for ${money(x.rent)}</div>` : '') +
+        b += `<div class="price">${money(x.price)}</div>` + market(x.area) + (x.bare ? '<div class="note">Unfurnished: a building site inside, with no bed, seat or kitchen. Bring your own from Furniture.</div>' : '') + (x.bills ? `<div class="line">Bills: ${money(x.bills)} a day · Rents for ${money(x.rent)}</div>` : '') +
           btn('Buy · ' + money(x.price), `confirm2(this, () => ask('homes','buy',${id},'Buying'), 'Press again to buy')`) +
           loanBtn('homes', 'loan', x, id) +
           (x.fixer ? btn('Buy as a fixer-upper · ' + money(x.fixer), `confirm2(this, () => ask('homes','fixer',${id},'Buying'), 'Press again to buy')`, 'sv-outline') : '') +
@@ -568,6 +588,7 @@ const VIEWS = {
     b += '<div class="sec">By Area</div>' + [...reg].map(([k, v]) => row('#area/' + encodeURIComponent(k), k, v.length)).join('');
     b += btn(C.saleMap ? 'Take Homes For Sale Off the Map' : 'Show All Homes For Sale on the Map', `ask('homes','salemap','','Marking')`, 'sv-outline') +
       btn(C.fixers ? 'No Fixer-Uppers, Please' : 'Offer Fixer-Uppers Too', `ask('homes','fixers','','Changing the listings')`, 'sv-outline') +
+      (mine || (C.motels || []).some((x) => x.till) ? btn(`Alarm Clock: ${String(C.wake || 7).padStart(2, '0')}:00`, `ask('homes','alarm','','Setting the alarm')`, 'sv-outline') : '') +
       btn(C.needs ? 'Turn Needs Off' : 'Turn Needs On', `ask('homes','needs','','Changing')`, 'sv-outline') +
       (C.needs ? `<div class="note">Food, sleep, hygiene and fun run down with the clock. Your homes fill them up, and shifts pay 10% more while you feel great.${C.feel ? ' ' + esc(C.feel) + '.' : ''}</div>` : '');
     page('Real Estate', b, bank());
@@ -598,6 +619,12 @@ const VIEWS = {
           (next && ok ? btn(`${esc(next[1])} · ${money(next[0])}`, `confirm2(this, () => ask('garage','tune','${x.i}:${x.key}:${t.id}','Working on it'), 'Press again to pay')`, 'sv-outline') : next ? `<div class="line">Next: ${esc(next[1])}, ${money(next[0])}</div>` : '');
       }).join('') + (ok ? '' : '<div class="note">To have work done, stand beside the car or keep it in a garage of yours.</div>'), bank());
     }
+    if (h[0] === 'name') {  // name/<place:model> (v1.22)
+      const id = h[1], key = 'car:' + id, x = mine.find((y) => `${y.i}:${y.key}` === id);
+      if (!x) return page('Gone', '<div class="empty">This car was removed.</div>');
+      if (PET_DRAFT[key] === undefined) PET_DRAFT[key] = x.name === x.model ? '' : petClean(x.name);
+      return namePage(key, CAR_IDEAS, 'Leave it empty for the name of its model.');
+    }
     if (h[0] === 'mycar') {
       const x = mine[Number(h[1])];
       if (!x) return page('Gone', '<div class="empty">This car was removed.</div>');
@@ -613,10 +640,11 @@ const VIEWS = {
         (kept ? btn('Go to ' + kept.name, `ask('garages','go',${JSON.stringify(kept.id).replace(/"/g, '&quot;')},'Going there')`) : '') +
         (x.far ? btn('Go There', `ask('garage','go','${car}','Going there')`, x.near || kept ? 'sv-outline' : '') : '') +
         btn('Bring It Here', `ask('garage','bring','${car}','Bringing it')`, kept || x.near || x.far ? 'sv-outline' : '') +
+        btn('Name It', `PET_DRAFT['car:${car}']=undefined;location.hash='#name/' + encodeURIComponent('${car}')`, 'sv-outline') +
         (!x.papers && x.papersFee > 0 ? btn('Get Papers · ' + money(x.papersFee), `confirm2(this, () => ask('garage','papers','${car}','Getting papers'), 'Press again to pay')`, 'sv-outline') : '') +
         btn('Sell · ' + money(x.sells), `confirm2(this, () => ask('garage','sell','${x.i}:${x.key}','Selling'), 'Press again to sell')`, 'sv-outline') +
         `<div class="note">${x.near ? '' : 'Get in it or stand beside it for its Mod Shop. '}${x.kind === 1 ? 'Bring It Here puts it on open water near you. ' : ''}` +
-        `${x.papers ? 'Sells for 60% of what you paid, or a little more if you got it cheap.' : 'Taken off the street, no papers: it counts as stolen, and sells for 10% of its price, $100,000 at most.' + (x.papersFee > 0 ? ' Papers make it legally yours.' : '')}</div>`, bank());
+        `${x.papers === 2 ? 'Registered with the state, so it has papers. It sells for 10% of its price, $100,000 at most.' : x.papers ? 'Sells for 60% of what you paid, or a little more if you got it cheap.' : 'Taken off the street, no papers: it counts as stolen, and sells for 10% of its price, $100,000 at most.' + (x.papersFee > 0 ? ' Papers make it legally yours.' : '')}</div>`, bank());
     }
     if (h[0] === 'cat') {
       const list = dealer.filter((x) => x.cat === h[1]).sort((a, b) => a.price - b.price);
@@ -750,21 +778,38 @@ let CL = null;  // clothes.json, read once: [{i item, n name, c category, w 'M' 
 async function loadClothes() {
   try { CL = JSON.parse(await readData('clothes')); } catch (e) { CL = []; phone.log('clothes: ' + e); }
   // "Bucket Hat (Black Woven)": the piece, and its colour (v1.21: one tile a piece, its colours on its page)
-  for (const x of CL) { const m = /^(.*\S)\s*\(([^()]*)\)$/.exec(x.n); x.b = m ? m[1] : x.n; x.col = m ? m[2] : ''; }
+  const his = new Set(CL.filter((x) => x.o === 3 && x.w === 'M').map((x) => x.i));
+  for (const x of CL) { const m = /^(.*\S)\s*\(([^()]*)\)$/.exec(x.n); x.b = m ? m[1] : x.n; x.col = m ? m[2] : ''; if (x.w === 'F' && x.o === 3 && his.has(x.i)) x.f = 1; if (x.w === 'F' && x.c === 'Brow & Beard Color') x.c = 'Brow Color'; }
   render();
 }
+// A piece's picture. Hair colors and the like are for both under one id: Lucia's have her own, ID-f.jpg
+const pic1 = (x) => APP.photos + (x.f ? x.i + '-f' : x.i) + '.jpg';
 const LEAD = { M: 'Jason', F: 'Lucia' };
 const RACKS = ['T-Shirts & Tops', 'Shirts', 'Dresses', 'Jackets & Coats', 'Hoodies', 'Sweatshirts', 'Vests & Gilets', 'Sports Tops', 'Pants', 'Shorts', 'Skirts', 'Leggings', 'Shoes', 'Socks', 'Swimsuits', 'Bras & Bikini Tops',
-  'Bikini Bottoms & Leggings', 'Leggings & Briefs', 'Unitards & Suits', 'Hats & Caps', 'Glasses', 'Watches', 'Necklaces & Chains', 'Earrings & Piercings', 'Bracelets', 'Rings', 'Grills', 'Gloves', 'Headphones & Earbuds', 'Masks', 'Helmets', 'Body Armor'];
+  'Bikini Bottoms & Leggings', 'Leggings & Briefs', 'Unitards & Suits', 'Hats & Caps', 'Glasses', 'Watches', 'Necklaces & Chains', 'Earrings & Piercings', 'Bracelets', 'Rings', 'Grills', 'Gloves', 'Headphones & Earbuds', 'Masks', 'Helmets', 'Body Armor',
+  'Hairstyles', 'Hair Color', 'Facial Hair', 'Brow & Beard Color', 'Brow Color', 'Makeup', 'Brow Gel', 'Nails', 'Tattoos', 'Chest Hair'];
+// A whole look: its pieces, on you at once or bought at once
+let lookedAt = 0;
+const LOOK_FRONT = ['Dresses', 'Jackets & Coats', 'Hoodies', 'Sweatshirts', 'Shirts', 'T-Shirts & Tops', 'Vests & Gilets', 'Unitards & Suits', 'Swimsuits'];
+function lookPage(ids, line, same = '', title = 'Their Look', photo = '') {
+  const who = C.clothesWho || '', it = ids.map((id) => CL.find((y) => y.i === id && y.w === who)).filter(Boolean);
+  const got = (x) => (C.clothesMine || []).includes(x.i), rest = it.filter((x) => !got(x)), sum = rest.reduce((s, x) => s + x.p, 0), all = it.map((x) => x.i).join(',');
+  return page(title, (photo ? hero(photo, title, '', 'whole') : '') + `<div class="line">${esc(line)}</div><div class="price">${rest.length ? money(sum) : 'All of it is yours'}</div>` +
+    (it.length ? btn('Try It All On', `tryLook('${all}')`) + (rest.length ? btn(`Buy ${rest.length === it.length ? 'It All' : `the Other ${rest.length}`} \u00b7 ${money(sum)}`, `confirm2(this, () => ask('clothes','buylook','${all}','Buying'), 'Press again to buy')`, 'sv-outline')
+      : btn('Put It All On', `ask('clothes','wearlook','${all}','Changing')`)) : '') +
+    tiles(it.map((x) => tile({ href: '#piece/' + x.i, photo: pic1(x), title: x.b, price: got(x) ? 'Yours' : money(x.p), line: same ? ({ 2: 'The same one', 1: 'Much like it' }[same[ids.indexOf(x.i)]] || 'In another color') : x.col }))), bank());
+}
 VIEWS.boutique = function (h) {
   if (!CL) { page('Boutique', '<div class="empty">Opening the racks…</div>'); loadClothes(); return; }
   const who = C.clothesWho || '';
   const playing = who ? `Shopping as ${LEAD[who]}` : 'Play as Jason or Lucia to buy';
   if (h[0] === 'piece') {
-    const x = CL.find((y) => y.i === h[1]);
+    const x = CL.find((y) => y.i === h[1] && y.w === who) || CL.find((y) => y.i === h[1]);  // (a haircut can be for both: two lines)
     if (!x) return page('Gone', '');
     const mine = x.w === who;
-    if (x.o) {  // from a clothes pack: Vice Living keeps it, so it's put on and taken off here
+    const salon = x.o === 3;  // hair, make-up, nails, tattoos (v1.22)
+    const street = x.o === 2;  // the game's own, worn only by its people (v1.22): Vice Living keeps it like a pack's piece
+    if (x.o === 1) {  // from a clothes pack: Vice Living keeps it, so it's put on and taken off here
       const got = (C.clothesMine || []).includes(x.i), on = (C.clothesOn || []).includes(x.i);
       return page(x.n, hero(APP.photos + x.i + '.jpg', x.n) + `<div class="line">${esc(x.c)} · for ${LEAD[x.w]}</div>` +
         (got ? `<div class="price">${on ? 'Wearing it' : 'Yours'}</div>` : `<div class="price">${money(x.p)}</div>`) + (x.d ? `<div class="line">${esc(x.d)}</div>` : '') +
@@ -773,34 +818,73 @@ VIEWS.boutique = function (h) {
           : on ? btn('Take Off', `ask('clothes','takeoff','${x.i}','Changing')`, 'sv-outline') : btn('Put On', `ask('clothes','wear','${x.i}','Changing')`)) +
         '<div class="note">An original: no store has it, and nothing in the game was changed for it. It stays on when you load or switch.</div>', bank());
     }
-    const same = CL.filter((y) => !y.o && y.w === x.w && y.c === x.c && y.b === x.b);
+    const same = CL.filter((y) => y.o === x.o && y.w === x.w && y.c === x.c && y.b === x.b);
     const got = (C.clothesMine || []).includes(x.i), worn = same.filter((y) => (C.clothesMine || []).includes(y.i));
-    page(x.b, hero(APP.photos + x.i + '.jpg', x.n) + `<div class="line">${x.col ? `<b>${esc(x.col)}</b> \u00b7 ` : ''}${esc(x.c)} \u00b7 for ${LEAD[x.w]}</div><div class="price">${got ? 'Yours' : money(x.p)}</div>` +
+    page(x.b, hero(pic1(x), x.n) + `<div class="line">${x.col ? `<b>${esc(x.col)}</b> \u00b7 ` : ''}${esc(x.c)} \u00b7 for ${LEAD[x.w]}</div><div class="price">${mine && (C.clothesOn || []).includes(x.i) ? 'Wearing it' : got ? 'Yours' : money(x.p)}</div>` +
       (!mine ? `<div class="note">This is ${LEAD[x.w]}'s. Play as ${LEAD[x.w]} to buy it.</div>`
-        : got ? btn('Put On', `ask('clothes','wear','${x.i}','Changing')`)
-        : btn('Try It On', `tryOn('${x.i}')`) + btn('Buy \u00b7 ' + money(x.p), `confirm2(this, () => ask('clothes','buy','${x.i}','Buying'), 'Press again to buy')`, 'sv-outline')) +
+        : got && (street || (salon && ['Tattoos', 'Nails', 'Brow Gel', 'Chest Hair'].includes(x.c))) && (C.clothesOn || []).includes(x.i) ? btn('Take Off', `ask('clothes','takeoff','${x.i}','Changing')`, 'sv-outline')
+        : got ? btn(salon ? 'Have It Done Again' : 'Put On', `ask('clothes','wear','${x.i}','Changing')`)
+        : btn('Try It On', `tryOn('${x.i}')`) + btn((salon ? 'Have It Done \u00b7 ' : 'Buy \u00b7 ') + money(x.p), `confirm2(this, () => ask('clothes','buy','${x.i}','Buying'), 'Press again to buy')`, 'sv-outline')) +
       (same.length > 1 ? `<div class="sec">${same.length} colors${worn.length && mine ? ` \u00b7 ${worn.length} yours` : ''}</div>` + swatches(same, x, (y) => 'piece/' + y.i, (y) => y.col || y.n) : '') +
-      '<div class="note">Try It On puts it on you before you pay; your own clothes go back on when you leave. Bought, it goes into the wardrobe: put it on here, at a wardrobe at home or in a clothes store.</div>', bank());
+      (x.h ? '<div class="note">No picture of this one: it\'s small, or it sits where clothes or an arm cover it.</div>' : '') +
+      (salon ? `<div class="note">Try It On shows it on you before you pay. Paid once, it's yours: ${x.c === 'Tattoos' ? 'it stays on when you load or switch, and you can take it off and have it back for free' : 'it stays on when you load or switch. Have another one done over it, and come back to this one for free'}.</div>` :
+      street ? '<div class="note">Seen on the people of Leonida: no store has it. Try It On puts it on you before you pay. Bought, it stays yours: put it on and take it off here.</div>' :
+      '<div class="note">Try It On puts it on you before you pay; your own clothes go back on when you leave. Bought, it goes into the wardrobe: put it on here, at a wardrobe at home or in a clothes store.</div>'), bank());
     return;
   }
-  if (h[0] === 'cat') {
-    const list = [...groups(CL.filter((x) => x.w === h[1] && x.c === h[2] && !x.o), 'b')].sort((a, b) => a[0].localeCompare(b[0]));
-    return page(h[2], tiles(list.map(([b, v]) => tile({ href: '#piece/' + v[0].i, photo: APP.photos + v[0].i + '.jpg', title: b, price: money(v[0].p), line: v.length > 1 ? `${v.length} colors` : '' }))),
+  // Get the Look (v1.22): what the people around you wear
+  if (h[0] === 'near') {
+    const L = C.looks || {}, near = who && L.who === who ? L.near || [] : [];
+    if (h[1] === undefined) {
+      if (!lookedAt || Date.now() - lookedAt > 45000) { lookedAt = Date.now(); setTimeout(() => ask('clothes', 'looks', 'x', 'Looking round'), 50); }
+      return page('Get the Look', (near.length ? tiles(near.map((p, i) => {
+        const it = p.p.map((id) => CL.find((y) => y.i === id && y.w === who)).filter(Boolean), top = it.find((x) => LOOK_FRONT.includes(x.c)) || it[0];
+        return top ? tile({ href: '#near/' + i, photo: APP.photos + top.i + '.jpg', title: p.f ? `${p.n}, in front of you` : `${p.n}, ${p.d} m away`, price: money(it.reduce((s, x) => s + x.p, 0)), line: `${it.length} piece${it.length === 1 ? '' : 's'}` }) : '';
+      })) : `<div class="empty">${who ? 'Nobody near you wears anything the Boutique has. Go where people are and look again.' : 'Play as Jason or Lucia first.'}</div>`) +
+        btn('Look Again', `ask('clothes','looks','x','Looking round')`, near.length ? 'sv-outline' : '') +
+        '<div class="note">Stand near somebody whose clothes you like. The Boutique finds what they have on, or the nearest it has to it.</div>', playing);
+    }
+    const p = near[+h[1]];
+    if (!p) return page('Gone', '<div class="empty">They\'ve walked off. Look again from the last page.</div>');
+    return lookPage(p.p, `${p.n}${p.t > p.p.length ? ` \u00b7 ${p.p.length} of the ${p.t} things they have on` : ''}`, p.s);
+  }
+  // Outfits (v1.22): whole looks, ready to try on
+  const outfits = (w) => CL.filter((x) => x.o === 4 && x.w === w), costs = (x) => x.l.reduce((s, id) => s + ((C.clothesMine || []).includes(id) && x.w === who ? 0 : (CL.find((y) => y.i === id && y.w === x.w) || { p: 0 }).p), 0);
+  if (h[0] === 'looks') {
+    const tilesOf = (v) => tiles(v.map((x) => { const p = costs(x); return tile({ href: '#look/' + x.i, photo: APP.photos + x.i + '.jpg', title: x.n, price: p ? money(p) : 'Yours', line: `${x.l.length} pieces` }); }), 'tall');
+    return page(LEAD[h[1]] + "'s Outfits", [...groups(outfits(h[1]), 'c')].map(([k, v]) => `<div class="sec">${esc(k)}</div>` + tilesOf(v)).join('') + '<div class="note">Whole outfits the people of Leonida wear. Try one on, then buy all of it or only the pieces you like.</div>', playing);
+  }
+  if (h[0] === 'look') {
+    const x = CL.find((y) => y.o === 4 && y.i === h[1]);
+    if (!x) return page('Gone', '');
+    if (x.w !== who) return page(x.n, hero(APP.photos + x.i + '.jpg', x.n, '', 'whole') + `<div class="line">${esc(x.c)} \u00b7 for ${LEAD[x.w]}</div><div class="price">${money(costs(x))}</div><div class="note">This is ${LEAD[x.w]}'s. Play as ${LEAD[x.w]} to buy it.</div>`, bank());
+    return lookPage(x.l, `${x.c} \u00b7 ${x.l.length} pieces`, '', x.n, APP.photos + x.i + '.jpg');
+  }
+  if (h[0] === 'cat' || h[0] === 'scat' || h[0] === 'salcat') {
+    const list = [...groups(CL.filter((x) => x.w === h[1] && x.c === h[2] && (h[0] === 'salcat' ? x.o === 3 : h[0] === 'scat' ? x.o === 2 : !x.o)), 'b')].sort((a, b) => a[0].localeCompare(b[0]));
+    return page(h[2], tiles(list.map(([b, v]) => { const one = v.find((y) => !y.h) || v[0]; return tile({ href: '#piece/' + one.i, photo: pic1(one), title: b, price: money(one.p), line: v.length > 1 ? `${v.length} colors` : '' }); })),
       `${LEAD[h[1]]} · ${list.length} piece${list.length === 1 ? '' : 's'} · ${bank()}`);
   }
   if (h[0] === 'own') {
     const tag = (x) => (C.clothesOn || []).includes(x.i) ? 'Wearing it' : (C.clothesMine || []).includes(x.i) ? 'Yours' : money(x.p);
-    const list = CL.filter((x) => x.o && x.w === h[1]);
+    const list = CL.filter((x) => x.o === 1 && x.w === h[1]);
     return page('Originals', tiles(list.map((x) => tile({ href: '#piece/' + x.i, photo: APP.photos + x.i + '.jpg', title: x.n, price: tag(x) }))), `${LEAD[h[1]]} · ${bank()}`);
   }
-  if (h[0] === 'who') {
-    const cats = groups(CL.filter((x) => x.w === h[1] && !x.o), 'c'), at = (k) => (RACKS.indexOf(k) + 1) || 99;
-    return page(LEAD[h[1]] + "'s Clothes", tiles([...cats].sort((a, b) => at(a[0]) - at(b[0]) || a[0].localeCompare(b[0])).map(([k, v]) =>
-      tile({ href: '#cat/' + h[1] + '/' + encodeURIComponent(k), photo: APP.photos + v[Math.floor(v.length / 2)].i + '.jpg', title: k, line: v.length === 1 ? '1 piece' : `${v.length} pieces` }))), playing);
+  if (h[0] === 'who' || h[0] === 'street' || h[0] === 'salon') {
+    const street = h[0] === 'street', salon = h[0] === 'salon';
+    const cats = groups(CL.filter((x) => x.w === h[1] && (salon ? x.o === 3 : street ? x.o === 2 : !x.o)), 'c'), at = (k) => (RACKS.indexOf(k) + 1) || 99;
+    return page(LEAD[h[1]] + (salon ? "'s Salon" : street ? "'s Street Style" : "'s Clothes"), tiles([...cats].sort((a, b) => at(a[0]) - at(b[0]) || a[0].localeCompare(b[0])).map(([k, v]) =>
+      tile({ href: (salon ? '#salcat/' : street ? '#scat/' : '#cat/') + h[1] + '/' + encodeURIComponent(k), photo: pic1(v.slice(Math.floor(v.length / 2)).find((y) => !y.h) || v[0]), title: k, line: v.length === 1 ? '1 piece' : `${v.length} pieces` }))), playing);
   }
   const order = who === 'F' ? ['F', 'M'] : ['M', 'F'];
-  const own = order.map((w) => [w, CL.filter((x) => x.o && x.w === w).length]).filter(([, n]) => n);
-  page('Boutique', (own.length ? '<div class="sec">Originals</div>' + own.map(([w, n]) => row('#own/' + w, LEAD[w] + "'s Originals", n)).join('') + '<div class="sec">The Whole Wardrobe</div>' : '') + order.map((w) => row('#who/' + w, LEAD[w] + "'s Clothes", CL.filter((x) => x.w === w).length)).join('') +
+  const own = order.map((w) => [w, CL.filter((x) => x.o === 1 && x.w === w).length]).filter(([, n]) => n);
+  const seen = order.map((w) => [w, CL.filter((x) => x.o === 2 && x.w === w).length]).filter(([, n]) => n);
+  const done = order.map((w) => [w, CL.filter((x) => x.o === 3 && x.w === w).length]).filter(([, n]) => n);
+  page('Boutique', (who ? row('#near', 'Get the Look', 'People near you') : '') + (own.length ? '<div class="sec">Originals</div>' + own.map(([w, n]) => row('#own/' + w, LEAD[w] + "'s Originals", n)).join('') : '') + (outfits('M').length + outfits('F').length ? '<div class="sec">Outfits</div>' + order.map((w) => row('#looks/' + w, LEAD[w] + "'s Outfits", outfits(w).length)).join('') : '') +
+    (own.length || seen.length ? '<div class="sec">The Whole Wardrobe</div>' : '') +
+    order.map((w) => row('#who/' + w, LEAD[w] + "'s Clothes", CL.filter((x) => !x.o && x.w === w).length)).join('') +
+    (done.length ? '<div class="sec">Salon &amp; Tattoos</div>' + done.map(([w, n]) => row('#salon/' + w, LEAD[w] + "'s Salon", n)).join('') : '') +
+    (seen.length ? '<div class="sec">Street Style</div>' + seen.map(([w, n]) => row('#street/' + w, LEAD[w] + "'s Street Style", n)).join('') : '') +
     '<div class="note">Every piece of the game\'s wardrobe, the ones no store sells too. Bought pieces go straight into the wardrobe of the lead you play.</div>', playing + ' · ' + bank());
 };
 
@@ -826,9 +910,24 @@ function petKey(key, ch) {
 }
 function petDone(key) {
   const name = (PET_DRAFT[key] || '').trim();
+  if (key.startsWith('car:')) return askBack('garage', 'rename', key.slice(4) + ':' + name, name ? 'Naming it ' + name : 'Back to its own name');
   if (key.startsWith('pet:')) return askBack('pets', 'rename', key.slice(4) + ':' + name, name ? 'Naming ' + name : 'Picking a name');
   history.back();  // to the page it was opened from: a step forward made Back come here again
 }
+// The page a name is made on, for a pet or a car (v1.22)
+function namePage(key, ideas, note) {
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+  return page('Name', `<div class="hero-name" id="pet-name" style="font-size:28px;font-weight:700;text-align:center;margin:8px 0 4px">${esc(PET_DRAFT[key] || '—')}</div>` +
+    `<input id="pet-type" maxlength="16" value="${esc(PET_DRAFT[key] || '')}" placeholder="Type a name (keyboard)" style="width:100%;font-size:18px;padding:8px;margin-bottom:8px" oninput="petSet('${key}', this.value)">` +
+    '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">' +
+    letters.map((c) => `<button class="sv-outline" style="padding:8px 0;font-size:18px" onclick="petKey('${key}','${c}')">${c}</button>`).join('') +
+    `<button class="sv-outline" style="padding:8px 0;font-size:14px" onclick="petKey('${key}','_')">Space</button>` +
+    `<button class="sv-outline" style="padding:8px 0;font-size:14px;grid-column:span 2" onclick="petKey('${key}','<')">⌫ Delete</button></div>` +
+    btn('Done', `petDone('${key}')`) +
+    '<div class="sec">Or pick one</div>' + ideas.map((n) => btn(n, `petSet('${key}','${n}');petDone('${key}')`, 'sv-outline')).join('') +
+    `<div class="note">${note}</div>`);
+}
+const CAR_IDEAS = ['Daily', 'Weekend', 'Getaway', 'Beach Car', 'Track Toy', 'Showpiece', 'Old Faithful', 'Spare', 'Road Trip', 'Sunday', 'Work', 'Night Rider'];
 VIEWS.pets = function (h) {
   if (!PL) { page('Pets', '<div class="empty">Opening the pet shop…</div>'); loadPets(); return; }
   const mine = C.pets || [];
@@ -836,17 +935,7 @@ VIEWS.pets = function (h) {
   if (h[0] === 'name') {  // name/<buy|pet>/<model|i>
     const key = h[1] + ':' + h[2];
     if (PET_DRAFT[key] === undefined) PET_DRAFT[key] = h[1] === 'pet' ? ((mine.find((y) => String(y.i) === h[2]) || {}).n || '') : '';
-    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
-    let b = `<div class="hero-name" id="pet-name" style="font-size:28px;font-weight:700;text-align:center;margin:8px 0 4px">${esc(PET_DRAFT[key] || '—')}</div>` +
-      `<input id="pet-type" maxlength="16" value="${esc(PET_DRAFT[key] || '')}" placeholder="Type a name (keyboard)" style="width:100%;font-size:18px;padding:8px;margin-bottom:8px" oninput="petSet('${key}', this.value)">` +
-      '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">' +
-      letters.map((c) => `<button class="sv-outline" style="padding:8px 0;font-size:18px" onclick="petKey('${key}','${c}')">${c}</button>`).join('') +
-      `<button class="sv-outline" style="padding:8px 0;font-size:14px" onclick="petKey('${key}','_')">Space</button>` +
-      `<button class="sv-outline" style="padding:8px 0;font-size:14px;grid-column:span 2" onclick="petKey('${key}','<')">⌫ Delete</button></div>` +
-      btn('Done', `petDone('${key}')`) +
-      '<div class="sec">Or pick one</div>' + PET_IDEAS.map((n) => btn(n, `petSet('${key}','${n}');petDone('${key}')`, 'sv-outline')).join('') +
-      '<div class="note">Leave it empty and a name is picked for you.</div>';
-    return page('Name', b);
+    return namePage(key, PET_IDEAS, 'Leave it empty and a name is picked for you.');
   }
   // Coats (v1.21): each kind's own looks, as pictures. A photo that isn't there falls back to its number.
   const coats = (m, n, on, href) => tiles([...Array(n).keys()].map((k) => tile({ href: href(k), act: `event.preventDefault(); picked = '${href(k)}'; location.replace(picked)`,

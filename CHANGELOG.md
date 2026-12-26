@@ -2,6 +2,61 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.22: Street Style, Salon & Tattoos, real clothes stores and gates that open
+
+### New: clothes, hair and tattoos
+
+- **Get the Look.** Someone walks past in an outfit you like? Open the Boutique near them and press Get the Look: it lists the people around you and finds what they have on, or the nearest thing it sells. Try the whole look on, then buy all of it or only the pieces you want.
+- **Outfits.** A new shelf in the Boutique with 101 whole outfits, put together from what people in Leonida really wear. Each is one picture and one price: try it all on, buy it in one go, or take just the shoes.
+- **Street Style in the Boutique.** About 2,800 more pieces, over 600 designs: what the people of Leonida walk around in and no store sells. Try them on, buy them, put them on and take them off on the phone. They stay on when you load or switch.
+- **Salon & Tattoos in the Boutique.** Over 1,300 of the game's own hairstyles, hair and brow colors, brow gels, nails and tattoos for Jason and Lucia. See them on you in the fitting room first; tattoos are shown in sportswear, from the side they're on. Two out of three tattoos have a picture; the rest are small or covered by clothes, and say so. You can wear several tattoos, one on each spot of the body, and a haircut or color you've paid for stays yours to come back to. All of it stays on when you load, restart or switch, and tattoos, nails and chest hair can be taken off again. Beards and make-up aren't in it: the game has no separate piece for them.
+- **Browse the racks in the city's real clothes stores.** At the counter of Alpha Sports, This / That, Slinger or Aline's Thrift Store, look at the till and press E: the fitting room opens with what that store sells. Aline's has the street clothes.
+
+### New: homes and cars
+
+- **Gates open for you.** The gates on the land of a home you own unlock for you. The wide ones open as you drive up and shut again behind you, so you can finally get your car in. (#9)
+- **Name your cars** on the phone, in My Garage. A second car of the same model gets a number, so you can tell them apart.
+- **More beds and seats in the trailers.** The old campers' bed and table benches work now, and so do the plain mattresses in the run-down trailers. Mattresses you buy can be slept on too.
+- **Sit down out in the world:** benches, chairs and loungers work the way they do at home. `world_seats=0` in homes.ini turns it off.
+- **Three more motel rooms.** Two at the Sweetbay Inn in Capri, with palm trees on the walls ($350 a night), and the all-red room at the Velvet Palm in Watson Bay ($70).
+- **An alarm clock.** Choose the hour you wake up, from 5 to 12, in Real Estate.
+
+### New: money and keys
+
+- **A first word in the game.** Put the mod in for the first time, and half a minute in it tells you where its apps are on the phone and how to begin. Played before? You get one line about what's new.
+- **Fresh Start.** Play from $500 up on a hard economy. The rest of your money is put aside, and you get it back when you end it. Loading an older save doesn't lose it. Your homes, cars and businesses stay yours. In Books, on the Economy page.
+- **Space and Ctrl on the phone.** Space selects and Ctrl goes back, next to Enter and R. Thanks to **snatvb** for this one. (#19)
+
+### Changed
+
+- **New pictures for all hats, glasses, masks, jewelry and watches:** closer, and you can see the piece. Lucia's were often cut off. A piece without a picture shows its color.
+- A dress takes the place of a top and trousers. Put trousers or a top on over a dress, and something of yours goes on with them for the other half.
+- **Cars have their real names** in the Cars app, My Garage and the Mod Shop: Blista (1985) instead of Blista2, Asterope GZ instead of Asterope2. Names you gave your cars stay. Your own prices in `my-prices.txt` can use either.
+- Tidy Up clears the party balloons and confetti out of Mansion 3. The bed, lamps and candles stay.
+
+### Fixed
+
+- **A car you registered with the game** keeps its papers when you park it in a garage of yours. It isn't a stolen one when it comes out again, and one you register later gets its papers too. (#20)
+- **"Your money can't be read."** The mod checked the game's money once at the start, and if the runner wasn't ready yet, you couldn't buy anything until the next start. Now it keeps trying, and if it still can't, the message says why. (#27)
+- **Your houseboat moves with the story.** The game ties it up at another marina in some chapters. Yours goes along now, with its furniture and safe, and the mod tells you where it is. Before, you owned an empty pier. (#24)
+- **Go Inside never drops you into nothing.** If a home's rooms aren't in the world at your point in the story, the mod says so and you stay where you are.
+- **Go There and Go Outside from a car:** you step out in front of the door, and your car waits on clear ground close by. It ended up on the porch before. (#25)
+- **No more text beside its box:** prompts and messages have a box as wide as the line, and take two lines when there is a lot to say.
+- **The safe's door faces the room** instead of the wall, and new safes keep clear of tables and shelves. You can move and turn the safe in Rearrange House. (#13, #16)
+- **Newer runners:** the installer finds Tequila, Clancy, Yotikz, Suspect, Darner and VIctory-Bogdy (AMD) folders by itself. On Coroq and VIctory-Bogdy for NVIDIA it tells you which folder it needs, and on larp-more-better 0.9 it tells you that VISE 1.0.1 can't show phone apps there yet.
+- **Six pieces are out of the Boutique** (five shirts and a ring): there is nothing behind them in the game, so you'd have paid for nothing.
+- **Installing on larp-more-better:** Install.cmd finds VISE in its `bin` folder now. It also tells you when F4 opens two menus at once (Kerosene's and VISE's) and which setting to change. (#21)
+- **A T-shirt, hoodie or dress goes on over a sports bra or bikini top.** Before, the bra stayed and nothing else happened.
+- **Taking the mod out leaves you dressed.** What you wear under a Street Style piece stays part of your outfit now. Before, a save opened without the mod could have you standing there without a top. The README's troubleshooting table says what else to know before you uninstall. (#26)
+- **Updating keeps your own clothes packs.** Folders you made in `ViceLiving\clothes` move along when the installer finds an older copy of the mod somewhere else.
+- Wanted by the police? The phone says so when you want to go inside a home, instead of "Going inside" and then nothing.
+- Now and then a piece "wouldn't go on" and worked the second time. The mod waits now until the old one is really off.
+- People you find dead in a trailer you own are out of the way while you're home, "Loot" prompt and all.
+- Sofas and chairs right up against a wall: sometimes E did nothing. You sit down on every seat now.
+- Two trailers are empty building sites inside. Real Estate says so before you buy.
+- A saved outfit with pieces that aren't in the game any more (a clothes pack you took out) changes nothing, instead of leaving you half dressed.
+- You wake exactly on the hour. Before, it could be up to 59 minutes late.
+
 ## v1.21: Originals, motels, a partner at home and a bigger furniture shop
 
 ### New: Originals, clothes no store has

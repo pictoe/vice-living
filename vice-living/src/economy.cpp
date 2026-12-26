@@ -7,9 +7,13 @@
 // Two files in the data folder: economy.ini, written once with its explanations and only read after that (it is the
 // player's), and economy-state.ini, which is ours.
 #include "kerosene.h"
+#include "story.h"
 
+#include <atomic>
 #include <cmath>
 #include <ctime>
+#include <functional>
+#include <memory>
 #include <random>
 
 namespace homes {
@@ -18,9 +22,12 @@ std::string cantAfford(int64_t price);
 std::string moneyText(int64_t v);
 std::string payBack(int64_t amount);
 int64_t toBuckMe(int64_t amount);  // how much of it BuckMe took
+bool takeAllBut(int64_t keep, const std::function<void(int64_t)>& took, std::string* why);
 }
 namespace homes { bool isYours(const std::string& id); }
 namespace biz { bool isYours(const std::string& id); int64_t held(); void hold(int64_t amount); int64_t takeHeld(int64_t most); }
+namespace needs { void set(bool to); }
+namespace fitting { char playing(); }
 namespace phone { std::string js(const std::string& s); void touch(); }
 
 namespace economy {
@@ -285,6 +292,107 @@ void write(const Day& d) {
 bool introduced() { load(); return g_state.geti("intro", 0) != 0; }
 void setIntroduced() { load(); g_state.seti("intro", 1); save(); }
 
+int64_t aside() { load(); return std::max<int64_t>(0, num(g_state.get("aside", "0"))); }  // put aside for a fresh start
+bool freshOn() { load(); return aside() > 0 || g_state.geti("fresh", 0) != 0; }  // savings and a linked bank account wait until it's over (homes.cpp)
+
+// What a fresh start put aside is in our own file; what it was taken from is in the game's save. A crash before the game saved, or an
+// older save loaded, brings one back without the other. So what you have (pocket and BuckMe) is written down while it matters (fs.last),
+// with the most it has been on the fresh start, or the least since its end (fs.edge), and the game's date and time when the money was
+// moved (fs.at; fs.took: when the fresh start began). The first good reading after a load is held against them. A save with an earlier
+// time than that is from before it: the money it brings back isn't aside any more, or what it lacks is aside again. When the time says
+// nothing (somebody set the clock back), the sums have to: more than you ever had on the fresh start, and what you had before it, give or
+// take 5%; or less than you ever had since the end. Anything in between can be a save from the middle: then nothing changes. Money is
+// never dropped on a guess.
+std::atomic<bool> g_moving{false};  // our own transaction is running
+std::atomic<bool> g_asLoaded{false};  // lab: as if a save had just been loaded
+int64_t clockNow() {  // the game's date and time in minutes; -1 when it makes no sense
+    const int d = dateNumber();
+    return d < 0 ? -1 : int64_t(d) * 1440 + CLOCK::GET_CLOCK_HOURS() * 60 + CLOCK::GET_CLOCK_MINUTES();
+}
+bool moneyNow(int64_t* total) {  // pocket and BuckMe
+    int64_t cash = 0, bal[4] = {};
+    if (wallet::read(&cash) != wallet::Result::Ok || wallet::balances(bal) != wallet::Result::Ok) return false;
+    *total = cash + bal[1];
+    return true;
+}
+void remember(const char* kind, int64_t part, int64_t now, int64_t before) {
+    g_state.set("fs.kind", kind), g_state.set("fs.bank", std::to_string(part)), g_state.set("fs.last", std::to_string(now));
+    g_state.set("fs.edge", std::to_string(now)), g_state.set("fs.before", std::to_string(before));
+    g_state.set("fs.at", std::to_string(clockNow()));
+    g_state.set("fs.who", std::string(1, fitting::playing() ? fitting::playing() : '-')), g_state.set("fs.run", std::to_string(GetCurrentProcessId()));
+}
+// Every 2 s from businesses.cpp, on the UI fiber; `loaded`: a loading screen has just ended.
+void watch(double now, bool loaded) {
+    static double checkAt = -1, wroteAt = 0;
+    static int64_t before = -1, ticked = -1;  // ticked: the game's time at the last turn of this session
+    static bool first = true;
+    load();
+    const std::string kind = g_state.get("fs.kind");
+    if (first) {  // another run of the game: its save has been loaded. The mod reloaded in the same run: only a payment that was cut short
+        first = false;
+        if (num(g_state.get("fs.paying", "0")) > 0 || (!kind.empty() && g_state.get("fs.run") != std::to_string(GetCurrentProcessId()))) loaded = true;
+    }
+    if (kind.empty() || g_moving) { ticked = -1; return; }
+    if (g_asLoaded.exchange(false)) loaded = true;
+    if (loaded) checkAt = now + 10.0, before = -1;
+    // A clock that somebody sets back while you play is no older save: the times written down go back with it.
+    if (const int64_t t = clockNow(); checkAt > 0 || t < 0) ticked = -1;
+    else {
+        if (ticked >= 0 && t < ticked) {
+            for (const char* k : {"fs.at", "fs.took"})
+                if (const int64_t w = num(g_state.get(k, "-1")); w >= 0) g_state.set(k, std::to_string(std::max<int64_t>(0, w - (ticked - t))));
+            save();
+        }
+        ticked = t;
+    }
+    int64_t is = 0;
+    if (!moneyNow(&is) || g_state.get("fs.who") != std::string(1, fitting::playing() ? fitting::playing() : '-')) return;
+    const int64_t last = num(g_state.get("fs.last", "0")), part = num(g_state.get("fs.bank", "0"));
+    const int64_t edge = num(g_state.get("fs.edge", "0")), had = num(g_state.get("fs.before", "0"));
+    const int64_t clock = clockNow(), at = num(g_state.get("fs.at", "-1")), took = num(g_state.get("fs.took", "-1"));
+    const bool older = clock >= 0 && at >= 0 && clock < at;  // this game's time is from before the money was moved
+    if (checkAt > 0) {
+        if (now < checkAt) return;
+        if (is != before) { before = is, checkAt = now + 3.0; return; }  // two readings that agree
+        checkAt = -1;
+        if (const int64_t was = num(g_state.get("fs.paying", "0"))) {  // being paid in when the mod was stopped: what went in isn't aside any more
+            const int64_t in = std::min(aside(), std::max<int64_t>(0, is - (was - 1)));
+            util::log("economy: a payment was cut short: you had %lld and have %lld, so %lld of %lld went in", (long long)(was - 1), (long long)is, (long long)in, (long long)aside());
+            g_state.set("aside", std::to_string(aside() - in)), g_state.set("fs.paying", "0"), g_state.set("fs.last", std::to_string(is)), save();
+            return phone::touch();
+        }
+        g_state.set("fs.run", std::to_string(GetCurrentProcessId()));
+        const char* how = older ? "its time is earlier" : "by the sums";
+        if (kind == "take" && aside() > 0 && is > last &&
+            (std::llabs(is - had) <= had / 20 ? older || (part >= 5000 && is > edge && is - last >= part / 2) : older && is >= had / 2 && is - last >= part / 2)) {
+            util::log("economy: your money went from %lld to %lld over a load: the save is from before the fresh start (%s), %lld isn't aside any more", (long long)last, (long long)is, how, (long long)aside());
+            // (what it was is kept: a save from the fresh start can be loaded after this one)
+            g_state.set("fs.bank", std::to_string(aside())), g_state.set("fs.on", std::to_string(last)), g_state.set("fs.last", std::to_string(is));
+            g_state.set("aside", "0"), g_state.seti("fresh", 0), g_state.set("fs.kind", "undone"), save();
+            util::notify("This save is from before your fresh start: your money is in it, and the fresh start is off");
+            return phone::touch();
+        }
+        const int64_t on = num(g_state.get("fs.on", "0"));
+        const bool again = kind == "back" ? is < last && (older ? clock >= took : is < edge && last - is >= 5000)
+                         : kind == "undone" && !older && part > 0 && last - is >= std::max<int64_t>(1, part / 2) && std::llabs(is - on) <= std::max<int64_t>(2000, on / 10);
+        if (again) {  // what was spent since stays spent: the things are still yours
+            const int64_t back = kind == "undone" ? part : std::min(part, last - is);
+            util::log("economy: your money went from %lld to %lld over a load: the save is from before %lld was given back (%s), %lld of it is aside again", (long long)last, (long long)is, (long long)part, how, (long long)back);
+            g_state.set("aside", std::to_string(aside() + back)), g_state.seti("fresh", 1), remember("take", back, is, is + back);
+            g_state.set("fs.at", std::to_string(took)), save();
+            util::notify("This save is from your fresh start: %s is put aside for you again", homes::moneyText(back).c_str());
+            return phone::touch();
+        }
+        if (std::llabs(is - last) >= 5000) util::log("economy: your money went from %lld to %lld over a load: nothing changes (%s, edge %lld, before %lld%s)", (long long)last, (long long)is, kind.c_str(), (long long)edge, (long long)had, older ? ", its time is earlier" : "");
+        if (!older) g_state.set("fs.last", std::to_string(is));
+        save();
+        return;
+    }
+    if (older) return;  // a game from before all this: what it has says nothing about yours
+    if (kind == "take" ? is > edge : is < edge) g_state.set("fs.edge", std::to_string(is));  // written with fs.last, below
+    // at once when it moved by much: a game closed in between would take the old sums for another save's (reviewed 25 Dec)
+    if (is != last && (now - wroteAt > 10.0 || std::llabs(is - last) >= 1000)) wroteAt = now, g_state.set("fs.last", std::to_string(is)), save();
+}
 void setMode(int m) { load(); g_state.seti("mode", std::clamp(m, 0, 2)); save(); util::log("economy: %s", modeName(mode())); }
 
 // A home that was fixed up and sold isn't for sale as a fixer-upper again for two weeks.
@@ -294,7 +402,7 @@ bool justFlipped(const std::string& id) { load(); return g_state.geti("flip." + 
 // ---- the phone and the lab -----------------------------------------------------------------------
 std::string phoneJson() {
     load();
-    std::string s = util::fmt("\"eco\":{\"homePrices\":%d,\"homeSale\":%d,\"mode\":%d,\"day\":%d,\"overdue\":%lld,\"canLoan\":%s,\"loans\":[", homePrices(), homeSale(), mode(), day(), (long long)overdue(), loansOn() ? "true" : "false");
+    std::string s = util::fmt("\"eco\":{\"fresh\":%s,\"aside\":%lld,\"homePrices\":%d,\"homeSale\":%d,\"mode\":%d,\"day\":%d,\"overdue\":%lld,\"canLoan\":%s,\"loans\":[", freshOn() ? "true" : "false", (long long)aside(), homePrices(), homeSale(), mode(), day(), (long long)overdue(), loansOn() ? "true" : "false");
     for (size_t i = 0; i < g_loans.size(); ++i) {
         const Loan& l = g_loans[i];
         s += util::fmt("%s{\"kind\":%s,\"id\":%s,\"name\":%s,\"left\":%lld,\"daily\":%lld,\"days\":%d}", i ? "," : "", phone::js(l.kind).c_str(), phone::js(l.id).c_str(),
@@ -327,6 +435,61 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         setMode(act[4] - '0');
         return util::fmt("The economy is now %s", modeName(mode()));
     }
+    // A fresh start (v1.22): play from the bottom up without losing anything. Your money but $500 is put aside, the economy goes to
+    // Hard and needs come on. It's all given back when you end it.
+    if (act == "fresh") {
+        if (freshOn()) return "You're on a fresh start already";
+        if (story::on()) return "Not during a mission";
+        jobs::post("A fresh start", [mark = std::shared_ptr<void>((g_moving = true, nullptr), [](void*) { g_moving = false; })] {
+            if (freshOn()) return;
+            std::string why;
+            int64_t all = 0;
+            if (!moneyNow(&all)) return util::notify("Your money can't be read just now: try again in a moment");
+            const bool ok = homes::takeAllBut(500, [all](int64_t part) {
+                g_state.set("aside", std::to_string(aside() + part)), g_state.seti("fresh", 1), remember("take", aside(), all - aside(), all);
+                g_state.set("fs.took", g_state.get("fs.at")), save();
+            }, &why);
+            if (!ok) {  // BuckMe didn't let go of it: what came out of your pocket goes back, and there's no fresh start
+                const int64_t cash = aside();
+                if (cash) homes::payBack(cash);
+                g_state.set("aside", "0"), g_state.seti("fresh", 0), g_state.set("fs.kind", ""), save();
+                util::log("economy: no fresh start: %s", why.c_str());
+                util::notify("Your money couldn't be put aside just now (%s): no fresh start%s. Try again in a moment", why.c_str(), cash ? ", and your cash is in BuckMe" : "");
+                return phone::touch();
+            }
+            const int64_t got = aside();
+            g_state.seti("fresh", 1), save();
+            setMode(2), needs::set(true);
+            util::log("economy: a fresh start, %lld put aside", (long long)got);
+            if (got > 0) util::notify("A fresh start: %s is put aside for you. A motel is a good first night.", homes::moneyText(got).c_str());
+            else util::notify("A fresh start: you had less than $500, so nothing is put aside");
+            phone::touch();
+        });
+        return "Starting fresh";
+    }
+    if (act == "freshend") {
+        if (!freshOn()) return "Nothing is put aside";
+        if (story::on()) return "Not during a mission";
+        if (const std::string who = g_state.get("fs.who"); aside() > 0 && (who == "M" || who == "F") && who != std::string(1, fitting::playing() ? fitting::playing() : '-'))
+            return util::fmt("It's %s money: play as %s to take it back", who == "F" ? "Lucia's" : "Jason's", who == "F" ? "Lucia" : "Jason");
+        jobs::post("Your money back", [mark = std::shared_ptr<void>((g_moving = true, nullptr), [](void*) { g_moving = false; })] {
+            const int64_t had = aside();
+            if (!freshOn()) return;
+            int64_t all = 0;
+            if (had > 0 && !moneyNow(&all)) return util::notify("BuckMe can't be read just now: try again in a moment");
+            // paid in first, then taken off; fs.paying (what you had before, plus one) settles it when the mod is stopped in between
+            if (had > 0) g_state.set("fs.paying", std::to_string(all + 1)), save();
+            const int64_t in = homes::toBuckMe(had);
+            g_state.set("aside", std::to_string(had - in)), g_state.set("fs.paying", "0"), remember("back", in, all + in, all), save();
+            const std::string to = in >= had ? "to BuckMe" : homes::payBack(had - in);  // what BuckMe is too full for: the bank, or your savings
+            g_state.set("aside", "0"), g_state.seti("fresh", 0), save();
+            util::log("economy: the fresh start is over, %lld back", (long long)had);
+            if (had > 0) util::notify("Your %s is back: %s", homes::moneyText(had).c_str(), in > 0 && in < had ? ("most of it in BuckMe, the rest " + to).c_str() : to.c_str());
+            else util::notify("The fresh start is over");
+            phone::touch();
+        });
+        return "Your money is on its way back";
+    }
     if (act == "hpup" || act == "hpdown" || act == "hpusual") {  // what homes cost
         g_state.seti("home_prices", act == "hpusual" ? 100 : std::clamp(homePrices() + (act == "hpup" ? 10 : -10), 10, 500)), save();
         util::log("economy: homes cost %d%%", homePrices());
@@ -354,6 +517,7 @@ std::string phoneAct(const std::string& act, const std::string& id) {
     }
     if (act == "withdraw") {  // savings into BuckMe: what doesn't fit stays in them
         if (biz::held() <= 0) return "Your savings are empty";
+        if (freshOn()) return "Your savings wait until the fresh start is over";
         jobs::post("Moving your savings", [] {
             const int64_t had = biz::held();
             if (had <= 0) return;
@@ -427,6 +591,17 @@ std::string lab(const std::string& sub, const std::string& arg) {
         if (!arg.empty()) { biz::takeHeld(biz::held()); biz::hold(num(arg)); }
         return util::fmt("savings %lld", (long long)biz::held());
     }
+    if (sub == "fsload") {  // fsload MONEY [BEFORE|-] [older]: as if a save were loaded now and you had had MONEY until then (BEFORE: before the fresh start; older: the save's time is from before the money moved)
+        const auto f = util::split(arg, ' ');
+        g_state.set("fs.last", std::to_string(num(arg))), g_state.set("fs.edge", std::to_string(num(arg)));
+        if (f.size() > 1 && f[1] != "-") g_state.set("fs.before", f[1]);
+        const bool older = f.size() > 2 && f[2] == "older";
+        g_state.set("fs.at", std::to_string(clockNow() + (older ? 60 : 0)));
+        if (older && g_state.get("fs.kind") == "back") g_state.set("fs.took", std::to_string(clockNow() - 60));
+        save(), g_asLoaded = true;
+        return "as after a load, from " + arg;
+    }
+    if (sub == "fresh") return util::fmt("fresh %d, aside %lld, kind %s, from BuckMe %s, last %s, who %s, at %s, took %s, now %lld", freshOn() ? 1 : 0, (long long)aside(), g_state.get("fs.kind").c_str(), g_state.get("fs.bank").c_str(), g_state.get("fs.last").c_str(), g_state.get("fs.who").c_str(), g_state.get("fs.at").c_str(), g_state.get("fs.took").c_str(), (long long)clockNow());
     if (sub == "json") return phoneJson();
     return "economy: state date add mode index overdue savings json";
 }

@@ -112,19 +112,29 @@ void made(uint64_t a, uint64_t b, uint64_t model, bool hid) {
     fprintf(f, "%d %llu %llu %llu\n", hid ? 1 : 0, (unsigned long long)a, (unsigned long long)b, (unsigned long long)model);
     fclose(f);
 }
+// One of the game's own put out of the way while you're home: back where it was when the mod is reloaded in between.
+void moved(uint64_t a, uint64_t b, uint64_t model, const Vector3& was) {
+    made(a, b, model, true);
+    if (FILE* f = _wfopen(madeFile().c_str(), L"ab")) fprintf(f, "2 %llu %llu %llu %.3f %.3f %.3f\n", (unsigned long long)a, (unsigned long long)b, (unsigned long long)model, was.x, was.y, was.z), fclose(f);
+}
 void clearMade() {
     FILE* f = _wfopen(madeFile().c_str(), L"rb");
     if (!f) return;
     unsigned long run = 0;
     int hid = 0;
     std::vector<Entity> ours;
-    if (fscanf(f, "%lu", &run) == 1 && run == GetCurrentProcessId()) {  // (another run of the game: those are long gone)
+    char line[200];
+    if (fgets(line, sizeof line, f) && sscanf(line, "%lu", &run) == 1 && run == GetCurrentProcessId()) {  // (another run of the game: those are long gone)
         unsigned long long a = 0, b = 0, m = 0;
-        while (fscanf(f, "%d %llu %llu %llu", &hid, &a, &b, &m) == 4) {
+        float x = 0, y = 0, z = 0;
+        while (fgets(line, sizeof line, f)) {
+            const int n = sscanf(line, "%d %llu %llu %llu %f %f %f", &hid, &a, &b, &m, &x, &y, &z);
+            if (n < 4) continue;
             Entity e{};
             e.a = a, e.b = b;
             if (!game::exists(e) || game::modelOf(e) != m) continue;
-            if (hid) ENTITY::SET_ENTITY_VISIBLE(e, TRUE), ENTITY::SET_ENTITY_COLLISION(e, TRUE, TRUE, FALSE);
+            if (hid == 2) { if (n == 7) ENTITY::SET_ENTITY_COORDS_NO_OFFSET(e, game::vec(x, y, z), FALSE, FALSE, FALSE, -1.0f), ENTITY::FREEZE_ENTITY_POSITION(e, FALSE); }
+            else if (hid) ENTITY::SET_ENTITY_VISIBLE(e, TRUE), ENTITY::SET_ENTITY_COLLISION(e, TRUE, TRUE, FALSE);
             else ours.push_back(e);
         }
         for (Entity e : ours) game::deleteEntity(e);

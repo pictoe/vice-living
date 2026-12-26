@@ -12,6 +12,7 @@ namespace bank { bool linked(); bool allIncome(); bool add(int64_t, const std::s
 #include <functional>
 #include <random>
 namespace economy {  // economy.cpp: prices that move, running costs, loans, the books
+void watch(double now, bool loaded); bool freshOn();
 struct Day { int64_t takings = 0, costs = 0, rent = 0, bills = 0, loans = 0, fees = 0; int64_t net() const; };
 int mode(); bool loansOn(); int incomePercent(); int costsPercent(); int chance(int n); int weekday(); int dateNumber();
 int64_t priceNow(const std::string& district, int64_t base); std::string marketText(const std::string& district);
@@ -185,7 +186,7 @@ int64_t uncollected() { return _atoi64(g_ini.get("uncollected", "0").c_str()); }
 // Income: into BuckMe, what it has no room for into your savings or the linked bank account (homes.cpp refund); all of it to
 // the bank account with bank.ini income=bank.
 void deposit(int64_t amount) {
-    if (bank::linked() && bank::allIncome()) bank::add(amount, "Vice Living: business income");
+    if (bank::linked() && bank::allIncome() && !economy::freshOn()) bank::add(amount, "Vice Living: business income");  // (not on a fresh start: the account waits until it's over)
     else homes::payBack(amount);
 }
 
@@ -827,6 +828,7 @@ void tick(double now) {
     const int date = economy::dateNumber();
     const int days = date > 0 && lastDate > 0 ? date - lastDate : date <= 0 && g_lastHour >= 0 && h < g_lastHour ? 1 : 0;
     const bool loaded = std::exchange(wasLoading, false);
+    economy::watch(now, loaded);  // (v1.22) a fresh start and the save that was loaded
     if (loaded && days) util::log("businesses: a save was loaded, %d days on: no payday", days);
     else if (days >= 1 && days <= 7) {
         if (!jobs::post("Payday", [days] { payday(days); })) return;  // too much waiting: these days count next time
@@ -947,6 +949,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
 // Phone (2026-12-15): the Businesses app is this feature's main page; the photo studio walks every place.
 int phonePage() { return g_main; }
 int placeCount() { if (g_all.empty()) load(); return int(g_all.size()); }
+int mine() { return placeCount() ? int(std::count_if(g_all.begin(), g_all.end(), [](const Place& p) { return owned(p); })) : 0; }
 std::string placeId(int i) { return i >= 0 && i < int(g_all.size()) ? g_all[size_t(i)].id : std::string(); }
 Vector3 placeAt(int i) { return i >= 0 && i < int(g_all.size()) ? g_all[size_t(i)].at : Vector3{}; }
 bool frontSpot(Vector3 place, Vector3* spot) { return frontSpotOf(place, spot); }

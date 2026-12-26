@@ -1,0 +1,7 @@
+# The city's real clothes stores (v1.22): stand at the counter and look at the till, "Browse the racks". name|x|y|z|radius|new, street or both|kinds, split by ; (none: every kind)
+Alpha Sports|1814.6|1303.6|4.1|2.4|both|Sports Tops;Bras & Bikini Tops;Leggings & Briefs;Bikini Bottoms & Leggings;T-Shirts & Tops;Shorts;Hoodies;Sweatshirts;Shoes;Socks;Hats & Caps;Unitards & Suits;Gloves;Headphones & Earbuds
+Alpha Sports|1715.3|1181.6|5.3|2.4|both|Sports Tops;Bras & Bikini Tops;Leggings & Briefs;Bikini Bottoms & Leggings;T-Shirts & Tops;Shorts;Hoodies;Sweatshirts;Shoes;Socks;Hats & Caps;Unitards & Suits;Gloves;Headphones & Earbuds
+This / That|1746.05|579.4|3.5|2.8|new|
+This / That|-233.05|2311.35|3.4|2.8|new|
+Aline's Thrift Store|-1016.3|1421.7|4.8|2.4|street|
+Slinger|-888.5|-1027.8|7.9|2.4|both|Pants;Shorts;Skirts;Shirts;T-Shirts & Tops;Jackets & Coats;Vests & Gilets;Hats & Caps;Shoes

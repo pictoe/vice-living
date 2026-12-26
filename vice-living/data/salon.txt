@@ -1,0 +1,1338 @@
+# Vice Living: Salon & Tattoos (1.22). category|item|label|M or F|price. Made by tools/salon_data.py
+Hairstyles|FBE074E4|90s Beachy Waves|F|70
+Hairstyles|B54C9127|90s Preppy|M|120
+Hairstyles|FBBF3287|Angular Lines Buzz Cut|M|75
+Hairstyles|0AD3D798|Aqua Blue Twinkle Buzz Cut|M|80
+Hairstyles|8EFB448A|Backswept Mullet|M|75
+Hairstyles|3CF07332|Backswept Spiky|M|160
+Hairstyles|935C3E48|Beachy Waves|F|165
+Hairstyles|98834A42|Beachy Waves|M|165
+Hairstyles|1037C777|Beaded Cornrows Fade|M|110
+Hairstyles|69D7CBBD|Black Ear Web Buzz Cut|F|140
+Hairstyles|9A1FF76A|Black Parallel Bars Faux Hawk|M|70
+Hairstyles|E6A55669|Black Web Fade & Mohawk|M|160
+Hairstyles|AB8F7BDD|Black Web Faux Hawk|M|145
+Hairstyles|29C6BDA7|Black-Blonde Ombré Web Skullet|M|175
+Hairstyles|3F0A22D4|Bleached Cobra Faux Hawk|M|140
+Hairstyles|7C47AE26|Bleached Flames Buzz Cut|M|180
+Hairstyles|D3EC9FE9|Bleached Flames Buzz Cut|F|180
+Hairstyles|685F13E9|Bleached Geo Diamond Faux Hawk|M|155
+Hairstyles|597B4E72|Bleached Mid Length Slick Back|M|145
+Hairstyles|2F59D6C2|Blonde Leopard Buzz Cut|F|85
+Hairstyles|B3D8A9A3|Blonde Leopard Buzz Cut|M|85
+Hairstyles|684BD597|Blonde-Brown Side Part Curtains|M|90
+Hairstyles|C095A5D1|Blue Shooting Star Faux Hawk|M|130
+Hairstyles|A4C2048E|Blue Snakeskin Buzz Cut|M|130
+Hairstyles|C128C443|Blue Stars Buzz Cut|M|155
+Hairstyles|6D1EE72F|Braided Cornrows|M|110
+Hairstyles|E8CB50F5|Braided Cornrows|F|110
+Hairstyles|B5C4CB2A|Braided Cornrows Top Knot|M|60
+Hairstyles|28D014D8|Broken Line Faux Hawk|M|90
+Hairstyles|07F3877B|Bun & Asymmetrical Side Fringe|F|90
+Hairstyles|FA00B62E|Bun & Forehead Curl|F|60
+Hairstyles|1D013211|Buzz Cut|F|125
+Hairstyles|1DB87671|Buzz Cut|M|125
+Hairstyles|6324C736|Caesar Cut|M|95
+Hairstyles|AE3555CF|Cecilia Chop|F|140
+Hairstyles|78A96960|Cheetah Hearts Buzz Cut|F|100
+Hairstyles|5063C02A|Choppy Mullet|F|95
+Hairstyles|43376406|Close Sides Tousled Quiff|M|70
+Hairstyles|450D4ACA|Cobra Buzz Cut|M|150
+Hairstyles|2EE74408|Cornrows Fade|M|165
+Hairstyles|CC9F8AB2|Crew Cut|M|140
+Hairstyles|9A08DDDE|Crew Cut & Light Spikes|M|130
+Hairstyles|F95F2035|Curly Bun & Framing|F|155
+Hairstyles|B82FE78D|Curly High Bun & Center Part|F|175
+Hairstyles|DB36E947|Curly Pixie Cut|F|140
+Hairstyles|8BB23C23|Diamond Faux Hawk|M|90
+Hairstyles|877BA630|Dutch Braid Cornrows|F|70
+Hairstyles|BD0EE48C|Dutch Braids|F|140
+Hairstyles|EBF192E4|Ear Web Buzz Cut|M|175
+Hairstyles|282B1106|Elongated Star Buzz Cut|M|155
+Hairstyles|7D4F9F5E|Faux Hawk|M|130
+Hairstyles|C176C4E7|Flames Buzz Cut|M|165
+Hairstyles|6DECE159|Flat Top|M|90
+Hairstyles|1FD12783|Flat Top Mullet|M|125
+Hairstyles|0A04CD26|Flicked Bob & Top Braids|F|140
+Hairstyles|963F2722|Flowing Off-Center Part|M|70
+Hairstyles|5437DE07|Fluoro Web Buzz Cut|M|155
+Hairstyles|8BFE8FC2|French Braid Updo|F|100
+Hairstyles|A0803A27|French Crop|M|95
+Hairstyles|DBF7CD16|Front Swept Textured Faux Hawk|M|65
+Hairstyles|EDF796F8|Geometric Buzz Cut|M|70
+Hairstyles|8092D98E|Goddess Box Braids|F|60
+Hairstyles|0666CDA6|Graffiti Buzz Cut|M|175
+Hairstyles|5FF9F58B|Green & Red Shards Buzz Cut|M|170
+Hairstyles|E1040419|Green Scorpion Faux Hawk|M|140
+Hairstyles|755EAF1B|High Fade Side Swept|M|75
+Hairstyles|75E3010B|High Loose Bun & Wavy Framing|F|90
+Hairstyles|CC198669|High Ponytail & Loose Strands|F|150
+Hairstyles|96AA2F0D|High Top Knot|F|70
+Hairstyles|E2FDC745|High Top Knot & Bangs|F|125
+Hairstyles|FE4ADA00|High Top Ponytail & Baby Hair|F|80
+Hairstyles|0ED3B80B|High Twin Buns|F|175
+Hairstyles|D710692A|Hot Rod Flames Buzz Cut|M|75
+Hairstyles|CCE8414E|Induction Cut|M|65
+Hairstyles|448D8E9B|Intense Platinum Flat Top|M|90
+Hairstyles|4D45DDC3|Intersected Line Faux Hawk|M|85
+Hairstyles|A5E30DC0|Inverted Flames Buzz Cut|M|160
+Hairstyles|CF1D6034|Jackals Buzz Cut|M|180
+Hairstyles|34540D68|Jackals Faux Hawk|M|165
+Hairstyles|4C4ECAE2|Layered Flow|M|155
+Hairstyles|8B49EECC|Light Blonde Wavy Spikes|M|165
+Hairstyles|CDB118A2|Lilac-Brown 90s Beachy Waves|F|70
+Hairstyles|24100908|Line Design Buzz Cut|M|70
+Hairstyles|655EF880|Long Bangs Pixie Cut|F|160
+Hairstyles|C0C178E0|Long Braided Cornrows|F|110
+Hairstyles|B85B7B98|Long Curly Ponytail|F|115
+Hairstyles|C803C0B1|Long High-Volume Center Part|F|155
+Hairstyles|C81A2FCB|Long Slick Back|M|90
+Hairstyles|BF9D1D54|Long Straight & Loose Bun|F|115
+Hairstyles|645AA814|Long Straight Ear Tuck|M|85
+Hairstyles|04978C49|Long Straight Ponytail|F|85
+Hairstyles|4BCCDD45|Long Straightened|M|60
+Hairstyles|D037834B|Long Wavy & Choppy Bangs|F|160
+Hairstyles|59A58B7F|Long Wavy & Loose Bun|F|145
+Hairstyles|FDC422D2|Long Wavy & Side Braids|F|100
+Hairstyles|C3AEC1FA|Long Wavy Ear Tuck|M|165
+Hairstyles|8F9032D6|Long Wavy Ponytail & Framing|F|125
+Hairstyles|1B4DBFC8|Long Wavy Side Part|F|85
+Hairstyles|79C707CF|Loose Bun & Stray Curls|F|100
+Hairstyles|AE3D0233|Messy Fringe Side Swept|M|130
+Hairstyles|F002201B|Messy Mullet|M|120
+Hairstyles|F2DD4D8D|Messy Ponytail & Bangs|F|160
+Hairstyles|D4D9B2D2|Mid Fade Mohawk|M|75
+Hairstyles|63B962EE|Mid Length Slick Back|M|75
+Hairstyles|D6B0B4D1|Mid Length Wavy Ear Tuck|M|170
+Hairstyles|73DC9FB7|Mullet Faux Hawk|M|90
+Hairstyles|E13B8318|Neon Pink Brain Buzz Cut|M|105
+Hairstyles|3A9D2AD2|Neon Yellow Web Buzz Cut|M|130
+Hairstyles|08B64701|Orange & Yellow Tiger Buzz Cut|M|80
+Hairstyles|19D15847|Pink & Blonde Mosaic Faux Hawk|M|85
+Hairstyles|52AA6880|Pink Beams Faux Hawk|M|70
+Hairstyles|57DCA7C7|Pink Tiger Buzz Cut|F|125
+Hairstyles|ACBF2958|Pixie Cut|F|95
+Hairstyles|8FEDD572|Platinum Flames Buzz Cut|M|165
+Hairstyles|99B2E8FC|Platinum Surgical Line Buzz Cut|M|115
+Hairstyles|07AC3411|Platinum Twin Line Faux Hawk|M|130
+Hairstyles|30D31103|Platinum Undercut Mullet|M|90
+Hairstyles|0099FBBC|Platinum-Pink Ombré Straight Lob|F|90
+Hairstyles|E5AC8E82|Quad Line Faux Hawk|M|105
+Hairstyles|25C88D91|Rainbow Kitsch Buzz Cut|M|130
+Hairstyles|6A8A0AAB|Rainbow Leopard Buzz Cut|M|80
+Hairstyles|FC9EBB2E|Rainbow Sessanta Nove Buzz Cut|M|75
+Hairstyles|6291E9E3|Red Angular Design Faux Hawk|M|130
+Hairstyles|55EA8B7B|Red Braided Cornrows Top Knot|M|100
+Hairstyles|30E2175C|Red Tiger Buzz Cut|M|160
+Hairstyles|317DA28B|Rose Buzz Cut|M|85
+Hairstyles|61ADDDBE|Rose High Twin Buns|F|65
+Hairstyles|49424D94|Scalp Web Buzz Cut|M|95
+Hairstyles|1DF8FC92|Sessanta Nove Buzz Cut|M|75
+Hairstyles|E177AC06|Shaggy Ear Tuck|F|150
+Hairstyles|43404776|Shaggy Mullet|M|130
+Hairstyles|99F3DAD5|Shaggy Rock Star|M|90
+Hairstyles|E2E1E38B|Shaggy Side Fringe|M|70
+Hairstyles|E8159104|Sharp Line Design Buzz Cut|M|170
+Hairstyles|D8C4D7B9|Shaved Close Mohawk|M|90
+Hairstyles|32E4D122|Short Ponytail & Bangs|F|145
+Hairstyles|AE893A57|Short Slick Back|M|175
+Hairstyles|D5CE1398|Short Slick Back|F|175
+Hairstyles|F37F3A4B|Short Straight Ponytail|F|80
+Hairstyles|9321322F|Short Undercut High Ponytail|F|105
+Hairstyles|AEF8B93E|Short Undercut Pompadour|M|110
+Hairstyles|F627EE5C|Shoulder Length Swept Back|F|155
+Hairstyles|FC0BF729|Shoulder Length Textured Bob|F|80
+Hairstyles|B213371A|Shoulder Length Wavy Side Part|F|135
+Hairstyles|CAD7DF59|Side Part Curly Bob|F|165
+Hairstyles|E77F53FC|Side Part Curtains|M|120
+Hairstyles|C973CDF1|Single Heart Buzz Cut|M|95
+Hairstyles|A0FB660A|Skin Fade Buzz Cut|M|70
+Hairstyles|4FB4048F|Skinny Box Braids|M|160
+Hairstyles|3B76E107|Skullet|M|100
+Hairstyles|090CCD62|Sleek Braided Cornrows|F|140
+Hairstyles|BF6FF707|Sleek Bun|F|170
+Hairstyles|A21A9B35|Slick Back Ear Tuck|M|100
+Hairstyles|02A9C05C|Small Nick Buzz Cut|M|115
+Hairstyles|481CCFC9|Snakeskin Buzz Cut|M|180
+Hairstyles|8FA094EF|Spiky Bun|F|130
+Hairstyles|BD5DE29F|Spiky Bun & Framing|F|60
+Hairstyles|C3B55DBD|Spiky Fringe Flick|M|135
+Hairstyles|8F1EA0DA|Spiky Twin Buns|F|125
+Hairstyles|56D3EE57|Star Dazzle Buzz Cut|M|160
+Hairstyles|DEEA2F5C|Straight Bob|F|95
+Hairstyles|E5B081A3|Straight Classic|F|85
+Hairstyles|4C940760|Straight High Ponytail|F|145
+Hairstyles|F1CC5E21|Straight Lob|F|130
+Hairstyles|140A2F46|Straight Lob & Wide Headband|F|120
+Hairstyles|59A05B59|Straight Middle Part Clipped|F|80
+Hairstyles|C25487C9|Straight Quiff|M|100
+Hairstyles|C8C8B6D7|Straight Rear Knot|M|80
+Hairstyles|89D3BD7C|Straight Side Part|M|160
+Hairstyles|1A13788B|Straight Side Ponytail|F|110
+Hairstyles|4DC45C70|Subtle Stripes Buzz Cut|M|110
+Hairstyles|D7C5362A|Surf Center Part|M|135
+Hairstyles|2049FB9C|Surgical Line Buzz Cut|M|160
+Hairstyles|A4058799|Surgical Line Close Buzz Cut|M|140
+Hairstyles|3697B067|Surgical Line Faux Hawk|M|90
+Hairstyles|D86ED7CB|Textured Bed Head|M|85
+Hairstyles|5042810F|Textured Caesar Cut|M|75
+Hairstyles|DB488B59|Textured Spiky|M|95
+Hairstyles|CFAEF1BA|Thick Cornrows & Low Bun|F|65
+Hairstyles|A16F66BC|Tied Box Braids|M|80
+Hairstyles|36DAEACE|Top Knot & Twist Framing|F|140
+Hairstyles|8F309024|Tousled Caesar Cut|M|140
+Hairstyles|EAC54D48|Tousled Lob & Bangs|F|125
+Hairstyles|2800EF5A|Tousled Quiff|M|175
+Hairstyles|419FFB4E|Two Hearts Buzz Cut|F|140
+Hairstyles|0776D216|Two-Tone Faux Hawk|M|125
+Hairstyles|9AB945D0|Undercut Curly Bob|F|120
+Hairstyles|1435EDB4|Undercut Pixie Cut|F|145
+Hairstyles|78A8F1D5|Undercut Side Part Quiff|M|75
+Hairstyles|5B6E6FF1|Undercut Slick Back|M|170
+Hairstyles|AB945CBE|Undercut Top Knot|M|135
+Hairstyles|990817B3|Voluminous Curls|F|140
+Hairstyles|89A8D826|Voluminous Curly Lob|F|75
+Hairstyles|5B0C7950|Warm Platinum Mosaic Faux Hawk|M|170
+Hairstyles|4FDCECF8|Wavy Center Part|M|80
+Hairstyles|0C517518|Wavy High Ponytail|F|65
+Hairstyles|0532D9D4|Wavy High Ponytail & Braids|F|145
+Hairstyles|211EC1B3|Wavy Mullet|M|95
+Hairstyles|E2796878|Wavy Pixie Cut|F|135
+Hairstyles|A6BEB8F3|Wavy Ponytail|F|135
+Hairstyles|1A89F2EA|Wavy Slick Back|M|70
+Hairstyles|9121FB18|Wavy Topknot|F|85
+Hairstyles|4471CC0F|White Dotted Faux Hawk|M|120
+Hairstyles|16C26E5D|X Design Buzz Cut|M|95
+Hairstyles|CF536098|Yellow Leopard Buzz Cut|M|150
+Hairstyles|A5B50D5C|Zebra Stripes Buzz Cut|M|140
+Hairstyles|90C24643|Zig Zag Faux Hawk|M|145
+Hairstyles|FF092F84|Zigzag Cornrows|M|135
+Hair Color|1F0805BF|Ash Blonde|F|100
+Hair Color|1F0805BF|Ash Blonde|M|100
+Hair Color|416ACA84|Ash Blonde (#2)|F|100
+Hair Color|416ACA84|Ash Blonde (#2)|M|100
+Hair Color|58AF07F4|Black-Blonde Ombré|F|75
+Hair Color|58AF07F4|Black-Blonde Ombré|M|75
+Hair Color|F9EB6D74|Bleach Blonde|F|125
+Hair Color|F9EB6D74|Bleach Blonde|M|125
+Hair Color|DE67B66D|Bleach Blonde Balayage|F|85
+Hair Color|DE67B66D|Bleach Blonde Balayage|M|85
+Hair Color|41DBFD38|Bleach Blonde Highlights|F|105
+Hair Color|41DBFD38|Bleach Blonde Highlights|M|105
+Hair Color|30940296|Blonde Balayage|F|125
+Hair Color|30940296|Blonde Balayage|M|125
+Hair Color|088F6611|Blonde-Brown Ombré|F|80
+Hair Color|088F6611|Blonde-Brown Ombré|M|80
+Hair Color|22D3D80E|Bright Copper Brown|F|110
+Hair Color|22D3D80E|Bright Copper Brown|M|110
+Hair Color|88F3B695|Bright Pink|F|105
+Hair Color|88F3B695|Bright Pink|M|105
+Hair Color|1184D696|Brown Ash|F|55
+Hair Color|1184D696|Brown Ash|M|55
+Hair Color|480737A0|Brown Balayage|F|95
+Hair Color|480737A0|Brown Balayage|M|95
+Hair Color|C070C50C|Brown Highlights|F|60
+Hair Color|C070C50C|Brown Highlights|M|60
+Hair Color|FB564B9F|Brown with Blonde Highlights|F|110
+Hair Color|FB564B9F|Brown with Blonde Highlights|M|110
+Hair Color|4DF17C18|Brown-Blonde Ombré|F|65
+Hair Color|4DF17C18|Brown-Blonde Ombré|M|65
+Hair Color|02F45B60|Chestnut Brown|F|140
+Hair Color|02F45B60|Chestnut Brown|M|140
+Hair Color|DE12559E|Copper Blonde|F|55
+Hair Color|DE12559E|Copper Blonde|M|55
+Hair Color|02851771|Copper Brown|F|95
+Hair Color|02851771|Copper Brown|M|95
+Hair Color|9CEEFE09|Copper Brown Highlights|F|75
+Hair Color|9CEEFE09|Copper Brown Highlights|M|75
+Hair Color|A215192A|Dark Blonde|F|60
+Hair Color|A215192A|Dark Blonde|M|60
+Hair Color|D456FDAD|Dark Blonde-Brown Ombré|F|90
+Hair Color|D456FDAD|Dark Blonde-Brown Ombré|M|90
+Hair Color|CA00E972|Dark Brown|F|70
+Hair Color|CA00E972|Dark Brown|M|70
+Hair Color|36B094F3|Dark Brown Balayage|F|70
+Hair Color|36B094F3|Dark Brown Balayage|M|70
+Hair Color|D682827D|Dark Brown Variegated|F|65
+Hair Color|D682827D|Dark Brown Variegated|M|65
+Hair Color|0892669C|Dark Chestnut Brown|F|55
+Hair Color|0892669C|Dark Chestnut Brown|M|55
+Hair Color|AFC035F6|Dark Strawberry Blonde|F|110
+Hair Color|AFC035F6|Dark Strawberry Blonde|M|110
+Hair Color|338D8B6A|Denim Blue|F|130
+Hair Color|338D8B6A|Denim Blue|M|130
+Hair Color|6478EDA0|Dusty Pink & Brown|F|60
+Hair Color|6478EDA0|Dusty Pink & Brown|M|60
+Hair Color|3CBFD9B5|Extra Light Blonde|F|65
+Hair Color|3CBFD9B5|Extra Light Blonde|M|65
+Hair Color|800AEF08|Faint Platinum Rose|F|80
+Hair Color|800AEF08|Faint Platinum Rose|M|80
+Hair Color|CBB610EE|Golden Bleach Blonde|F|65
+Hair Color|CBB610EE|Golden Bleach Blonde|M|65
+Hair Color|69E79DAA|Golden Blonde|F|80
+Hair Color|69E79DAA|Golden Blonde|M|80
+Hair Color|6B322B61|Golden Dark Blonde|F|85
+Hair Color|6B322B61|Golden Dark Blonde|M|85
+Hair Color|E6B433D3|Green|F|130
+Hair Color|E6B433D3|Green|M|130
+Hair Color|CAB3FBD3|Green (#2)|F|85
+Hair Color|CAB3FBD3|Green (#2)|M|85
+Hair Color|302259C5|Intense Bleach Blonde|F|85
+Hair Color|302259C5|Intense Bleach Blonde|M|85
+Hair Color|42A9A6B5|Intense Blonde Balayage|F|55
+Hair Color|42A9A6B5|Intense Blonde Balayage|M|55
+Hair Color|9EB901A1|Intense Brown Highlights|F|85
+Hair Color|9EB901A1|Intense Brown Highlights|M|85
+Hair Color|AFA8B4C2|Intense Dark Brown|F|75
+Hair Color|AFA8B4C2|Intense Dark Brown|M|75
+Hair Color|D085BCC8|Intense Jet Black|F|80
+Hair Color|D085BCC8|Intense Jet Black|M|80
+Hair Color|D04280BC|Intense Light Blonde|F|50
+Hair Color|D04280BC|Intense Light Blonde|M|50
+Hair Color|0106D882|Intense Orange|F|105
+Hair Color|0106D882|Intense Orange|M|105
+Hair Color|46D958D3|Intense Platinum|F|135
+Hair Color|46D958D3|Intense Platinum|M|135
+Hair Color|580EFB3E|Intense Platinum (#2)|F|115
+Hair Color|580EFB3E|Intense Platinum (#2)|M|115
+Hair Color|6FCE18C7|Intense Red|F|135
+Hair Color|6FCE18C7|Intense Red|M|135
+Hair Color|09002D44|Jet Black|F|60
+Hair Color|09002D44|Jet Black|M|60
+Hair Color|18661102|Light Blonde|F|60
+Hair Color|18661102|Light Blonde|M|60
+Hair Color|4EF34235|Light Blue|F|95
+Hair Color|4EF34235|Light Blue|M|95
+Hair Color|FC48B3FD|Light Brown|F|85
+Hair Color|FC48B3FD|Light Brown|M|85
+Hair Color|6EB6A199|Light Brown Highlights|F|75
+Hair Color|6EB6A199|Light Brown Highlights|M|75
+Hair Color|EC21F1BD|Light Copper Blonde|F|100
+Hair Color|EC21F1BD|Light Copper Blonde|M|100
+Hair Color|5A3E1AE1|Light Green|F|55
+Hair Color|5A3E1AE1|Light Green|M|55
+Hair Color|0E566BDA|Lilac|F|100
+Hair Color|0E566BDA|Lilac|M|100
+Hair Color|5E3FE0CE|Lilac Blue|F|65
+Hair Color|5E3FE0CE|Lilac Blue|M|65
+Hair Color|5A9576B6|Magenta & Black|F|115
+Hair Color|5A9576B6|Magenta & Black|M|115
+Hair Color|E82DC9F9|Medium Bleach Blonde|F|65
+Hair Color|E82DC9F9|Medium Bleach Blonde|M|65
+Hair Color|DE15F555|Medium Red|F|80
+Hair Color|DE15F555|Medium Red|M|80
+Hair Color|EC17ADA7|Mousy Dark Brown|F|120
+Hair Color|EC17ADA7|Mousy Dark Brown|M|120
+Hair Color|8F2D6608|Muted Ash Blonde|F|55
+Hair Color|8F2D6608|Muted Ash Blonde|M|55
+Hair Color|00186F21|Muted Platinum Rose|F|110
+Hair Color|00186F21|Muted Platinum Rose|M|110
+Hair Color|474B29D9|Off Black|F|55
+Hair Color|474B29D9|Off Black|M|55
+Hair Color|F1739E53|Pale Brown|F|110
+Hair Color|F1739E53|Pale Brown|M|110
+Hair Color|2944B2BF|Pale Light Blonde|F|115
+Hair Color|2944B2BF|Pale Light Blonde|M|115
+Hair Color|FC93C855|Pastel Lilac|F|65
+Hair Color|FC93C855|Pastel Lilac|M|65
+Hair Color|263707E6|Pastel Peach Blonde|F|130
+Hair Color|263707E6|Pastel Peach Blonde|M|130
+Hair Color|2E1280D4|Pastel Pink|F|90
+Hair Color|2E1280D4|Pastel Pink|M|90
+Hair Color|E49D6DE7|Pink|F|115
+Hair Color|E49D6DE7|Pink|M|115
+Hair Color|321A31CE|Pink-Blonde Ombré|F|110
+Hair Color|321A31CE|Pink-Blonde Ombré|M|110
+Hair Color|6B5D21DE|Platinum Blonde|F|65
+Hair Color|6B5D21DE|Platinum Blonde|M|65
+Hair Color|6E624BB7|Platinum Rose|F|105
+Hair Color|6E624BB7|Platinum Rose|M|105
+Hair Color|C8A2DC68|Platinum-Brown Ombré|F|50
+Hair Color|C8A2DC68|Platinum-Brown Ombré|M|50
+Hair Color|48A1C06F|Rose Gold Blonde|F|70
+Hair Color|48A1C06F|Rose Gold Blonde|M|70
+Hair Color|74BFAD8B|Silver & Faint Blue|F|75
+Hair Color|74BFAD8B|Silver & Faint Blue|M|75
+Hair Color|12647B3D|Strawberry Blonde|F|75
+Hair Color|12647B3D|Strawberry Blonde|M|75
+Hair Color|1121B4AA|Vivid Copper Brown|F|70
+Hair Color|1121B4AA|Vivid Copper Brown|M|70
+Hair Color|CCF95E21|Warm Brown Highlights|F|70
+Hair Color|CCF95E21|Warm Brown Highlights|M|70
+Hair Color|B8E9C6D3|Warm Dark Blonde|F|95
+Hair Color|B8E9C6D3|Warm Dark Blonde|M|95
+Hair Color|1DACD69D|Warm Jet Black|F|135
+Hair Color|1DACD69D|Warm Jet Black|M|135
+Hair Color|8F63638E|Warm Platinum|F|65
+Hair Color|8F63638E|Warm Platinum|M|65
+Brow & Beard Color|37C7EC24|Balayage Blonde|F|20
+Brow & Beard Color|37C7EC24|Balayage Blonde|M|20
+Brow & Beard Color|5B204000|Balayage Blonde (#2)|F|20
+Brow & Beard Color|5B204000|Balayage Blonde (#2)|M|20
+Brow & Beard Color|6D0DC655|Balayage Blonde (#3)|F|25
+Brow & Beard Color|6D0DC655|Balayage Blonde (#3)|M|25
+Brow & Beard Color|7F2549E1|Balayage Blonde (#4)|F|25
+Brow & Beard Color|7F2549E1|Balayage Blonde (#4)|M|25
+Brow & Beard Color|BD83D07C|Balayage Blonde (#5)|F|25
+Brow & Beard Color|BD83D07C|Balayage Blonde (#5)|M|25
+Brow & Beard Color|60F85E8E|Blonde Ash (#2)|F|40
+Brow & Beard Color|60F85E8E|Blonde Ash (#2)|M|40
+Brow & Beard Color|A1A05CA2|Brown with Blonde Highlights|F|35
+Brow & Beard Color|A1A05CA2|Brown with Blonde Highlights|M|35
+Brow & Beard Color|2B7910FF|Copper Brown|F|30
+Brow & Beard Color|2B7910FF|Copper Brown|M|30
+Brow & Beard Color|45D17A9B|Copper Brown (#2)|F|40
+Brow & Beard Color|45D17A9B|Copper Brown (#2)|M|40
+Brow & Beard Color|646DAC8E|Copper Brown (#3)|F|20
+Brow & Beard Color|646DAC8E|Copper Brown (#3)|M|20
+Brow & Beard Color|95EEF727|Copper Brown (#4)|F|20
+Brow & Beard Color|95EEF727|Copper Brown (#4)|M|20
+Brow & Beard Color|B5617CB0|Copper Brown (#5)|F|40
+Brow & Beard Color|B5617CB0|Copper Brown (#5)|M|40
+Brow & Beard Color|FE4C15FC|Dark Blonde Ombré|F|40
+Brow & Beard Color|FE4C15FC|Dark Blonde Ombré|M|40
+Brow & Beard Color|3C481C27|Dark Brown Variegated|F|25
+Brow & Beard Color|3C481C27|Dark Brown Variegated|M|25
+Brow & Beard Color|83AA2AEA|Dark Chestnut Brown (#2)|F|30
+Brow & Beard Color|83AA2AEA|Dark Chestnut Brown (#2)|M|30
+Brow & Beard Color|E9320A85|Extra Light Blonde|F|25
+Brow & Beard Color|E9320A85|Extra Light Blonde|M|25
+Brow & Beard Color|922B201D|Intense Jet Black (#2)|F|30
+Brow & Beard Color|922B201D|Intense Jet Black (#2)|M|30
+Brow & Beard Color|458F434E|Intense Light Blonde (#2)|F|25
+Brow & Beard Color|458F434E|Intense Light Blonde (#2)|M|25
+Brow & Beard Color|14CEA566|Jet Black|F|20
+Brow & Beard Color|14CEA566|Jet Black|M|20
+Brow & Beard Color|34E9BB0D|Jet Black (#2)|F|35
+Brow & Beard Color|34E9BB0D|Jet Black (#2)|M|35
+Brow & Beard Color|5DC7F8D4|Jet Black (#3)|F|40
+Brow & Beard Color|5DC7F8D4|Jet Black (#3)|M|40
+Brow & Beard Color|A7316C3C|Jet Black (#5)|F|35
+Brow & Beard Color|A7316C3C|Jet Black (#5)|M|35
+Brow & Beard Color|E1A4DCB9|Jet Black (#6)|F|45
+Brow & Beard Color|E1A4DCB9|Jet Black (#6)|M|45
+Brow & Beard Color|0DD7D3D0|Light Blonde|F|20
+Brow & Beard Color|0DD7D3D0|Light Blonde|M|20
+Brow & Beard Color|84947373|Light Blonde (#2)|F|25
+Brow & Beard Color|84947373|Light Blonde (#2)|M|25
+Brow & Beard Color|C45D63F4|Light Blonde (#4)|F|30
+Brow & Beard Color|C45D63F4|Light Blonde (#4)|M|30
+Brow & Beard Color|C498014D|Light Blonde (#5)|F|40
+Brow & Beard Color|C498014D|Light Blonde (#5)|M|40
+Brow & Beard Color|C68CBD2B|Light Blonde (#6)|F|40
+Brow & Beard Color|C68CBD2B|Light Blonde (#6)|M|40
+Brow & Beard Color|7E926C2D|Light Brown (#2)|F|30
+Brow & Beard Color|7E926C2D|Light Brown (#2)|M|30
+Brow & Beard Color|3233C81B|Vivid Copper Brown|F|25
+Brow & Beard Color|3233C81B|Vivid Copper Brown|M|25
+Brow & Beard Color|3A7A2F01|Vivid Copper Brown (#2)|F|40
+Brow & Beard Color|3A7A2F01|Vivid Copper Brown (#2)|M|40
+Brow & Beard Color|57A81E4C|Vivid Copper Brown (#3)|F|20
+Brow & Beard Color|57A81E4C|Vivid Copper Brown (#3)|M|20
+Brow & Beard Color|70C5ACD5|Vivid Copper Brown (#5)|F|45
+Brow & Beard Color|70C5ACD5|Vivid Copper Brown (#5)|M|45
+Brow & Beard Color|88B22352|Vivid Copper Brown (#6)|F|40
+Brow & Beard Color|88B22352|Vivid Copper Brown (#6)|M|40
+Nails|11CF6789|Abstract Silver (Long)|F|40
+Nails|6C4B9D76|Abstract Silver (Short)|F|55
+Nails|4CD5987F|Black & Silver Snakeskin (Long)|F|70
+Nails|7CACD44C|Black & Silver Snakeskin (Short)|F|25
+Nails|5EA43C1C|Black & White Moons (Long)|F|40
+Nails|2AFBB0EB|Black & White Moons (Short)|F|60
+Nails|BFDEFD70|Black Checkered L Script (Long)|F|30
+Nails|A15760ED|Black Checkered L Script (Short)|F|40
+Nails|CEF8BC2F|Black Drip French Tips (Short)|F|70
+Nails|B8CBE226|Black Flames (Long)|F|75
+Nails|FA151267|Black Flames (Short)|F|65
+Nails|F427741B|Black French Tips (Short)|F|65
+Nails|66DFCB73|Black Gel (Long)|F|40
+Nails|76730B25|Black Gel (Short)|F|75
+Nails|AE0D59CD|Black Heart French Tips (Long)|F|35
+Nails|896F9092|Black Lace (Long)|F|70
+Nails|EE9BFB75|Black Lace (Short)|F|40
+Nails|22CC56F4|Black Stars (Long)|F|70
+Nails|0C4CE88B|Black Stars (Short)|F|70
+Nails|1CA9B704|Brown Tortoiseshell (Long)|F|25
+Nails|08CE2FD9|Brown Tortoiseshell (Short)|F|40
+Nails|E0C9B9A5|Celestial Gold (Short)|F|55
+Nails|AFA5CFDA|Celestial Gold French Tips (Long)|F|35
+Nails|97332679|Cherries & Leopard Print (Short)|F|30
+Nails|9D672B5D|Cherries & Tortoiseshell (Long)|F|30
+Nails|6F6B8D20|Cherry Red Gel (Long)|F|25
+Nails|3AE6F9CF|Cherry Red Gel (Short)|F|65
+Nails|40117C3E|Chrome Fawn (Long)|F|65
+Nails|827F3C8C|Chrome Fawn (Short)|F|70
+Nails|163987C2|Crystal Pixie Dust|F|55
+Nails|F0A15FD6|Crystal Pixie Dust (#2)|F|60
+Nails|F3DEA7AC|Donut Glaze & Strawberries (Long)|F|45
+Nails|388B7CBB|Donut Glaze & Strawberries (Short)|F|55
+Nails|0236445B|Dripping Cherries & French Tips|F|60
+Nails|7ABE50CA|Dusty Pink French Tips (Long)|F|75
+Nails|CB2C952B|Earthy Mix 'N' Match (Long)|F|30
+Nails|35ABC64B|Earthy Mix 'N' Match (Short)|F|55
+Nails|27297D1B|French Manicure (Long)|F|40
+Nails|E2C5D158|French Manicure (Short)|F|40
+Nails|8FFBF352|Glossy Red Stars (Special)|F|45
+Nails|3096BC7C|Gold French Tips (Long)|F|65
+Nails|F28F5D30|Gold French Tips (Short)|F|75
+Nails|69CF5230|Gold Python|F|25
+Nails|9B2E340F|Gold Tiger Print (Long)|F|65
+Nails|E0D55FE8|Gold Tiger Print (Short)|F|25
+Nails|D78BF30C|Iridescent Crocodile (Long)|F|55
+Nails|8FEE824D|Iridescent Crocodile (Short)|F|65
+Nails|CA518555|Iridescent White (Long)|F|60
+Nails|39FE6C0D|Iridescent White (Short)|F|70
+Nails|36F433DA|Kitsch Illustration (Long)|F|35
+Nails|AE13E7F5|Kitsch Illustration (Short)|F|40
+Nails|5AB17B54|Luxe Gold Floral (Long)|F|70
+Nails|EEF723E1|Luxe Leopard Floral|F|65
+Nails|7F418A51|Merlot Cherry Hearts|F|30
+Nails|A1AB2E28|Merlot Red Gel (Long)|F|30
+Nails|B372101E|Merlot Red Gel (Short)|F|70
+Nails|83DBCDA8|Milk Gel & Gold Hearts (Long)|F|65
+Nails|73BFF34A|Milk Gel & Gold Hearts (Short)|F|35
+Nails|3E4FE578|Milk Gel (Long)|F|25
+Nails|D624853A|Milk Gel (Short)|F|30
+Nails|427802A4|Milk Sessanta Nove Knuckle (Long)|F|25
+Nails|91EFC21E|Milk Sessanta Nove Knuckle (Short)|F|65
+Nails|02CDB464|Milky Subtle Sparkle|F|65
+Nails|0356053F|Mocha Gel (Short)|F|70
+Nails|85F70AC1|Monochrome Striped (Long)|F|60
+Nails|28B99765|Ombré Blue & Clouds (Long)|F|30
+Nails|9BB0432E|Ombré Blue & Clouds (Short)|F|60
+Nails|753596B6|Oxblood Hearts (Short)|F|55
+Nails|918168F3|Pale Blue Mix 'n' Match (Long)|F|65
+Nails|45B9173D|Pale Blue Mix 'n' Match (Short)|F|35
+Nails|92786AE5|Pale Brown Gel (Long)|F|60
+Nails|622E5027|Pale Brown Gel (Short)|F|55
+Nails|6732E94C|Pale Peach Iridescent (Long)|F|70
+Nails|E1128B45|Pale Peach Iridescent (Short)|F|40
+Nails|131916E3|Pink & Gold Paisley (Long)|F|35
+Nails|EE626E1D|Pink & White Polka Dots (Long)|F|30
+Nails|A2CD9566|Pink & White Polka Dots (Short)|F|55
+Nails|C276C8E2|Pink Aura|F|35
+Nails|C61BEEA7|Pink Aura (#2)|F|70
+Nails|5DABFB45|Red Heart French Tips (Long)|F|70
+Nails|30A99802|Red Heart French Tips (Short)|F|50
+Nails|6F409E6E|Ruby Red Gel (Long)|F|65
+Nails|A36AFD77|Ruby Red Gel (Short)|F|55
+Nails|F11810F9|Sheer Milk Gel (Long)|F|50
+Nails|BFAC0AFE|Sheer Milk Gel (Short)|F|45
+Nails|54B7BACE|Silver Chrome|F|65
+Nails|FD9D0C96|Silver French Tips (Long)|F|55
+Nails|B48EB8E8|Silver French Tips (Short)|F|70
+Nails|D50D44FF|Silver Lines (Long)|F|45
+Nails|0F85E4FE|Silver Stars (Long)|F|30
+Nails|91DBF383|Silver Stars (Short)|F|35
+Nails|E73F6963|Sky Ombré & Gold Flecks (Long)|F|40
+Nails|F3452FAA|Sky Ombré & Gold Flecks (Short)|F|30
+Nails|FE6BFB6B|Tiger Print (Short)|F|70
+Nails|8D04F557|Tiger Print French Tips (Long)|F|70
+Nails|B994F1FC|White & Black Ornamental Dots (Long)|F|35
+Nails|482AEB49|White & Black Ornamental Dots (Short)|F|40
+Nails|E232732E|White Gel (Long)|F|45
+Nails|D5553650|White Gel (Short)|F|65
+Nails|166A4846|White Tiger French Tips (Long)|F|40
+Nails|87FD07BB|White Tiger French Tips (Short)|F|60
+Nails|91902EEE|Zebra & Floral|F|35
+Nails|158ED9E6|Zebra French Tips|F|40
+Brow Gel|87DC3486|Black Gel|F|25
+Brow Gel|87DC3486|Black Gel|M|25
+Brow Gel|C5853363|Clear Glossy Soap|F|15
+Brow Gel|C5853363|Clear Glossy Soap|M|15
+Brow Gel|3FB391E1|Pale Brown Gel|F|20
+Brow Gel|3FB391E1|Pale Brown Gel|M|20
+Brow Gel|FE41A91E|Ruby Red Gel|F|20
+Brow Gel|FE41A91E|Ruby Red Gel|M|20
+Brow Gel|299E5342|White Gel|F|15
+Brow Gel|299E5342|White Gel|M|15
+Tattoos|67A18B64|A Call To Adventure|F|135
+Tattoos|B18CFC9A|Abstract Line|M|360
+Tattoos|DA40D3D4|Ad Astra Per Aspera|M|205|-3.14;0.42;1.33
+Tattoos|E5713183|Adventurer Patchwork|F|415|-2.50;0.38;1.70
+Tattoos|8C19CF91|Afortunada|F|190|-1.57;0.67;0.75
+Tattoos|095F2DE5|Against All Odds|M|275|-3.14;1.44;0.81
+Tattoos|2B8F7245|Against All Odds|F|275
+Tattoos|322D7907|Aim and Fire|F|370|-0.75;0.56;0.88
+Tattoos|4A6C9347|Alligator|F|140
+Tattoos|4A6C9347|Alligator|M|140
+Tattoos|964E87C0|Alligator (Colored)|M|375|1.04;1.17;1.30
+Tattoos|FE99D855|Alligator (Outline)|M|325|1.04;1.17;1.30
+Tattoos|B0CEBCC0|Alligator (Shaded)|M|105|0.60;1.16;0.98
+Tattoos|57581772|Amphiptere|F|150
+Tattoos|07D29494|Anchor (Colored)|M|375
+Tattoos|63C5F467|Ancient Statue|F|155|-3.14;1.15;0.86
+Tattoos|BBF59FD3|And The Next|F|185|-3.14;1.12;0.93
+Tattoos|4096EF86|Angel Wings (Colored)|F|420|-3.14;1.19;0.83
+Tattoos|1E61AB1C|Angel Wings (Outline)|F|425|-3.14;1.22;0.83
+Tattoos|2E594B0B|Angel Wings (Shaded)|F|405|-3.14;1.22;0.83
+Tattoos|7BB27B5B|Anime Girl|M|165
+Tattoos|A7A72C36|Baby Tomás|F|260
+Tattoos|4F94B655|Backyard Wrestler Belt|M|175|0.36;1.09;0.90
+Tattoos|573121BC|Barbed Rose|F|360
+Tattoos|5255F792|Barbed Wire (Colored)|F|380
+Tattoos|68C6D000|Barbed Wire (Colored)|M|380
+Tattoos|862D8ACD|Barbed Wire (Outline)|M|200
+Tattoos|ECE9ACBB|Barbed Wire (Outline)|F|200
+Tattoos|4024532F|Barbed Wire (Shaded)|F|125
+Tattoos|5F17BCA2|Barbed Wire (Shaded)|M|125
+Tattoos|E86DCCEE|Barbed Wire Skull|M|90
+Tattoos|98CA1281|Barracuda|M|215|-1.27;1.30;1.30
+Tattoos|B7134F13|Barracuda|F|215
+Tattoos|DF069D18|Bat Woman|M|90|0.00;1.17;0.81
+Tattoos|53055EF5|Battle Royale|M|90|-3.14;1.29;1.44
+Tattoos|E759D275|Beach Pinup|M|415|-1.26;1.38;1.30
+Tattoos|2B721DD4|Beached Cargo|M|310
+Tattoos|97AFF64E|Beached Cargo|F|310|-0.55;0.58;0.81
+Tattoos|CC7416B3|Beast|M|275|0.00;1.43;0.75
+Tattoos|FDB554F1|Beauty|F|175|-1.57;0.06;0.75
+Tattoos|95BA96A9|Bed of Roses|F|255|-3.14;0.59;0.75
+Tattoos|8C74F558|Bejeweled Mace|F|80|-0.28;0.52;0.81
+Tattoos|471B5C4C|Bendecida|F|160|-1.57;0.89;1.30
+Tattoos|944852E3|Birds of a Feather Patchwork|M|150|0.00;1.40;0.81
+Tattoos|C117B038|Bitch Goddess|M|195
+Tattoos|3690F1F2|Blood, Sweat, and Fears|M|450|1.57;0.19;1.32
+Tattoos|4EA24B17|Blooming Floral|F|425|0.00;1.15;0.90
+Tattoos|91600F0F|Blooming Rifle|F|350|-1.57;0.54;0.93
+Tattoos|B371015E|Blossoming Portrait|F|150|-3.14;0.23;1.14
+Tattoos|35E91CDE|Blossoming Snake|F|265|-1.57;0.39;1.56
+Tattoos|3AEF1EA1|Blowing Smoke|M|140|-1.57;1.31;1.30
+Tattoos|9F890BF4|Boone Speedway|M|300|-3.14;1.10;0.88
+Tattoos|ABBB2458|Boone Speedway|F|300|-3.14;0.94;0.79
+Tattoos|D53EA8F9|Born To This|F|265|-3.14;1.18;0.93
+Tattoos|76561BE0|Bow (Colored)|F|415
+Tattoos|487E402D|Bow (Outline)|F|425
+Tattoos|66BA7CA5|Bow (Shaded)|F|320
+Tattoos|8D2634F2|Boxer & Rose|F|395|-1.57;0.21;0.93
+Tattoos|68E9182D|Boxer (Colored)|F|365|0.00;0.29;0.75
+Tattoos|8B1E5C97|Boxer (Outline)|F|230
+Tattoos|7B2ABCB0|Boxer (Shaded)|F|300|0.00;0.29;0.75
+Tattoos|D9FA7D43|Brainwashed|F|185|-3.14;1.25;0.75
+Tattoos|FC49F8A5|Brainwashed|M|185|-1.57;1.31;1.30
+Tattoos|9EE734DB|Bravado Buffalo|M|315|0.27;0.58;0.75
+Tattoos|ACA8D05E|Bravado Buffalo|F|315|0.00;0.55;0.87
+Tattoos|7A742763|Brothers|M|335
+Tattoos|7E3A4969|Bubblegum Power|M|270|-3.14;1.32;1.40
+Tattoos|0E9BF06C|Bubblegum Sidekicks|M|395
+Tattoos|9B42FC5F|Budding Mandala|F|375
+Tattoos|FCEFEEBF|Budding Rose|F|145
+Tattoos|04ED641E|Buena Suerte, Mala Suerte|F|255|-0.40;0.59;0.75
+Tattoos|3B95C06B|Bulldog (Colored)|M|285|-1.57;0.85;1.30
+Tattoos|28191972|Bulldog (Outline)|M|170
+Tattoos|95CAF4D4|Bulldog (Shaded)|M|245|0.00;1.31;0.75
+Tattoos|438B13DD|Bunching Floral|F|310|-2.24;1.19;1.30
+Tattoos|76E451A0|Bunny Girl|M|195|-3.14;0.27;1.23
+Tattoos|4185261F|Butterfly (Colored)|F|425
+Tattoos|2D1E7D52|Butterfly (Outline)|F|280
+Tattoos|FB5899C7|Butterfly (Shaded)|F|310
+Tattoos|F05B36E5|Butterfly Dagger (Colored)|F|115
+Tattoos|D5E901F5|Butterfly Dagger (Outline)|F|100
+Tattoos|47216470|Butterfly Dagger (Shaded)|F|220
+Tattoos|074691BC|Butterfly Floral|F|265
+Tattoos|18A6B84D|Butterfly Lady|M|145|-3.14;1.29;1.35
+Tattoos|BA4562E9|Butterfly Lady|F|145|-3.14;1.02;0.99
+Tattoos|50D1A0CB|Butterfly Portrait|F|435|0.00;0.99;0.75
+Tattoos|C167DE84|Candled Skull|M|150|0.00;1.33;0.75
+Tattoos|AD25F996|Candy Fish|F|420
+Tattoos|DA90546A|Candy Fish|M|420|0.00;1.30;0.75
+Tattoos|F1AB0542|Cannonball|M|330|-1.57;1.26;1.30
+Tattoos|5C7EBE78|Cardinal Snake|M|120|0.00;1.24;0.80
+Tattoos|6E086A46|Celestial (Colored)|F|90
+Tattoos|3A818339|Celestial (Outline)|F|350
+Tattoos|2B05E43E|Celestial (Shaded)|F|275
+Tattoos|756A3F01|Celestial Flowers|F|150|-3.14;0.97;0.75
+Tattoos|6F408173|Ceremonial Mandala|M|290|-1.57;1.31;1.49
+Tattoos|47B76859|Chained Beauty|F|140|-2.15;1.14;1.30
+Tattoos|01B8431E|Chained Three-Eyed Dog|M|450|1.57;1.12;1.30
+Tattoos|9F14879F|Charm Chain|F|230|0.00;0.57;0.75
+Tattoos|B107985E|Cheek to Cheek|F|160|-3.14;0.95;1.30
+Tattoos|22F3EC5E|Cherries (Colored)|F|210
+Tattoos|08683747|Cherries (Outline)|F|95
+Tattoos|F64192FA|Cherries (Shaded)|F|95
+Tattoos|C59E596A|Cherry Blossoms & Clouds (Colored)|M|185|-0.65;1.36;1.13
+Tattoos|E11A1061|Cherry Blossoms & Clouds (Outline)|M|195|-1.57;1.40;1.30
+Tattoos|D3E475F6|Cherry Blossoms & Clouds (Shaded)|M|380|-2.52;1.39;1.16
+Tattoos|9FFA34C3|Cherry Skulls|M|305|-3.14;0.94;1.30
+Tattoos|3B03E6C3|Cherub|F|155
+Tattoos|3B03E6C3|Cherub|M|155
+Tattoos|7BB74B14|Cherub & Masks|F|390|0.00;1.30;0.75
+Tattoos|0E5568F5|Cherub (Colored)|F|415
+Tattoos|2CB625BA|Cherub (Outline)|F|295
+Tattoos|566D7928|Cherub (Shaded)|F|150
+Tattoos|C3226A49|Cherub Soldier|M|100|-1.57;1.08;1.30
+Tattoos|E428623E|Chrome Charm Chain|F|440|-1.57;1.12;1.30
+Tattoos|A8397FAD|Chrome Devil Heart|F|200
+Tattoos|E18CD810|Chrome Reaper|M|370|-3.14;0.32;0.86
+Tattoos|5C7532C3|Chrysanthemum (Colored)|F|375|-1.85;1.23;1.30
+Tattoos|7800E9DA|Chrysanthemum (Outline)|F|265|-1.85;1.23;1.30
+Tattoos|4E39964C|Chrysanthemum (Shaded)|F|190|-1.85;1.23;1.30
+Tattoos|7E57313A|Circles of Hell Demon Boss|M|120|-3.14;1.29;1.47
+Tattoos|C30EDD03|Circles of Hell Demon Boss|F|120|-3.14;1.19;0.95
+Tattoos|914A067E|Circles of Hell Skull|M|255
+Tattoos|B15DA55D|Circles of Hell Skull|F|255|0.00;1.33;0.75
+Tattoos|A31BDF47|Circling Mandala|M|80|1.28;1.04;1.30
+Tattoos|1626F86A|City Lady|M|165|-0.29;0.55;0.83
+Tattoos|90B10C00|Cloudy Eye|M|295|-0.82;0.44;0.81
+Tattoos|E1F7C868|Cobra & Skull|M|245|2.83;0.27;1.16
+Tattoos|E80D5518|Cobra (Colored)|M|80|0.00;1.54;0.75
+Tattoos|2780D3FA|Cobra (Outline)|M|240|0.00;1.54;0.75
+Tattoos|D9D2389E|Cobra (Shaded)|M|300|0.00;1.54;0.75
+Tattoos|49A42592|Cogwheel Mandala|M|270|-0.90;1.34;1.30
+Tattoos|F6D91D40|Collared Dog|F|440
+Tattoos|A26FB44D|Combat Knife|M|320|-1.57;0.27;0.95
+Tattoos|7090A260|Come Back|F|425|1.57;1.05;1.30
+Tattoos|84FBD745|Corruption Patchwork|M|255|-3.14;0.37;0.75
+Tattoos|C1B71F78|Cosmic Floral|F|275|-3.14;0.96;0.79
+Tattoos|6DEF4E28|Cowboy|M|380|-3.14;0.32;0.92
+Tattoos|3B162313|Cowgirl|M|155|0.00;1.30;0.75
+Tattoos|443CD0C1|Crane (Colored)|F|395|0.00;0.93;0.75
+Tattoos|BABE3DBA|Crane (Outline)|F|195|0.00;0.93;0.75
+Tattoos|35FD3442|Crane (Shaded)|F|415|0.00;0.93;0.75
+Tattoos|1D164075|Crazy Young Minds Break|F|255|-3.14;0.28;0.88
+Tattoos|28636D7E|Crime of Passion|M|435|-2.46;1.14;1.98
+Tattoos|B096B24C|Crying Eyes|F|190
+Tattoos|46D9A389|Crying Jester|F|150|0.00;1.23;1.30
+Tattoos|FC4FC011|Crystal Pendant|F|145
+Tattoos|8468E81D|Cuts Like a Knife|M|170
+Tattoos|2FD7BD5D|Cyber Glyph Butterfly|F|170|-3.14;1.20;0.75
+Tattoos|0378E43C|Cyber Glyph Gunner|F|125|-3.14;0.37;1.72
+Tattoos|48631FE8|Daddy|F|445|-3.14;1.20;0.79
+Tattoos|D5BDA4AA|Dagger (Colored)|M|230
+Tattoos|8BEF110E|Dagger (Outline)|M|285
+Tattoos|9E99B663|Dagger (Shaded)|M|430
+Tattoos|19393658|Dagger Through Hearts (Colored)|F|250|-1.57;1.05;1.30
+Tattoos|355FEEA5|Dagger Through Hearts (Outline)|F|200|-1.57;1.05;1.30
+Tattoos|EAA1D92A|Dagger Through Hearts (Shaded)|F|350|-1.57;1.05;1.30
+Tattoos|845C2242|Dancing with Death|F|425|2.60;0.38;1.61
+Tattoos|E9091B32|Dancing with Death Patchwork|F|160|1.59;0.55;0.90
+Tattoos|601D0426|Dangerous Love Patchwork|F|200|1.64;1.10;1.30
+Tattoos|ADA8E5B6|Danse Macabre|M|380|-3.14;1.32;1.46
+Tattoos|6928E685|Death Before Dishonor|M|120|2.86;1.30;1.54
+Tattoos|40883EDD|Death Not Today|M|300|0.00;0.85;1.30
+Tattoos|7C3754AE|Death To Innocence Patchwork|F|355|1.20;1.14;1.30
+Tattoos|905DCB44|Death's Embrace|F|310|-3.14;1.19;0.96
+Tattoos|BA599BD4|Death's Gamble|M|420|1.85;0.56;0.75
+Tattoos|2B0C88A7|Death's Head|F|360|1.19;1.26;1.30
+Tattoos|B73C7141|Death's Maiden|M|280|0.00;1.26;1.58
+Tattoos|468D2A45|Deathlock Patchwork|M|90|0.67;0.37;1.51
+Tattoos|F2CB395B|Deathly Delights|M|360|1.57;1.19;1.30
+Tattoos|A6A32FA2|Deathly Duo|M|255|-3.14;1.29;1.44
+Tattoos|2F55FE3E|Deathly Weapons|M|235
+Tattoos|3B980BDA|Decorative Pistols|M|125|0.00;1.46;0.75
+Tattoos|213E2D8D|Demise of Venus|F|180|-3.14;1.04;0.95
+Tattoos|72FA96F0|Demon Biker|F|250|-3.14;0.24;0.97
+Tattoos|C96E3DF0|Demon Knight|M|100|0.00;1.24;0.80
+Tattoos|F82B5BF7|Demon Knight|F|100|1.13;0.89;1.30
+Tattoos|3967F6CA|Demoness|M|275|-1.57;1.43;1.30
+Tattoos|4403B1D5|Demoness|F|275
+Tattoos|B28E41A5|Diamond (Colored)|M|370
+Tattoos|9F099A9C|Diamond (Outline)|M|310
+Tattoos|E8E8AE61|Diamond (Shaded)|M|410
+Tattoos|7F72B2A2|Dicing with Death Patchwork|F|95
+Tattoos|3A811293|Dirty Mud Ride|F|210|-3.14;1.16;0.87
+Tattoos|69A2F0D6|Dirty Mud Ride|M|210|2.65;1.37;1.14
+Tattoos|34F8BFDE|Do It Anyway (Outline)|F|150
+Tattoos|CA82B5A5|Dollar Rose|M|395
+Tattoos|80C18D95|Dollar Sign (Colored)|M|350|0.00;0.85;1.30
+Tattoos|67215A51|Dollar Sign (Outline)|M|105
+Tattoos|9511B635|Dollar Sign (Shaded)|M|315
+Tattoos|70120709|Dolphin (Colored)|F|225
+Tattoos|916CC9BE|Dolphin (Outline)|F|410
+Tattoos|A2A76C33|Dolphin (Shaded)|F|160
+Tattoos|7B5DF603|Don't Be Picky 'Pretty'|F|300|-3.14;1.25;0.79
+Tattoos|75AD0958|Don't Be Picky 'Thorns'|F|120|-3.14;1.22;0.75
+Tattoos|2FDC6715|Dotted Fan (Colored)|F|300
+Tattoos|DB3F3DDC|Dotted Fan (Outline)|F|250
+Tattoos|1E1DC398|Dotted Fan (Shaded)|F|295
+Tattoos|CBB7F24F|Double Dollars|M|375
+Tattoos|C8DC5A8B|Draconic Three-Eyed Dog|M|405|-3.14;1.31;1.42
+Tattoos|80D2DC0E|Dragon's Sacrifice|F|240|-1.57;1.23;1.30
+Tattoos|76568A8F|Dragonfly (Colored)|F|365|-1.57;1.05;1.30
+Tattoos|52E0C3A4|Dragonfly (Outline)|F|150|-1.57;1.05;1.30
+Tattoos|A82B6E38|Dragonfly (Shaded)|F|165|-1.57;1.05;1.30
+Tattoos|89963F0C|Drama Masks & Dice|F|95|0.00;0.93;1.30
+Tattoos|FE17F8A4|Drama Masks (Colored)|F|345
+Tattoos|8C5C952B|Drama Masks (Outline)|F|425
+Tattoos|D34FA314|Drama Masks (Shaded)|F|195
+Tattoos|2B8C91BB|Dual Hearts|F|375
+Tattoos|A8AB46F2|Dual Morality|F|115|-0.62;0.43;1.46
+Tattoos|156E44D1|Duality Patchwork|M|380|0.29;0.40;1.35
+Tattoos|DCDDCFEE|Duval|M|115|-3.14;1.44;0.95
+Tattoos|629ECF2A|Eagle & Snake (Colored)|M|250|-3.14;1.30;1.42
+Tattoos|47F299D2|Eagle & Snake (Outline)|M|290|-3.14;1.30;1.36
+Tattoos|B9C3FD77|Eagle & Snake (Shaded)|M|100|-3.14;1.30;1.40
+Tattoos|D874BE51|Eagle (Colored)|M|435|0.00;1.42;0.88
+Tattoos|1D0AC77C|Eagle (Outline)|M|310|0.00;1.41;0.75
+Tattoos|C34A93FD|Eagle (Shaded)|M|145|0.00;1.41;0.75
+Tattoos|9BE5EBCD|Eastern Dragon (Colored)|M|125|1.57;1.41;1.30
+Tattoos|A0F0D879|Eastern Dragon (Colored)|F|125|-1.57;0.58;0.79
+Tattoos|7D551142|Eastern Dragon (Outline)|F|340|-1.57;0.57;0.79
+Tattoos|A66A80E2|Eastern Dragon (Outline)|M|340|-3.14;1.31;1.39
+Tattoos|89AFC761|Eastern Dragon (Shaded)|M|95|2.96;1.30;1.49
+Tattoos|932A3CEC|Eastern Dragon (Shaded)|F|95|-1.57;0.58;0.81
+Tattoos|DC474397|Embellished Design (Colored)|F|290
+Tattoos|7CC9849D|Embellished Design (Outline)|F|215
+Tattoos|B208EF1B|Embellished Design (Shaded)|F|415
+Tattoos|06C55C6C|Embellished Dollar Sign|M|265
+Tattoos|6A260E5D|Embellished Line (Colored)|F|360
+Tattoos|C6CB47B6|Embellished Line (Outline)|F|335
+Tattoos|78D8ABC2|Embellished Line (Shaded)|F|370
+Tattoos|2D36F97E|Enamored Wolf|M|415|0.00;1.42;0.83
+Tattoos|8CFED095|Endless Anarchy|M|350|-3.14;1.52;0.75
+Tattoos|DCC5A958|Even Death Can't Part Us|M|410
+Tattoos|F9551EB8|Every Sinner, Every Saint|F|240|-0.89;0.55;0.88
+Tattoos|09E8AD42|Evolution Sculpture|M|350|-3.14;1.28;1.42
+Tattoos|E38A4011|Exotic Orchids|F|180|1.30;1.06;1.51
+Tattoos|E38A4011|Exotic Orchids|M|180|1.06;1.23;1.61
+Tattoos|14013AF3|Exploder|M|450|-3.14;0.32;1.11
+Tattoos|E8519FEC|Exploder|F|450|0.00;0.56;0.88
+Tattoos|8208F109|Eye of the Beholder|F|445|-1.57;0.90;1.30
+Tattoos|ABAAB0C7|Fairy Pinup|F|405|-3.14;1.19;0.75
+Tattoos|0DE8325E|Fairyland Forest Gnome|M|105|-3.14;0.32;0.93
+Tattoos|D60E4B04|Fairyland Forest Gnome|F|105|-3.14;0.27;0.78
+Tattoos|7E6631CB|Family|F|445
+Tattoos|63D9C43E|Family Web|F|235|-0.62;0.88;1.30
+Tattoos|7535B8E4|Fast Life (Outline)|F|355
+Tattoos|EB8021CF|Fatalitas|M|285|2.41;1.30;1.49
+Tattoos|285EF9CC|Feather (Colored)|F|315
+Tattoos|037E300B|Feather (Outline)|F|145
+Tattoos|B9D49CB9|Feather (Shaded)|F|120
+Tattoos|C993D742|Feline Warriors|M|440|-2.54;1.27;1.42
+Tattoos|DBBBC476|Female Assassin|F|155|-3.14;1.18;0.97
+Tattoos|B0D11D55|Female Reaper|M|100|0.30;1.14;0.92
+Tattoos|71E06A98|Female Soldier|F|115|1.57;1.24;1.30
+Tattoos|90B4A3BF|Female Warriors|F|425|-0.31;0.58;0.85
+Tattoos|6A2B793F|Fight Like a Girl|F|425|-1.57;1.22;1.30
+Tattoos|2C5831D5|Fighting Panthers|F|435|-0.51;1.26;0.75
+Tattoos|7C6853B2|Film Noir Beauty|M|175
+Tattoos|5F0F2930|Fire (Colored)|M|415|-1.33;1.01;1.30
+Tattoos|BC7563FB|Fire (Outline)|M|365|-1.30;1.01;1.30
+Tattoos|ACB2C476|Fire (Shaded)|M|80|-1.30;1.01;1.30
+Tattoos|1A63FCE2|Fire Clover|M|275
+Tattoos|20EEFF4C|Fire-Breathing Dragon|F|360|-3.14;1.16;0.90
+Tattoos|2DE69034|Fishing Hooks|M|410
+Tattoos|D558E750|Fishing Slogans|F|105
+Tattoos|75A2B66E|Five-Flower Bunch|M|310|-0.95;1.46;0.78
+Tattoos|42A59AE2|Five-Flower Chain|M|170|-3.14;1.34;0.75
+Tattoos|AE661BC6|Flail (Colored)|M|425|1.57;1.16;1.30
+Tattoos|8919512D|Flail (Outline)|M|200|1.57;1.16;1.30
+Tattoos|9C22F740|Flail (Shaded)|M|160|1.57;1.16;1.30
+Tattoos|2883B2C5|Flame Dagger Patchwork|M|220|-1.75;0.36;1.67
+Tattoos|213FF7C6|Flames (Colored)|F|375
+Tattoos|04DB3EFD|Flames (Outline)|F|355
+Tattoos|BA972A76|Flames (Shaded)|F|345
+Tattoos|539303B2|Flaming 8-Ball (Colored)|M|130
+Tattoos|3F335B1B|Flaming 8-Ball (Outline)|M|85
+Tattoos|517FFFB4|Flaming 8-Ball (Shaded)|M|360
+Tattoos|E0674B77|Flaming Dice (Colored)|F|190|1.57;0.00;0.75
+Tattoos|440392AE|Flaming Dice (Outline)|F|425
+Tattoos|90AB2C00|Flaming Dice (Shaded)|F|175
+Tattoos|CC33657F|Flaming Hot Rod|F|370
+Tattoos|CC33657F|Flaming Hot Rod|M|370|-0.50;1.06;1.30
+Tattoos|AA25DC02|Flaming Panther|M|180|1.57;1.11;1.30
+Tattoos|FDED40BF|Flaming Patchwork|M|305|-2.40;1.33;1.30
+Tattoos|9C36603A|Flaming Tiger|M|230|-1.43;1.04;1.30
+Tattoos|76C3156A|Flaming Torch (Colored)|M|285|-3.14;0.15;0.75
+Tattoos|9B18DE15|Flaming Torch (Outline)|M|225|-3.14;0.15;0.75
+Tattoos|886638B0|Flaming Torch (Shaded)|M|360|-3.14;0.15;0.75
+Tattoos|A88EFFFB|Floral Mandala|F|90|-2.68;0.38;1.56
+Tattoos|FB5FC5C0|Floral Vine|F|390|0.00;0.60;0.77
+Tattoos|FB5FC5C0|Floral Vine|M|390|-1.57;1.16;1.30
+Tattoos|009AF4D0|Flower (Colored)|F|180
+Tattoos|DFB9B30E|Flower (Outline)|F|80
+Tattoos|D1FC1793|Flower (Shaded)|F|130
+Tattoos|BB83F027|Flower Dragon|F|415|-1.57;0.49;1.09
+Tattoos|0ED5FDE4|Flower Line|F|375
+Tattoos|41236719|Flowering Blackout|F|205|0.76;0.98;1.36
+Tattoos|2B753A33|Flowering Skulls|M|170|-3.14;0.33;1.11
+Tattoos|421FEA33|Fly High, Flamingo 6|M|130|0.00;1.47;0.87
+Tattoos|102E3DBE|Flyin' Brian|M|285|-3.14;1.44;0.75
+Tattoos|DDDD591D|Flyin' Brian|F|285|-3.14;1.22;0.75
+Tattoos|88824BB6|Flying Tiger|F|190|-1.91;0.91;1.30
+Tattoos|F819595B|Folklore Frog Patchwork|M|255|-0.76;1.34;1.14
+Tattoos|5B396320|Four Suits (Colored)|M|220
+Tattoos|2EEC8A83|Four Suits (Outline)|M|185
+Tattoos|40CB2E40|Four Suits (Shaded)|M|145
+Tattoos|EBA8FA2B|Four-Flower Chain|M|400
+Tattoos|A6B8AF97|Gambler Patchwork|M|185|-1.57;1.37;1.30
+Tattoos|B52F4773|Garden of Eden|F|315|-3.14;1.20;1.01
+Tattoos|1DB2E362|Gator Girl|F|190|-3.14;1.19;0.88
+Tattoos|B9B7B35B|Geisha|M|380|-3.14;0.28;1.14
+Tattoos|16977595|Gentleman Skull (Colored)|M|210|-1.57;1.29;1.30
+Tattoos|7CCE4201|Gentleman Skull (Outline)|M|380|-1.57;1.29;1.30
+Tattoos|A4541110|Gentleman Skull (Shaded)|M|420|-1.57;1.29;1.30
+Tattoos|21219C0D|Geometric Line|M|280
+Tattoos|BD7B1352|Geometric Mandala|F|115
+Tattoos|1650852D|Giddy Up|M|385|0.00;1.07;1.30
+Tattoos|E6789D36|Gilded Dagger|M|270|0.00;1.26;0.75
+Tattoos|95E2F56A|Gilded Mandala|F|400|-1.57;0.28;1.35
+Tattoos|3EC75579|Glide or Die Hovercraft|F|200|0.00;1.24;0.75
+Tattoos|F4FB41E2|Glide or Die Hovercraft|M|200|0.00;1.42;0.75
+Tattoos|D1E8E599|Global Reaper|M|155|2.00;1.34;1.30
+Tattoos|9910906E|Go To Hell Patchwork|M|335|-1.57;1.36;1.30
+Tattoos|00694392|Goldfish & Koi|F|145|1.57;0.58;0.81
+Tattoos|D6291C7B|Good Girls & Bad Girls|M|260|0.00;1.27;0.75
+Tattoos|515B6E97|Gorilla (Colored)|M|395|-3.14;0.31;0.83
+Tattoos|EC4B2478|Gorilla (Outline)|M|425|-3.14;0.31;0.78
+Tattoos|230011E1|Gorilla (Shaded)|M|450|-3.14;0.31;0.84
+Tattoos|7AA5CEE6|Gorilla King|M|240|-3.14;0.28;1.23
+Tattoos|E11AFEE6|Gothic Joyride|M|440|1.57;1.23;1.30
+Tattoos|C0E7AD57|Graffiti Point|F|340|0.00;0.92;1.30
+Tattoos|FE87A162|Graffiti Point|M|340
+Tattoos|41CDF75C|Grassrivers Gator|M|255|-1.95;1.06;1.30
+Tattoos|0B405A7C|Griffin Range Adept|M|140|-3.14;1.34;1.07
+Tattoos|1D4DFE97|Griffin Range Adept|F|140|-3.14;1.16;0.85
+Tattoos|0274B368|Griffin Range Master|M|295|0.00;1.40;0.81
+Tattoos|F80A9E94|Griffin Range Master|F|295
+Tattoos|EC72CE08|Grim Monkey|M|310|-3.14;0.31;0.88
+Tattoos|3CB1306E|Gunner Girls Patchwork|M|145|-0.53;0.45;0.95
+Tattoos|A4AB9D36|Hammerhead Shark (Colored)|M|260|-3.14;0.34;0.80
+Tattoos|C08754ED|Hammerhead Shark (Outline)|M|155|-3.14;0.34;0.80
+Tattoos|EE273028|Hammerhead Shark (Shaded)|M|235|-3.14;0.34;0.77
+Tattoos|941DB31F|Hand of Fate|F|205|-1.64;0.37;1.65
+Tattoos|B7795155|Hannya Mask (Colored)|M|125|0.00;1.52;0.75
+Tattoos|9BB799EA|Hannya Mask (Outline)|M|185|0.00;1.52;0.75
+Tattoos|AC0E3A97|Hannya Mask (Shaded)|M|155|0.00;1.52;0.75
+Tattoos|C324FEBA|Happy Daze|M|265
+Tattoos|2E85DBF0|Heart Switchblade|F|305
+Tattoos|06EFA773|Heavy Hitter|M|85|-3.14;1.38;1.14
+Tattoos|312FFBF3|Heavy Hitter|F|85|-3.14;1.16;0.88
+Tattoos|28318D32|Hello, Old Friend|F|370|1.31;1.19;1.30
+Tattoos|C00B0B62|Hey, Man|M|235|-3.14;1.21;0.98
+Tattoos|71FDCF1B|Hibiscus|F|230
+Tattoos|B03CD2DD|Hidden Sorrow|F|155|1.20;1.16;1.30
+Tattoos|7E562568|Hold Fast|M|180
+Tattoos|9B415F3E|Hold Steady|F|250
+Tattoos|83FAAE71|Home Street Home|M|245|-1.57;1.29;1.30
+Tattoos|D74B5511|Home Street Home|F|245|-3.14;1.08;1.30
+Tattoos|051361F0|Honor Among Thieves|M|270|0.00;1.41;0.75
+Tattoos|E25D1C79|Hooked Fish (Colored)|M|125|1.57;0.23;1.12
+Tattoos|C8D4E969|Hooked Fish (Outline)|M|100|1.57;0.23;1.13
+Tattoos|F045B84A|Hooked Fish (Shaded)|M|275|1.57;0.23;1.13
+Tattoos|AF20C631|Horned Dragon|F|175|2.36;0.41;1.37
+Tattoos|555B89FF|Humanatee|F|355|-3.14;0.25;0.97
+Tattoos|77D07D9A|Hungry Eye|M|440|0.00;1.30;1.23
+Tattoos|32BC030E|Husky Girl|M|85|-3.14;1.31;1.58
+Tattoos|42D1E071|I'll Bleed After You|F|245|1.57;0.38;1.64
+Tattoos|2155045D|Impaled Snake|F|435|0.00;0.91;0.75
+Tattoos|984D8FE6|Imperfect Match|F|220
+Tattoos|0D478648|In Case of Doubt, Attack|M|335|-2.78;1.20;1.53
+Tattoos|2937FA56|In This Life|M|125|-3.14;1.30;1.30
+Tattoos|318C5A7D|Irezumi Waves (Colored)|M|335|2.14;0.32;1.77
+Tattoos|FAF7ED59|Irezumi Waves (Outline)|M|415|2.14;0.32;1.77
+Tattoos|438EFE82|Irezumi Waves (Shaded)|M|445|0.32;0.35;1.61
+Tattoos|940C1071|Island Vices|M|195|-3.14;1.31;1.30
+Tattoos|ABF688FB|J|F|360|1.57;0.89;1.30
+Tattoos|876B0142|J Script|F|415
+Tattoos|48D1DF6B|Japanese Blooms|F|395|1.03;1.07;1.35
+Tattoos|33A89AE9|Kaleidoscope Mandala|M|260|-0.90;0.44;0.76
+Tattoos|791FE57E|Kissing Bench|F|445|-1.57;1.23;1.30
+Tattoos|84E32938|Koi|F|150
+Tattoos|F36C145D|L Script|M|245|-1.57;1.63;0.75
+Tattoos|C2580147|La Elegancia|F|270|-3.14;1.18;0.95
+Tattoos|CF36961F|Layered Mandala|M|250|-2.53;1.25;1.55
+Tattoos|B201A774|Leafy Flower|F|340|1.57;0.06;0.75
+Tattoos|51043721|Leafy Rose|F|305
+Tattoos|957580F5|Leaves (Colored)|F|415
+Tattoos|8726645B|Leaves (Outline)|F|125
+Tattoos|0703E410|Leaves (Shaded)|F|420
+Tattoos|894EC6F9|Left Fire Swallow|F|195
+Tattoos|4567FE18|Leonida Gator|M|180
+Tattoos|97FB82BD|Let It Ride|M|365|-3.14;1.44;1.01
+Tattoos|A0AF7E08|Liberty City (Colored)|F|280
+Tattoos|7C24B4F3|Liberty City (Outline)|F|325
+Tattoos|8F06DAB7|Liberty City (Shaded)|F|120
+Tattoos|2BF2CD45|Liberty Or Death|M|245|-3.14;1.34;1.31
+Tattoos|1086A4E8|Life & Death Patchwork|M|230|0.00;1.43;0.99
+Tattoos|EA34756C|Life is My Enemy Patchwork|M|290|0.00;1.12;0.85
+Tattoos|FEDC4781|Life Sentence|M|390|0.00;1.48;0.75
+Tattoos|F837BF7B|Life's a Gamble (Outline)|F|275
+Tattoos|A38EE84F|Light 'Em Up|M|110|0.00;1.20;0.78
+Tattoos|023CB8C1|Lips (Colored)|M|245
+Tattoos|EA218CF3|Liquor is Quicker|F|405|-3.14;1.11;1.30
+Tattoos|3C8DF840|Little Devil|M|105|-1.57;1.26;1.30
+Tattoos|09B5D153|Live Every Day|F|270|-2.30;1.07;1.30
+Tattoos|8EE7147F|Live Fast Patchwork|F|205|-2.66;1.02;1.30
+Tattoos|9A27E503|Loaded Dice|M|385
+Tattoos|643D2700|Lollipop|F|375
+Tattoos|90075CFA|Los Santos Panic|M|100|1.18;1.37;1.30
+Tattoos|C1393F5D|Los Santos Panic|F|100|1.57;1.13;1.30
+Tattoos|B796B8CC|Lotus (Colored)|F|400
+Tattoos|DB0BFFB6|Lotus (Outline)|F|255
+Tattoos|0D7D648C|Lotus (Shaded)|F|420
+Tattoos|4C22F5F4|Lotus Pillar|F|310
+Tattoos|BDA7CD33|Love At First Bite|F|445
+Tattoos|6E3313DB|Love Cuts Patchwork|F|110|-2.79;1.15;0.88
+Tattoos|081DDE99|Love is Thicker Than Blood|F|250|-3.14;0.99;1.30
+Tattoos|3245C896|Love Me Nots|M|345|2.43;0.31;0.85
+Tattoos|9744FA41|Love Me Nots|F|345|0.00;0.56;0.85
+Tattoos|FD092E82|Love Will Be There|M|200|-3.14;1.45;1.00
+Tattoos|13852C62|Lovely Butterfly|F|220|-1.10;0.61;0.75
+Tattoos|9C3008DC|Luchadora|F|325|0.00;1.14;1.30
+Tattoos|66CCE573|Lucia|M|280|0.00;1.40;0.75
+Tattoos|6147DA6F|Lucky Bird|F|150
+Tattoos|F8C949EC|Lucky Horseshoe|F|95
+Tattoos|F8C949EC|Lucky Horseshoe|M|95|-1.19;0.83;1.30
+Tattoos|9EB4BA41|Macabre Portrait|M|420|1.14;1.04;1.30
+Tattoos|7973293D|Machete Flower|F|80
+Tattoos|2A2657A0|Mahi Mahi|F|350|-1.57;0.95;1.30
+Tattoos|575131F5|Mahi Mahi|M|350|-1.57;1.11;1.30
+Tattoos|16EE21D2|Maiden Mandala|F|340|-3.14;1.18;0.91
+Tattoos|07C20C0B|Make It Rain|F|310
+Tattoos|F3187C1C|Mami|F|140
+Tattoos|7FBEE292|Man's Ruin (Colored)|M|180|-1.57;1.39;1.30
+Tattoos|6C4B3BAB|Man's Ruin (Outline)|M|300|-3.14;1.30;1.67
+Tattoos|5D789E06|Man's Ruin (Shaded)|M|225|-1.57;1.42;1.30
+Tattoos|29220527|Mandala Blackout|F|95|-1.41;0.33;1.79
+Tattoos|0366C929|Mandala Portrait|F|110|1.57;1.02;1.30
+Tattoos|33B35372|Maneki-neko|F|180|1.57;1.18;1.30
+Tattoos|24D1F165|Manhunt|M|300|-0.73;0.56;0.79
+Tattoos|A5ACB241|Martha & Lyle|F|125|1.57;0.07;0.75
+Tattoos|DFAB263D|Martha & Lyle|M|125|-2.04;0.10;0.80
+Tattoos|075EB3A2|Martini (Colored)|F|255|1.57;1.12;1.30
+Tattoos|34058D07|Martini (Outline)|F|190
+Tattoos|5645D187|Martini (Shaded)|F|420
+Tattoos|6273DE8A|Masked Portrait|F|310
+Tattoos|0539D7B1|Matador|M|450|0.00;1.30;0.75
+Tattoos|0499CCE3|Medusa|M|380|-3.14;1.31;1.42
+Tattoos|1D2561B9|Medusa's Gaze|M|275|-1.32;1.38;1.30
+Tattoos|9C22C26C|Men From Mars|M|190|-1.57;1.30;1.30
+Tattoos|77971A2F|Menpō & Katanas|M|375|0.00;1.42;0.88
+Tattoos|86C2B547|Mermaid|M|135|1.57;1.21;1.30
+Tattoos|73B05467|Merman|F|385|-1.57;1.17;1.30
+Tattoos|45D359AF|Metamorphosis|F|165|-2.17;1.07;1.48
+Tattoos|04465CE7|Mia|F|250|0.00;0.96;1.30
+Tattoos|8501B4CC|Military Knife Pinup|M|110
+Tattoos|0FE089E9|Mind Maze|M|400|0.00;0.58;0.75
+Tattoos|E7EFBA04|Mind Maze|F|400
+Tattoos|D52E8E5E|Mirrored Divine|F|435|-3.14;0.95;0.80
+Tattoos|39612BBD|Momentos de Suerte|M|325|0.00;1.40;0.79
+Tattoos|E56EA1AE|Mors Ab Alto|M|110|0.00;1.29;0.75
+Tattoos|A49ECD22|Mother's Nature|F|180
+Tattoos|95D3204A|Musical Mori|F|350|-1.57;0.15;1.12
+Tattoos|45557246|Mythic Patchwork|F|255|-0.42;0.95;0.82
+Tattoos|5B2CBD63|Nagasaki SFB 1000|M|300|0.00;1.11;1.30
+Tattoos|68FBD901|Nagasaki SFB 1000|F|300|0.00;0.95;0.75
+Tattoos|AF0FC2F3|Nails (Outline)|M|300
+Tattoos|D3800BD3|Nails (Shaded)|M|215
+Tattoos|4CE3BFE6|Nautical Journey|M|315|-1.86;1.06;1.30
+Tattoos|E4AAAE20|Nautical Star (Outline)|M|135|-3.14;1.09;0.75
+Tattoos|5632912E|Nautical Star (Shaded)|M|85
+Tattoos|4C20A301|Nefertiti|F|425|-1.57;0.68;0.75
+Tattoos|4C20A301|Nefertiti|M|425|-1.57;0.85;1.30
+Tattoos|E58902FB|New Beginnings Patchwork|M|150|0.69;0.28;1.22
+Tattoos|739E29A9|Ni Permiso, Ni Perdón|F|425|0.00;1.27;0.75
+Tattoos|EC8C860D|Night Mandala|F|225
+Tattoos|4DA591EC|No Limits Biker|F|265|-1.87;0.57;0.81
+Tattoos|77EC6679|No Limits Biker|M|265|-1.57;0.59;0.75
+Tattoos|ADDBD1AB|No Prep Stunts|M|275|-0.35;1.38;0.98
+Tattoos|BEE973C6|No Prep Stunts|F|275
+Tattoos|C6C596F5|No Risk, No Reward|M|330
+Tattoos|3E7D1109|Not Everything That Glitters|F|405|-3.14;1.15;0.90
+Tattoos|77841355|Occult Patchwork|M|115|-3.14;1.22;1.30
+Tattoos|38379935|One Last Kiss|M|165|-1.08;1.35;1.30
+Tattoos|CF4CFA33|One Life, One Love|F|435
+Tattoos|E77A393F|Open Heart|M|220|0.00;1.41;0.88
+Tattoos|6AD448AE|Orca|M|290|0.00;0.57;0.75
+Tattoos|792E6562|Orca|F|290|0.00;0.64;0.88
+Tattoos|B316B30F|Ornamental (Colored)|F|95
+Tattoos|D6997A14|Ornamental (Outline)|F|360
+Tattoos|A3BF1460|Ornamental (Shaded)|F|310
+Tattoos|D7D5E850|Ornate Line (Colored)|F|85
+Tattoos|745AA15B|Ornate Line (Outline)|F|390
+Tattoos|869C45DE|Ornate Line (Shaded)|F|380
+Tattoos|F420BE98|Ornate Symbol (Colored)|F|170
+Tattoos|36B1C3B5|Ornate Symbol (Outline)|F|325
+Tattoos|47F36638|Ornate Symbol (Shaded)|F|145
+Tattoos|7EF9C3A4|Palm Tree (Colored)|F|105|1.57;0.06;0.75
+Tattoos|226E8A8F|Palm Tree (Outline)|F|275|1.57;0.06;0.75
+Tattoos|90D5675B|Palm Tree (Shaded)|F|125|1.57;0.06;0.75
+Tattoos|73BF50CD|Panther (Colored)|M|175
+Tattoos|7959DBFE|Panther (Outline)|M|305
+Tattoos|8531F3B2|Panther (Shaded)|M|365
+Tattoos|384FF72E|Panther Head|M|330|-1.57;1.61;0.75
+Tattoos|4BDCA910|Papacito Patchwork|F|125|-0.70;0.39;1.58
+Tattoos|FFC3F843|Paradise (Colored)|M|390
+Tattoos|9DE7B48C|Paradise (Outline)|M|305
+Tattoos|8BAA1011|Paradise (Shaded)|M|205
+Tattoos|26738173|Parrot (Colored)|M|435|-1.57;0.14;0.75
+Tattoos|4B104AAC|Parrot (Outline)|M|400|-1.57;0.14;0.75
+Tattoos|F15A973E|Parrot (Shaded)|M|155|-1.90;0.14;0.75
+Tattoos|8626443F|Pastoral Skull|M|270
+Tattoos|1B4B89D4|Patriot Beer (Colored)|M|160
+Tattoos|71CAB6D5|Patriot Beer (Outline)|M|275
+Tattoos|638C9A59|Patriot Beer (Shaded)|M|290
+Tattoos|C8639692|Peacock (Colored)|F|235|-2.85;1.20;0.78
+Tattoos|ECAD5F25|Peacock (Outline)|F|370|-2.85;1.20;0.78
+Tattoos|D3BBAD42|Peacock (Shaded)|F|405|-3.14;1.20;0.78
+Tattoos|5D2EADAC|Petal Mandala|M|400|-3.14;1.59;0.75
+Tattoos|F783DB3C|Pharaoh's Horses|M|245|1.57;1.16;1.30
+Tattoos|10F874C7|Pierced Torso|M|295|0.00;1.40;0.75
+Tattoos|F53B04B7|Pirate's Voyage|F|165|0.00;0.54;1.02
+Tattoos|4D17A931|Play It Koi|F|380|-3.14;1.06;0.75
+Tattoos|56583771|Play It Koi|M|380|1.57;1.54;0.75
+Tattoos|871D1C92|Poison Patchwork|F|340|-2.61;0.43;1.45
+Tattoos|4AE56C89|Pole Dance Macabre|M|410|-2.67;0.36;1.67
+Tattoos|858C48D5|Pool Reaper|M|90|-2.58;0.33;1.03
+Tattoos|AB53B5D7|Pool Shark|M|335|1.14;1.34;1.30
+Tattoos|B9105150|Pool Shark|F|335|1.57;1.12;1.30
+Tattoos|2FA07E25|Pop Trio|F|325|-2.01;1.01;1.68
+Tattoos|087F0169|Por Mi Familia Me Sacrificaré|F|300|0.00;1.24;0.75
+Tattoos|6E12F920|Pride & Protection|F|285|-3.14;1.07;1.20
+Tattoos|2348B0DF|Princess Robot Bubblegum|M|270|-1.18;1.38;1.30
+Tattoos|85E73362|Progen Emerus|M|285|1.57;0.98;1.60
+Tattoos|94B1D0F7|Progen Emerus|F|285|0.00;0.81;1.30
+Tattoos|9A709B8D|Quartet Mandala|M|420|0.39;0.33;1.51
+Tattoos|27AEEB44|Queen of Thorns|F|165|-3.14;1.08;1.23
+Tattoos|84B421FF|Rabid Wolf|F|400|-3.14;1.11;1.18
+Tattoos|84B421FF|Rabid Wolf|M|400|1.57;1.21;1.74
+Tattoos|67071AA5|Ratface & Wokester|M|415|-3.14;1.29;1.47
+Tattoos|46B9DDB4|Ratface Salute|M|185|0.00;1.38;0.95
+Tattoos|8A9290C3|Reaper & Raven (Colored)|M|325|-3.14;1.31;1.40
+Tattoos|32EFE17B|Reaper & Raven (Outline)|M|165|-3.14;1.31;1.33
+Tattoos|24F54586|Reaper & Raven (Shaded)|M|100|-3.14;1.32;1.37
+Tattoos|16AA589B|Reaper Head (Colored)|M|390|-1.14;1.06;1.30
+Tattoos|AB3501B2|Reaper Head (Outline)|M|430
+Tattoos|E05F6C06|Reaper Head (Shaded)|M|95|0.00;1.28;0.75
+Tattoos|09384329|Reaper with Peacock|F|185|-1.57;0.50;1.23
+Tattoos|4D3A1317|Reaper's Best Friend|M|405|-2.84;1.30;1.53
+Tattoos|B1D1228D|Reaper's Finger|M|130|-1.57;1.40;1.30
+Tattoos|9379C715|Rearing Cobra|M|155|0.00;0.34;0.78
+Tattoos|7CB638D3|Rebellious Biker|F|430|0.11;0.54;0.97
+Tattoos|763E5D73|Reckless Crane|M|90|-0.82;1.31;1.30
+Tattoos|D5D5EF33|Relentless|F|225|0.00;1.00;0.75
+Tattoos|FD639D5A|Relentless Script (Outline)|F|100
+Tattoos|C8D1E2AA|Right Fire Swallow|F|100|-3.14;1.25;0.75
+Tattoos|5B2AB04D|Rodgers Ranch|F|235|-1.57;1.21;1.30
+Tattoos|6AE0CFB9|Rodgers Ranch|M|235|-1.57;1.44;1.30
+Tattoos|677C9AAF|Rodgers Ranger|M|355|0.00;1.27;0.75
+Tattoos|E9A61F04|Rodgers Ranger|F|355|-1.57;0.87;1.30
+Tattoos|2179CF81|Romantic Lady|F|430|2.85;1.18;0.99
+Tattoos|CDF66351|Rose & Dagger (Colored)|M|205|0.00;1.24;0.75
+Tattoos|78593818|Rose & Dagger (Outline)|M|230|0.00;1.24;0.75
+Tattoos|8AC4DCEF|Rose & Dagger (Shaded)|M|120|0.00;1.24;0.75
+Tattoos|BF476E82|Rose (Colored)|M|120|-1.57;1.58;0.75
+Tattoos|FB7850E1|Rose (Colored)|F|120
+Tattoos|0925823D|Rose (Outline)|M|115|-1.57;1.58;0.75
+Tattoos|D4D80399|Rose (Outline)|F|115
+Tattoos|02A95F3B|Rose (Shaded)|F|105
+Tattoos|F76B5ECD|Rose (Shaded)|M|105|-1.57;1.58;0.75
+Tattoos|BFA01CB4|Rose Garden|F|165|-3.14;1.18;0.92
+Tattoos|C4400756|Rustic Patchwork|M|90|1.57;1.07;1.30
+Tattoos|05D775B1|Sad Jester (Colored)|F|195|0.00;0.94;1.30
+Tattoos|B459D2F3|Sad Jester (Outline)|F|230
+Tattoos|F79C593B|Sad Jester (Shaded)|F|115|0.00;0.94;1.30
+Tattoos|03025214|Sailor Knot (Colored)|M|275|0.00;0.90;1.30
+Tattoos|3B72C2F0|Sailor Knot (Outline)|M|360|0.00;0.90;1.30
+Tattoos|1537F67F|Sailor Knot (Shaded)|M|375|0.00;0.90;1.30
+Tattoos|7D5EAA53|Sakura Branch (Colored)|F|325
+Tattoos|1681DC8F|Sakura Branch (Outline)|F|305
+Tattoos|012EB1E9|Sakura Branch (Shaded)|F|325
+Tattoos|35BE83CA|Samurai Sword|F|395|-3.14;0.90;1.30
+Tattoos|D9EB8871|San Andreas Knights|M|130|2.34;0.33;0.75
+Tattoos|EC322CFE|San Andreas Knights|F|130|-3.14;0.28;0.77
+Tattoos|B56AE761|Say Sorry, Be Nice|F|365
+Tattoos|DCD36259|Scorpion & Skull|M|160|1.57;0.51;0.91
+Tattoos|2DE7915B|Scorpion (Colored)|F|210
+Tattoos|F19BCDC8|Scorpion (Colored)|M|210
+Tattoos|1AF9A087|Scorpion (Outline)|M|215
+Tattoos|516A5860|Scorpion (Outline)|F|215
+Tattoos|63B8FCFD|Scorpion (Shaded)|F|360
+Tattoos|FF5B6947|Scorpion (Shaded)|M|360
+Tattoos|36D983ED|Scythe (Colored)|M|430
+Tattoos|748B7F50|Scythe (Outline)|M|230
+Tattoos|44FC2032|Scythe (Shaded)|M|180
+Tattoos|B906F9F2|Seafarer Patchwork|F|200|-3.14;1.17;0.92
+Tattoos|14491965|Seahorse (Colored)|M|95
+Tattoos|860AFCEB|Seahorse (Outline)|M|120
+Tattoos|93C4985E|Seahorse (Shaded)|M|415
+Tattoos|10DD7BDB|Seductive Mermaid|M|320|-3.14;0.27;1.20
+Tattoos|8191AD9E|Seraph|F|105|0.00;0.56;0.81
+Tattoos|AC42753E|Shackled Rose|F|275|0.00;0.95;1.30
+Tattoos|DC6CD1FC|Ship & Anchor (Colored)|M|275|0.00;0.60;0.75
+Tattoos|6FE778EF|Ship & Anchor (Outline)|M|445|0.00;0.60;0.75
+Tattoos|5D725405|Ship & Anchor (Shaded)|M|180|0.00;0.60;0.75
+Tattoos|7D20EE66|Ship's Warning|M|200|-0.58;0.38;1.53
+Tattoos|768488CF|Si Dubitas, Impetum Fac|M|125|2.89;1.33;1.32
+Tattoos|A542E5E3|Si Vis Pacem, Para Bellum|M|405|-1.18;0.35;1.67
+Tattoos|125E4A37|Significant Other|M|230
+Tattoos|2D1479A3|Significant Other|F|230
+Tattoos|66C6C720|Sin Miedo (Colored)|F|415
+Tattoos|4A020D97|Sin Miedo (Outline)|F|100
+Tattoos|11071BA2|Sin Miedo (Shaded)|F|170
+Tattoos|A3F2CCA3|Siren (Colored)|M|265|-1.57;0.09;1.06
+Tattoos|7743F346|Siren (Outline)|M|300|-1.57;0.09;1.06
+Tattoos|499917F1|Siren (Shaded)|M|270|-1.57;0.09;1.06
+Tattoos|1F3C29C6|Sitting Mermaid|F|235
+Tattoos|55F6C1FA|Skeletal Cowboy|F|420|-3.14;0.99;1.75
+Tattoos|7D85FB29|Skeleton Hand (Outline)|F|330|1.57;0.11;0.75
+Tattoos|8FD09FBE|Skeleton Hand (Shaded)|F|105|1.57;0.11;0.75
+Tattoos|1DA20708|Skewered Skulls|M|405|-3.14;0.34;1.15
+Tattoos|0EA92D24|Skull & Crossbones (Colored)|F|420|-3.14;1.08;1.30
+Tattoos|7C124C61|Skull & Crossbones (Colored)|M|420
+Tattoos|1828048E|Skull & Crossbones (Outline)|M|245
+Tattoos|3253F479|Skull & Crossbones (Outline)|F|245
+Tattoos|217152B4|Skull & Crossbones (Shaded)|F|140|-3.14;1.08;1.30
+Tattoos|29EA2812|Skull & Crossbones (Shaded)|M|140
+Tattoos|13636EB5|Skull & Dagger|M|165|0.00;1.24;0.75
+Tattoos|4C031FE1|Skull Crescent Moon|F|95
+Tattoos|418A3D5D|Skull Mandala|M|430|2.17;1.31;1.51
+Tattoos|90BF6DE5|Skull Spider|M|120|-1.08;0.45;0.91
+Tattoos|AB43D35A|Skull Stars|M|405
+Tattoos|C84D8134|Skull with Boned Wings|F|270|0.00;1.00;0.75
+Tattoos|16E7626D|Skulls & Roses|F|125|0.00;0.59;0.76
+Tattoos|94586107|Skulls & Web|M|95
+Tattoos|F854F529|Sky Battle|F|345|-3.14;1.09;1.26
+Tattoos|D9093AF3|Small Spider|M|275|-3.14;1.45;0.75
+Tattoos|FDFA2C18|Smoking Floral|F|220|2.50;1.07;1.54
+Tattoos|332C06CE|Smoking Revolver & Dice|M|445|0.00;1.22;0.82
+Tattoos|36A492F0|Snake (Colored)|F|430
+Tattoos|635A4B4C|Snake (Colored)|M|430
+Tattoos|8CD09E38|Snake (Outline)|M|450
+Tattoos|A4FDEF91|Snake (Outline)|F|450
+Tattoos|092396E0|Snake (Shaded)|M|165
+Tattoos|92534A3C|Snake (Shaded)|F|165
+Tattoos|A868059D|Snow Leopard|F|310|-0.25;0.57;0.84
+Tattoos|094E8CA1|Soy Como Soy|F|85|0.00;0.99;0.76
+Tattoos|A28FBBB7|Sparkles (Colored)|F|195
+Tattoos|B56B616E|Sparkles (Outline)|F|145
+Tattoos|A7BDC613|Sparkles (Shaded)|F|95
+Tattoos|77043472|Spider (Colored)|M|210|0.00;1.53;0.75
+Tattoos|774D4C53|Spider (Colored)|F|210
+Tattoos|6D7538A3|Spider (Outline)|F|110
+Tattoos|97BAF5DF|Spider (Outline)|M|110|0.00;1.49;0.75
+Tattoos|3F365C26|Spider (Shaded)|F|395
+Tattoos|82B54BD4|Spider (Shaded)|M|395|0.00;1.49;0.75
+Tattoos|1AE720C5|Spider Web (Outline)|M|165|-1.86;1.15;1.30
+Tattoos|7E4E6756|Spider Web (Shaded)|M|300|-1.86;1.15;1.30
+Tattoos|5FBF244F|Spiked Heart|F|105
+Tattoos|5C15B969|Sprunk Head|F|135
+Tattoos|FC4A2A23|Stacked Skulls|M|435|1.27;1.05;1.30
+Tattoos|EB4066B3|Star Dance|F|390|-3.14;0.95;0.75
+Tattoos|CFAAC22B|Star Mandala|M|235|0.00;1.40;0.79
+Tattoos|980BAAFB|Stars (Colored)|F|110|0.00;0.89;0.75
+Tattoos|27CFCA85|Stars (Outline)|F|95|0.00;0.89;0.75
+Tattoos|86488775|Stars (Shaded)|F|440|0.00;0.89;0.75
+Tattoos|5A59F5D0|Strength and Courage|M|365|-2.84;0.30;1.06
+Tattoos|51825B06|Sunburst Mandala|M|245|-2.63;0.37;1.61
+Tattoos|62712D77|Sunburst Pattern|F|380|1.72;1.02;1.30
+Tattoos|4BFEE705|Swallow (Colored)|M|425|1.57;1.59;0.75
+Tattoos|20989039|Swallow (Outline)|M|130|1.57;1.59;0.75
+Tattoos|3E49CB9B|Swallow (Shaded)|M|410|1.57;1.59;0.75
+Tattoos|F07A91BE|Swan Song|F|300|-3.14;0.24;0.75
+Tattoos|371A0C42|Switchblade|M|365
+Tattoos|C8F2381A|Sword (Outline)|F|270
+Tattoos|74470EC5|Sword (Shaded)|F|245
+Tattoos|229A0EF7|Target This|M|310
+Tattoos|4971D02C|Tarpon|F|445|-1.57;1.20;1.30
+Tattoos|CE36D9C4|Tarpon|M|445|-1.15;1.45;0.75
+Tattoos|BF2B17C7|Tee'd Off Dino|F|200|0.00;1.21;0.75
+Tattoos|F95B8C2F|Tee'd Off Dino|M|200|0.00;1.42;0.75
+Tattoos|D4444E29|The Bridge to Enlightenment|M|380
+Tattoos|DE8A62B5|The Bridge to Enlightenment|F|380
+Tattoos|864F729F|The Commander|M|370|-1.25;1.43;1.30
+Tattoos|24988D7D|The Final Reveal|F|95|-0.90;0.54;0.90
+Tattoos|B43B1D65|The Freedom Raft|F|205|-1.57;1.21;1.30
+Tattoos|C2C3BA76|The Freedom Raft|M|205|-1.57;1.44;1.30
+Tattoos|BEDCD90F|The Hand of Luck|M|165|-3.14;1.44;0.93
+Tattoos|44AD5A70|The High Priestess Tarot|F|340|-3.14;0.27;0.81
+Tattoos|216DED8C|The Race Begins|M|430|-1.30;1.43;1.30
+Tattoos|651074D4|The Race Begins|F|430|-1.57;1.19;1.30
+Tattoos|90FB728B|The Razor's Edge|M|175|1.57;1.29;1.30
+Tattoos|D443BAE2|The Tower Tarot|M|245|-3.14;0.33;0.81
+Tattoos|DC982951|This Too Shall Pass|M|430|-1.04;1.33;1.39
+Tattoos|78D27E7B|Three-Eyed Dog Pinup|F|380|-0.26;0.57;0.81
+Tattoos|E610A955|Three-Eyed Dog Witch|F|375|-1.57;0.82;1.30
+Tattoos|34F32B70|Tiered Mandala|M|255|-2.20;1.47;1.61
+Tattoos|2DCA0E79|Tiger (Colored)|M|435|0.00;1.21;0.93
+Tattoos|4A2EC742|Tiger (Outline)|M|115|0.00;1.21;0.80
+Tattoos|5C0CEAFE|Tiger (Shaded)|M|350|0.00;1.21;0.94
+Tattoos|DA111EDC|Tiger Butterfly|F|115|2.87;0.58;0.79
+Tattoos|A7470E81|Tiger Eating Snake|M|250|2.82;0.30;1.07
+Tattoos|8B7FC647|Till Death Do Us Part|M|180|0.00;1.44;1.42
+Tattoos|A516645A|Together Forever|F|220
+Tattoos|F776A66C|Together Forever|M|220|-3.14;1.42;1.30
+Tattoos|C4FC08BF|Tommy|M|280|-3.14;1.05;1.30
+Tattoos|2EC820B7|Tomorrow|F|300|-1.57;1.20;1.30
+Tattoos|7B31831F|Tomorrow's Troubles|M|445|0.00;1.42;1.00
+Tattoos|5F9A46C5|Tomás|F|90
+Tattoos|151818ED|Touching Hands|F|335|2.62;0.17;0.75
+Tattoos|CC7DBD8C|Tough To Love|M|350|0.00;1.40;0.76
+Tattoos|E6CD04CD|Trailing Ram Skull|F|190
+Tattoos|7ECF579F|Trailing Reaper|F|310|-1.57;0.57;0.77
+Tattoos|F71E3EA2|Trapped by Grief|F|440|-3.14;0.41;0.86
+Tattoos|FF9B207A|Tribal (Colored)|M|410|-0.31;1.38;1.30
+Tattoos|E293E674|Tribal (Outline)|M|425|-0.31;1.38;1.30
+Tattoos|DD56DBFA|Tribal (Shaded)|M|135|0.00;1.37;1.30
+Tattoos|535F0BED|Tribal Butterfly (Colored)|F|215
+Tattoos|7C015D31|Tribal Butterfly (Outline)|F|235
+Tattoos|2A323994|Tribal Butterfly (Shaded)|F|115
+Tattoos|EA4DD1A5|Tribal Metal|M|205|0.00;1.12;0.83
+Tattoos|888E462E|Tribal Scythe|M|170|1.57;1.59;0.75
+Tattoos|E50E0DE3|True Until Death|M|210|0.00;1.42;0.88
+Tattoos|95FDD20A|Trust Me|F|350
+Tattoos|072D35CC|Twin Scorpions|M|115|0.00;1.38;0.75
+Tattoos|3B22EB37|Twin Tigers (Colored)|F|305|-3.14;0.96;0.75
+Tattoos|CF57939E|Twin Tigers (Outline)|F|270|-3.14;0.96;0.75
+Tattoos|2D6D4FCC|Twin Tigers (Shaded)|F|110|-3.14;0.96;0.75
+Tattoos|AB9EF338|Two Cranes|F|275|0.00;0.94;0.85
+Tattoos|6D38D6EB|Two Flowers|F|100|-0.29;1.25;0.75
+Tattoos|74ECFD11|Two-Faced Heart|F|430
+Tattoos|00875C50|Unlock My Heart|F|390
+Tattoos|887B2913|Unlucky in Love Patchwork|M|215|0.00;1.23;0.86
+Tattoos|02C0568E|Unnatural Death Patchwork|M|210|1.25;1.13;1.58
+Tattoos|BC077D0C|Vampiric Skull|M|120|-1.57;0.85;1.30
+Tattoos|F9297892|Vanity|F|375|-2.36;1.17;0.79
+Tattoos|98AC8891|Vice (Colored)|M|155
+Tattoos|B5B742A6|Vice (Outline)|M|135
+Tattoos|D4507FD8|Vice (Shaded)|M|280
+Tattoos|B7001402|Vice Butterfly|F|245
+Tattoos|2FDFE664|Vice City Graphic|M|275|1.57;1.33;1.30
+Tattoos|64E9CE3F|Vice City Monster Sculpture|F|390|-1.57;1.12;1.30
+Tattoos|A57BCF66|Vice City Monster Sculpture|M|390|-1.57;1.38;1.30
+Tattoos|63D05DE5|Vice City Narcos|F|280|-2.10;1.10;1.30
+Tattoos|986AC71D|Vice City Narcos|M|280|-0.47;1.36;1.30
+Tattoos|CF1CBBCF|Vice City Narcos Couple|F|370|-3.14;1.19;0.92
+Tattoos|E7E644EC|Vice City Outline|M|255|0.00;1.27;0.75
+Tattoos|4C5656C4|Vice Skull|M|120
+Tattoos|DAF5130D|Vice Wreath|M|315|-3.14;1.08;0.75
+Tattoos|5E207E49|Vida Loca|F|155|0.00;0.59;0.75
+Tattoos|B247EA02|Virtue & Vice|F|250|-0.00;0.41;1.54
+Tattoos|6B442B6A|Voyager Patchwork|M|155|-2.65;0.27;1.12
+Tattoos|8DA6A7F3|Wandering Cowboy|M|185|-1.26;1.38;1.30
+Tattoos|7F7D4848|Wandering Cowgirl|F|410|-1.57;1.14;1.30
+Tattoos|6E2C5813|Wanted|F|335|0.00;0.96;1.30
+Tattoos|803DEA88|Wasted|M|385
+Tattoos|630F688D|Webbed Skull|M|200|-1.57;1.34;1.30
+Tattoos|2001A770|Wild Child Patchwork|F|115|1.57;0.19;0.97
+Tattoos|B618DBD1|Wild Ride Patchwork|M|105|-3.14;0.37;1.63
+Tattoos|3B903C98|Winged Demon|F|220|-1.57;0.97;1.30
+Tattoos|CC1648A1|Winged Devil|F|435
+Tattoos|50F1A066|Winged Eyeball|M|240|0.00;1.31;0.75
+Tattoos|245B35BB|Winged Heart|M|315|0.00;1.53;0.75
+Tattoos|7828990F|Winged Leopard|F|175|0.34;0.56;0.92
+Tattoos|C62659DD|Winged Skeletons|M|250
+Tattoos|F559FF05|Winged Skeletons|F|250|-3.14;1.14;0.83
+Tattoos|DEBC90AF|Winged Skull (Colored)|M|320
+Tattoos|3C18CB66|Winged Skull (Outline)|M|265
+Tattoos|1102753A|Winged Skull (Shaded)|M|270
+Tattoos|468ECE47|Winged Tiger|M|285|0.00;1.44;0.92
+Tattoos|F1E7BB75|Wings|M|290|0.00;1.55;0.75
+Tattoos|26FBDECD|Wings of Freedom|M|255|0.54;1.27;1.30
+Tattoos|5E9126DF|Winter Butterfly|F|100|0.00;1.32;0.75
+Tattoos|5A9F2A16|Wishing Web|M|400|-2.39;1.21;1.53
+Tattoos|8ED2DDD0|Within Us|M|440|-3.14;1.44;0.75
+Tattoos|933EB7B1|Wolf (Colored)|M|360|-1.83;0.32;0.83
+Tattoos|B6CD7ECE|Wolf (Outline)|M|335|-1.85;0.32;0.83
+Tattoos|A490DA55|Wolf (Shaded)|M|405|-2.46;0.36;0.75
+Tattoos|3D0F4686|Women From Venus|F|115|-3.14;1.10;0.75
+Tattoos|64DB3894|Wounded Snake|F|315|-1.57;0.53;0.85
+Tattoos|F2FB1FC8|Wreath (Colored)|M|330|0.00;1.51;0.75
+Tattoos|331E200D|Wreath (Outline)|M|335|0.00;1.51;0.75
+Tattoos|444BC268|Wreath (Shaded)|M|405|0.00;1.51;0.75
+Tattoos|014E455E|Yellowfin Tuna|M|170|-1.57;1.36;1.30
+Tattoos|137F69C0|Yellowfin Tuna|F|170
+Tattoos|7C3BCEBB|Zombie Deer|M|425|0.00;1.40;0.84
+Tattoos|8B696D16|Zombie Deer|F|425|0.00;1.25;0.75
+Chest Hair|83675BCE|Hairy Chest|M|20
+Chest Hair|9092F625|Shaved Chest|M|20

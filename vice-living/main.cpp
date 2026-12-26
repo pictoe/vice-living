@@ -3,11 +3,13 @@
 #include "kerosene.h"
 #include "src/face.h"
 #include "src/fitting.h"
+#include "src/getlook.h"
 #include "src/hidpads.h"
 #include "src/keys.h"
 #include "src/livein.h"
 #include "src/ownclothes.h"
 #include "src/parts.h"
+#include "src/salon.h"
 #include "src/story.h"
 
 HMODULE g_module = nullptr;
@@ -15,6 +17,7 @@ namespace bank { void tick(double now); std::string lab(const std::string& sub, 
 namespace needs { void tick(double now); std::string lab(const std::string& sub, const std::string& arg); }  // needs.cpp: how Jason and Lucia are doing
 namespace party { void tick(double now); std::string lab(const std::string& sub, const std::string& arg); }  // party.cpp: house parties
 namespace economy { std::string lab(const std::string& sub, const std::string& arg); }  // economy.cpp: prices, loans, the books
+namespace welcome { void tick(double now); std::string lab(const std::string& sub, const std::string& arg); }  // welcome.cpp: the first words
 namespace doors { std::string lab(const std::string& sub, const std::string& arg); }  // doors.cpp: the game's own doors
 namespace uiguard { void start(bool on); }  // uiguard.cpp: a hole in the game's own interface code, closed
 namespace backup { void daily(); }  // backup.cpp: a copy of your homes, cars and outfits, once a day
@@ -47,8 +50,8 @@ void commands() {
         for (size_t i = 2; i < w.size(); ++i) rest += (rest.empty() ? "" : " ") + w[i];
         const std::string r = at(0) == "phone" ? phone::lab(at(1), rest) : at(0) == "homes" ? homes::lab(at(1), rest)
                             : at(0) == "garage" ? garage::lab(at(1), rest) : at(0) == "biz" ? biz::lab(at(1), rest)
-                            : at(0) == "fit" ? fitting::lab(at(1), rest) : at(0) == "live" ? livein::lab(at(1), rest) : at(0) == "part" ? parts::lab(at(1), rest) : at(0) == "face" ? face::lab(at(1), rest) : at(0) == "eco" ? economy::lab(at(1), rest) : at(0) == "story" ? story::lab(at(1), rest) : at(0) == "needs" ? needs::lab(at(1), rest) : at(0) == "party" ? party::lab(at(1), rest) : at(0) == "own" ? own::lab(at(1), rest) : at(0) == "clothes" ? clothes::lab(at(1), rest) : at(0) == "bank" ? bank::lab(at(1), rest) : at(0) == "garages" ? garages::lab(at(1), rest) : at(0) == "pets" ? pets::lab(at(1), rest) : at(0) == "shop" ? modshop::lab(at(1), rest) : at(0) == "doors" ? doors::lab(at(1), rest)
-                            : "unknown command";
+                            : at(0) == "fit" ? fitting::lab(at(1), rest) : at(0) == "look" ? getlook::lab(at(1), rest) : at(0) == "live" ? livein::lab(at(1), rest) : at(0) == "part" ? parts::lab(at(1), rest) : at(0) == "face" ? face::lab(at(1), rest) : at(0) == "eco" ? economy::lab(at(1), rest) : at(0) == "story" ? story::lab(at(1), rest) : at(0) == "needs" ? needs::lab(at(1), rest) : at(0) == "party" ? party::lab(at(1), rest) : at(0) == "own" ? own::lab(at(1), rest) : at(0) == "clothes" ? clothes::lab(at(1), rest) : at(0) == "bank" ? bank::lab(at(1), rest) : at(0) == "garages" ? garages::lab(at(1), rest) : at(0) == "pets" ? pets::lab(at(1), rest) : at(0) == "shop" ? modshop::lab(at(1), rest) : at(0) == "doors" ? doors::lab(at(1), rest)
+                            : at(0) == "welcome" ? welcome::lab(at(1), rest) : "unknown command";
         util::log("command %s: %s", line.c_str(), r.c_str());
     }
 }
@@ -96,6 +99,7 @@ void mainScript() {
         parts::run("businesses", biz::tick, now);
         parts::run("mission check", story::tick, now);
         parts::run("originals", own::tick, now);
+        parts::run("salon", salon::tick, now);
         parts::run("own face", face::tick, now);
         parts::run("needs", needs::tick, now);
         parts::run("parties", party::tick, now);
@@ -103,6 +107,7 @@ void mainScript() {
         parts::run("phone apps", phone::tick, now);
         parts::run("bank and messages", bank::tick, now);
         parts::run("pets", pets::tick, now);
+        parts::run("first words", welcome::tick, now);
         if (now >= nextCmd) nextCmd = now + 0.25, parts::run("commands", [](double) { commands(); }, now);
         WAIT(0);
     }

@@ -25,6 +25,7 @@ phone-kit
   Licence and copyright: licenses\LICENSE-phone-kit-MIT and licenses\LICENSE-phone-kit-APACHE
 
 Facts about the game (names and sizes of objects) were looked up in the public lists of ragetools/vi-data and in the output of vicerpf.
+How the game marks a car you registered was learned from Real Garages VI by korpsicle (MIT).
 No code of theirs is in here.
 
 

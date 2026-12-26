@@ -211,8 +211,17 @@ bool peek(uint64_t p, void* out, size_t n) {
 
 // Is this the build the addresses are for, and does every function start with the bytes recorded for it?
 bool check() {
-    if (g_state) return g_state > 0;
-    g_state = -1;
+    // Not usable is looked at again every few seconds (Vice Living, 26 Dec 2026): on some runners the game's code isn't all there yet
+    // when the first mod asks, and one early "no" meant no money for the whole session.
+    static ULONGLONG next = 0;
+    static std::string said;
+    if (g_state > 0) return true;
+    const ULONGLONG t = GetTickCount64();
+    if (g_state < 0 && t < next) return false;
+    next = t + 3000, g_state = -1;
+    struct Say {  // each reason once in the log
+        ~Say() { if (g_state < 0 && g_why != said) said = g_why, util::log("wallet: locked: %s", g_why.c_str()); }
+    } say;
     g_base = reinterpret_cast<uint64_t>(getGameBase());
     uint32_t pe = 0, stamp = 0, size = 0;
     if (!g_base || !peek(g_base + 0x3C, &pe, 4) || pe < 0x40 || pe > 0x1000 || !peek(g_base + pe + 8, &stamp, 4) ||
@@ -228,7 +237,6 @@ bool check() {
         uint8_t now[12] = {};
         if (!peek(g_base + s.rva, now, 12) || memcmp(now, s.b, 12) != 0) {
             g_why = util::fmt("the game's code at %08X isn't the expected one", s.rva);
-            util::log("wallet: locked: the bytes at RVA %08X don't match", s.rva);
             return false;
         }
     }

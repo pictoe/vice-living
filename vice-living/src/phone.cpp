@@ -14,6 +14,7 @@
 #include <fstream>
 #include <iterator>
 #include "kerosene.h"
+#include "getlook.h"
 
 #include <algorithm>
 #include <atomic>
@@ -29,7 +30,8 @@ using std::min;
 #pragma comment(lib, "ole32.lib")
 
 namespace clothes { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id);  // clothes.cpp
-int count(); bool itemAt(int i, uint32_t* id, char* who, std::string* cat); }
+int count(); bool itemAt(int i, uint32_t* id, char* who, std::string* cat, bool* street); bool salonAt(int i, uint32_t* id, char* who, std::string* cat, float view[3]);
+    bool outfitAt(int i, std::string* key, char* who, std::vector<uint32_t>* ids, bool* dress); }
 namespace economy { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id); }  // economy.cpp
 namespace pets { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id);  // pets.cpp
 int kindCount(); bool kindAt(int i, std::string* model, uint64_t* key, std::string* cat); int coatsOf(int i); bool coatOn(const Ped& e, int coat); }
@@ -251,6 +253,25 @@ bool landAt(Vector3 to, teleport::Mode mode, float heading = 0.f, bool face = fa
     r.heading = face, r.headingRad = heading;
     return teleport::land(r).ok;
 }
+// The studio's weather (v1.22): clouds drifted in under the sky studio and stood beside every piece (2026-12-24). Forced now and
+// persistent with the clouds switched over at once (flag 2), and handed back at the end: see Kerosene's weather.cpp. "" hands it back.
+// studio.ini weather=NAME picks another, weather=- leaves the game's.
+void studioWeather(const std::string& name) {
+    constexpr uint64_t kSet = 0x01F6A4A5A6E8B0E5ull;
+    static uint32_t before = 0;
+    if (!game::nativeOk(kSet)) return;
+    if (!name.empty()) {
+        const uint32_t h = util::joaat(name.c_str());
+        if (!before) before = MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME();
+        vh::invoke<void>(kSet, h, 1, 1, 0, 0.0f, 2, 0);
+        util::log("phone studio: weather %s, the game has 0x%08X now%s", name.c_str(), MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME(), MISC::GET_NEXT_WEATHER_TYPE_HASH_NAME() == h ? "" : " (not taken)");
+    } else if (before) {
+        MISC::CLEAR_OVERRIDE_WEATHER();
+        MISC::CLEAR_WEATHER_TYPE_PERSIST();
+        vh::invoke<void>(kSet, before, 1, 0, 0, 0.0f, 0, 0);
+        before = 0;
+    }
+}
 void begin(const char* what, int left) {
     ui::close();
     dirs();
@@ -260,6 +281,7 @@ void begin(const char* what, int left) {
     g_saved.hh = CLOCK::GET_CLOCK_HOURS(), g_saved.mm = CLOCK::GET_CLOCK_MINUTES();
     CLOCK::SET_CLOCK_TIME(13, 0, 0, FALSE);
     CLOCK::PAUSE_CLOCK(TRUE, FALSE);
+    if (const std::string w = g_ini.get("weather", "am_clear_w"); w != "-") studioWeather(w);
     ENTITY::SET_ENTITY_VISIBLE(me, FALSE);
     ENTITY::SET_ENTITY_INVINCIBLE(me, TRUE);  // landing on a roof or a ledge can't kill you while it works (a death at 06:06, 2026-12-15)
     g_on = true, g_stop = false;
@@ -277,6 +299,7 @@ void end() {
     landAt(g_saved.at, teleport::Mode::Exact, g_saved.heading, true);
     CLOCK::SET_CLOCK_TIME(g_saved.hh, g_saved.mm, 0, FALSE);
     CLOCK::PAUSE_CLOCK(FALSE, FALSE);
+    studioWeather("");
     g_on = false;
     DeleteFileW(file("phone\\studio-now.txt").c_str());
     util::log("phone studio: %s done: %d new, %d already had, %d failed%s", g_what.c_str(), g_done, g_had, g_failed, g_stop ? " (stopped)" : "");
@@ -429,7 +452,13 @@ void shootThings(bool cars, int most, const std::string& check = "") {
 // whatever its size. The next few are made while one is shot, so their textures are in by the time it's their turn.
 void shootSky(Vector3 at, float hd, float waitS, int most) {
     std::vector<std::string> models;
-    for (const std::string& l : util::readLines(file("phone\\sky.txt"))) { const std::string m = util::trim(l); if (!m.empty() && m[0] != '#') models.push_back(m); }
+    std::map<std::string, float> turned;  // model|degrees: a poster whose picture is on its other side
+    for (const std::string& l : util::readLines(file("phone\\sky.txt"))) {
+        const auto f = util::split(util::trim(l), '|');
+        if (f.empty() || f[0].empty() || f[0][0] == '#') continue;
+        models.push_back(f[0]);
+        if (f.size() > 1) turned[f[0]] = float(atof(f[1].c_str())) * 0.01745329f;
+    }
     if (models.empty()) { util::log("phone studio: no phone\\sky.txt"); return; }
     CreateDirectoryW(file("phone\\sky").c_str(), nullptr);
     begin("sky", int(models.size()));
@@ -481,11 +510,22 @@ void shootSky(Vector3 at, float hd, float waitS, int most) {
         // which way it's turned: its front (-y) to the camera, a bit to the side; a thing thin the other way a quarter more
         float turn = hangs ? 0.16f : rug ? 0.5f : 0.6f;
         if (hangs && w < l) turn += 1.5707963f;
-        const float heading = hd + 3.14159265f + turn, up = rug ? 0.95f : hangs ? 0.05f : 0.30f;  // the camera's height, as an angle
+        if (const auto t = turned.find(r.model); t != turned.end()) turn += t->second;
+        // the camera's height, as an angle. Flat things are tipped toward it instead of seen from above: the sea glitters.
+        const float heading = hd + 3.14159265f + turn, up = hangs ? 0.05f : 0.30f, tip = rug ? 0.70f : 0.f;
         ENTITY::SET_ENTITY_COORDS_NO_OFFSET(r.o, at, FALSE, FALSE, FALSE, 0.f);
         ENTITY::SET_ENTITY_HEADING(r.o, heading);
-        const float ch = std::cos(heading), sh = std::sin(heading);
-        auto world = [&](float x, float y, float z) { return game::vec(at.x + x * ch - y * sh, at.y + x * sh + y * ch, at.z + z); };
+        const float ch = std::cos(heading), sh = std::sin(heading), ct = std::cos(tip), st = std::sin(tip);
+        auto tipped = [&](float x, float y, float z) {  // turned to its heading, then tipped over the line across the picture
+            const float X = x * ch - y * sh, Y = x * sh + y * ch, a = X * dx + Y * dy, b = X * -dy + Y * dx;  // a: toward the camera, b: across
+            const float A = a * ct + z * st, Z = z * ct - a * st;
+            return game::vec(A * dx - b * dy, A * dy + b * dx, Z);
+        };
+        auto world = [&](float x, float y, float z) { const Vector3 v = tipped(x, y, z); return game::vec(at.x + v.x, at.y + v.y, at.z + v.z); };
+        if (rug) {
+            const Vector3 X = tipped(1, 0, 0), Y = tipped(0, 1, 0), Z = tipped(0, 0, 1);  // the columns of Rz(yaw) Rx(pitch) Ry(roll)
+            ENTITY::SET_ENTITY_ROTATION(r.o, game::vec(std::asin(std::clamp(Y.z, -1.f, 1.f)), std::atan2(-X.z, Z.z), std::atan2(-Y.x, Y.y)), 2, TRUE);
+        }
         const Vector3 mid = d.ok ? world((d.mn.x + d.mx.x) * 0.5f, (d.mn.y + d.mx.y) * 0.5f, (d.mn.z + d.mx.z) * 0.5f) : at;
         const Vector3 D = game::vec(dx * std::cos(up), dy * std::cos(up), std::sin(up)), R = game::vec(-dy, dx, 0.f);
         const Vector3 U = game::vec(-dx * std::sin(up), -dy * std::sin(up), std::cos(up));
@@ -516,7 +556,8 @@ void shootSky(Vector3 at, float hd, float waitS, int most) {
 }
 
 // Pets (2026-12-20): each animal of the Pets shop on the studio floor, held still and side-on, into phone\pets\<model>.jpg
-void shootPets(int most) {
+// Dogs sit for it, head up (ANIMAL_DOG_SIT, the pose Companion Pets: K9 found, MIT): standing they sniff the sand. only: kinds with that in their model.
+void shootPets(int most, const std::string& only = "") {
     Vector3 stand;
     float hd;
     if (!studio(&stand, &hd)) { util::notify("Stand where things should be photographed and run: phone studio"); return; }
@@ -537,9 +578,13 @@ void shootPets(int most) {
     // a kind with more than one coat: a picture of each too, <model>.<coat>.jpg (v1.21)
     std::vector<std::pair<int, int>> want;
     for (int i = 0; i < n; ++i) {
+        std::string m, ct;
+        uint64_t mk = 0;
+        if (!only.empty() && (!pets::kindAt(i, &m, &mk, &ct) || m.find(only) == std::string::npos)) continue;
         want.push_back({i, -1});
         for (int c = 0; pets::coatsOf(i) > 1 && c < pets::coatsOf(i); ++c) want.push_back({i, c});
     }
+    g_left = int(want.size());
     for (const auto& [i, coat] : want) {
         std::string model, cat, why;
         uint64_t key = 0;
@@ -559,16 +604,37 @@ void shootPets(int most) {
         if (!vspawn::ped(key, spot, faceHeading, &e, &why)) { fail(k, why); continue; }
         if (coat >= 0 && !pets::coatOn(e, coat)) { game::deleteEntity(e); fail(k, "the coat didn't go on"); continue; }
         PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(e, TRUE);
+        const bool dog = model.find("_dog_") != std::string::npos;
+        const bool tiny = model.find("maltese") != std::string::npos || model.find("terrieryorkshire") != std::string::npos ||
+                          model.find("chihuahua") != std::string::npos || model.find("bulldogfrench") != std::string::npos;
         TASK::TASK_STAND_STILL(e, -1);
-        wait(0.8);
+        wait(dog ? 0.3 : 0.8);
         ENTITY::SET_ENTITY_HEADING(e, faceHeading);
-        ENTITY::FREEZE_ENTITY_POSITION(e, TRUE);
         ENTITY::SET_ENTITY_VISIBLE(e, TRUE);
+        if (dog) {
+            static const char* const kSit[] = {"ANIMAL_DOG_SIT", "ANIMAL_DOG_SIT_SMALL"};
+            const char* sits = nullptr;
+            for (int t = 0; t < 2 && !sits; ++t) {
+                TASK::TASK_START_SCENARIO_IN_PLACE_HASH(e, util::joaat(kSit[t]), -1, TRUE, 0, -1.f, FALSE);
+                for (int w = 0; w < 8 && !sits; ++w) { wait(0.2); if (PED::IS_PED_USING_SCENARIO_HASH(e, util::joaat(kSit[t]))) sits = kSit[t]; }
+            }
+            wait(2.6);
+            if (coat < 0) wait(2.5);  // the first of its kind: its fine shape is still loading
+            util::log("phone studio: %s %s", model.c_str(), sits ? sits : "won't sit");
+        }
+        ENTITY::FREEZE_ENTITY_POSITION(e, TRUE);
         Dims d = dims(key);
         // the bedazzled tortoise says it's a few cm big (a close-up of its shell): its real size
         if (model.find("tortoise_bedazzled") != std::string::npos) d.ok = true, d.mn = game::vec(-0.45f, -0.6f, -0.3f), d.mx = game::vec(0.45f, 0.6f, 0.3f);
         // cattle stand far enough back that the studio's beach umbrella was in the way: seen from the other side
         const bool flip = model.find("cattle") != std::string::npos;
+        // the small ones closer: the size the game gives a dog has room for a jump in it
+        const float zoom = dog ? 0.85f : model.find("parrot") != std::string::npos || model.find("rabbit_marsh") != std::string::npos ? 0.6f : 1.f;
+        if (d.ok && zoom < 1.f) d.mn.x *= zoom, d.mx.x *= zoom, d.mn.y *= zoom, d.mx.y *= zoom, d.mx.z = d.mn.z + (d.mx.z - d.mn.z) * (dog ? 1.12f : std::max(zoom, 0.7f));  // sitting, the head is above where it stands
+        if (tiny) {  // the size the game gives these is that of a big dog
+            const bool bully = model.find("bulldog") != std::string::npos;
+            d.ok = true, d.mn = game::vec(bully ? -0.3f : -0.23f, -0.2f, bully ? -0.2f : -0.16f), d.mx = game::vec(bully ? 0.3f : 0.23f, 0.2f, bully ? 0.22f : 0.14f);
+        }
         frame(e, d, flip ? game::vec(toCam.x * std::cos(1.f) + toCam.y * std::sin(1.f), toCam.y * std::cos(1.f) - toCam.x * std::sin(1.f), 0.f) : toCam);
         { const Vector3 c = game::coords(e);
           util::log("phone studio: %s at %.1f %.1f %.1f (spot %.1f %.1f %.1f) visible %d dims %d %.2f-%.2f", model.c_str(), c.x, c.y, c.z, spot.x, spot.y, spot.z,
@@ -591,9 +657,71 @@ int clothesPart(const std::string& c) {
         {"Glasses", 0}, {"Hats & Caps", 0}, {"Masks", 0}, {"Helmets", 0}, {"Headphones & Earbuds", 0}, {"Earrings & Piercings", 7},
         {"Grills", 0}, {"Necklaces & Chains", 1}, {"Pants", 3}, {"Shorts", 3}, {"Skirts", 3}, {"Leggings", 3},
         {"Bikini Bottoms & Leggings", 3}, {"Leggings & Briefs", 3}, {"Shoes", 4}, {"Socks", 4}, {"Bracelets", 5}, {"Watches", 8},
-        {"Rings", 5}, {"Gloves", 5}, {"Dresses", 6}, {"Swimsuits", 6}, {"Unitards & Suits", 6}};
+        {"Rings", 5}, {"Gloves", 5}, {"Dresses", 6}, {"Swimsuits", 6}, {"Unitards & Suits", 6},
+        {"Hairstyles", 0}, {"Hair Color", 0}, {"Facial Hair", 7}, {"Brow & Beard Color", 7}, {"Makeup", 7}, {"Brow Gel", 7}, {"Nails", 5}, {"Tattoos", 6}, {"Chest Hair", 1}};
     for (const auto& [name, part] : parts) if (c == name) return part;
     return 2;  // tops, shirts, hoodies, jackets, vests, body armour
+}
+// The stand-in's head as it is this moment (v1.22): where it is and which way the face looks. Fixed heights cut Lucia's hats and
+// glasses off, and a stand-in that looked away was shot from behind.
+bool headNow(const Ped& p, Vector3* at, Vector3* face) {
+    const Vector3 c = game::coords(p);
+    const float h = ENTITY::GET_ENTITY_HEADING(p);
+    const Vector3 ahead = game::vec(-std::sin(h), std::cos(h), 0.f);
+    for (const int bone : {31086, 21030}) {
+        const Vector3 b = PED::GET_PED_BONE_COORDS(p, bone, Vector3{});
+        if (!std::isfinite(b.z) || std::hypot(b.x - c.x, b.y - c.y) > 1.f || std::fabs(b.z - c.z) < 0.05f) continue;
+        // whichever of the bone's three directions goes most the way the body faces is the way the face looks
+        float best = 0.f;
+        Vector3 to = ahead;
+        for (int a = 0; a < 3; ++a) {
+            const Vector3 q = PED::GET_PED_BONE_COORDS(p, bone, game::vec(a == 0 ? 0.2f : 0.f, a == 1 ? 0.2f : 0.f, a == 2 ? 0.2f : 0.f));
+            const float x = (q.x - b.x) / 0.2f, y = (q.y - b.y) / 0.2f, along = x * ahead.x + y * ahead.y;
+            if (!std::isfinite(along) || std::fabs(along) <= std::fabs(best) || std::fabs(along) > 1.2f) continue;
+            best = along, to = game::vec(along < 0 ? -x : x, along < 0 ? -y : y, 0.f);
+        }
+        const float n = std::hypot(to.x, to.y);
+        *at = b, *face = std::fabs(best) < 0.35f || n < 0.2f ? ahead : game::vec(to.x / n, to.y / n, 0.f);
+        return true;
+    }
+    return false;
+}
+// Small things are shot close by, from where they show: how far the camera is, how far above the head's bone (or the hand's) it looks,
+// and how far to the side of straight on.
+struct Close { const char* cat; char on; float dist, up, side; };
+const Close kClose[] = {{"Glasses", 'h', 0.66f, 0.055f, 0.3f}, {"Hats & Caps", 'h', 0.86f, 0.12f, 0.38f}, {"Masks", 'h', 0.78f, 0.05f, 0.32f},
+    {"Helmets", 'h', 0.95f, 0.08f, 0.5f}, {"Headphones & Earbuds", 'h', 0.72f, 0.07f, 1.05f}, {"Earrings & Piercings", 'h', 0.5f, 0.02f, 1.2f},
+    {"Grills", 'h', 0.42f, 0.0f, 0.1f}, {"Necklaces & Chains", 'n', 0.8f, -0.2f, 0.15f}, {"Hairstyles", 'h', 0.95f, 0.05f, 0.45f},
+    {"Hair Color", 'h', 0.95f, 0.05f, 0.45f}, {"Facial Hair", 'h', 0.6f, 0.02f, 0.45f}, {"Brow & Beard Color", 'h', 0.6f, 0.04f, 0.4f},
+    {"Makeup", 'h', 0.55f, 0.06f, 0.25f}, {"Brow Gel", 'h', 0.5f, 0.08f, 0.25f}, {"Watches", 'l', 0.6f, 0.03f, 0.f},
+    {"Bracelets", 'r', 0.6f, 0.03f, 0.f}, {"Rings", 'r', 0.48f, -0.06f, 0.f}, {"Gloves", 'r', 0.72f, 0.f, 0.f}};
+bool handsUp(const Ped& p, const std::string& cat) {
+    for (const Close& k : kClose)
+        if (cat == k.cat && (k.on == 'l' || k.on == 'r'))
+            return PED::GET_PED_BONE_COORDS(p, k.on == 'l' ? 36029 : 6286, Vector3{}).z > game::coords(p).z + 0.12f;
+    return false;
+}
+bool frameClose(const Ped& p, const std::string& cat, const Vector3& toCam) {
+    const Close* w = nullptr;
+    for (const Close& k : kClose) if (cat == k.cat) w = &k;
+    if (!w) return false;
+    Vector3 at, face;
+    if (w->on == 'h' || w->on == 'n') {
+        if (!headNow(p, &at, &face)) return false;
+        if (w->on == 'n') { const float h = ENTITY::GET_ENTITY_HEADING(p); face = game::vec(-std::sin(h), std::cos(h), 0.f); }
+        const float turn = face.x * toCam.y - face.y * toCam.x > 0 ? w->side : -w->side;  // toward the side the studio's background is on
+        face = game::vec(face.x * std::cos(turn) - face.y * std::sin(turn), face.x * std::sin(turn) + face.y * std::cos(turn), 0.f);
+    } else {
+        const Vector3 c = game::coords(p);
+        at = PED::GET_PED_BONE_COORDS(p, w->on == 'l' ? 36029 : 6286, Vector3{});
+        const float out = std::hypot(at.x - c.x, at.y - c.y);
+        if (!std::isfinite(at.z) || out > 1.2f || out < 0.03f) return false;
+        const float sgn = w->on == 'l' ? -1.f : 1.f;  // from that side, a little in front
+        face = game::vec(toCam.x * 0.5f + toCam.y * sgn * 0.87f, toCam.y * 0.5f - toCam.x * sgn * 0.87f, 0.f);
+    }
+    at.z += w->up;
+    camAt(game::vec(at.x + face.x * w->dist, at.y + face.y * w->dist, at.z + 0.05f), at, 40.f);
+    return true;
 }
 // 9: chest up, for a top whose trousers wouldn't stay on with it; 10: close on the chest. back: from behind, for an open top
 // nothing would stay under.
@@ -630,11 +758,12 @@ void shootClothes(int most, const std::string& only) {
     const bool onlyId = !onlyIds.empty();
     const bool sample = only == "SAMPLE";  // the second piece of each category of each lead, shot again (to check the framing)
     std::vector<std::string> seen;
-    struct Job { uint32_t id; char who; int part; std::string cat; };
+    struct Job { uint32_t id; char who; int part; std::string cat; bool street; };
     std::vector<Job> todo;
     for (int i = 0; i < clothes::count(); ++i) {
-        uint32_t id; char who; std::string cat;
-        if (!clothes::itemAt(i, &id, &who, &cat)) continue;
+        uint32_t id; char who; std::string cat; bool street = false;
+        if (!clothes::itemAt(i, &id, &who, &cat, &street)) continue;
+        if (street && who == 'F' && cat == "Bras & Bikini Tops") continue;  // no picture without knowing what it covers
         if (onlyId ? std::find(onlyIds.begin(), onlyIds.end(), id) == onlyIds.end() : (only == "M" || only == "F") && who != only[0]) continue;
         if (sample) {
             const std::string k = std::string(1, who) + cat;
@@ -642,7 +771,7 @@ void shootClothes(int most, const std::string& only) {
             seen.push_back(k);
             if (n != 1) continue;
         }
-        todo.push_back({id, who, clothesPart(cat), cat});
+        todo.push_back({id, who, clothesPart(cat), cat, street});
     }
     std::stable_sort(todo.begin(), todo.end(), [](const Job& a, const Job& b) { return a.who > b.who; });  // Jason's, then Lucia's
     begin("clothes", int(todo.size()));
@@ -699,6 +828,10 @@ void shootClothes(int most, const std::string& only) {
                 if (j.who == 'F' && j.part != 6 && j.cat != "Bras & Bikini Tops") wardrobe::wearOnNow(model, 0xA9A944AFu);  // Eris Basics Cross Strap Bra (Black)
                 if (j.part == 2) wardrobe::wearOnNow(model, j.who == 'M' ? 0x239BE3CCu : 0xCDAA0AAEu);  // Classic Joggers (Black) / Baggy Jeans (Dark Faded Black)
                 if (j.part == 3) wardrobe::wearOnNow(model, j.who == 'M' ? 0xC2E3561Cu : 0x5768E641u);  // Basic Jersey T-Shirt (White) / Basic Scoop Neck Tank (White)
+            } else if (j.who == 'F') {  // small things: plain jeans, and her hair tied up where it hid ears and necks (v1.22)
+                // shoes and socks with short leggings: wide jeans hid all but the toes (26 Dec)
+                if (j.part != 4 || !wardrobe::wearOnNow(model, 0x6845B408u)) wardrobe::wearOnNow(model, 0xCDAA0AAEu);
+                if (j.part == 7 || j.part == 1 || j.cat == "Headphones & Earbuds") wardrobe::wearOnNow(model, 0x8BFE8FC2u);  // French Braid Updo
             }
             // How tall to frame them: their model's size reads 2.01 and 1.93 m, which put the camera over Lucia's head (2026-12-19).
             tall = j.who == 'M' ? 1.95f : 1.74f;
@@ -735,17 +868,237 @@ void shootClothes(int most, const std::string& only) {
                 layer("top", j.who == 'M' ? std::initializer_list<uint32_t>{0x6BE78B02u, 0xC2E3561Cu, 0x6E7F7BAEu} : std::initializer_list<uint32_t>{0x5768E641u});
         }
         if (!wardrobe::isOnNow(model, j.id)) wardrobe::wearOnNow(model, j.id);
+        // Never a picture of someone undressed (25 Dec). The stores' pieces were looked over by hand; of the street's nobody knows what they
+        // cover. So Lucia keeps a plain bra or tank on with every one of them, and where neither stays on there's no picture (the street's own
+        // bras aren't on the list at all: what they cover isn't known).
+        if (j.street && (j.part == 2 || j.part == 3 || j.part == 6)) {
+            std::string bare;
+            if (j.who == 'F') {
+                if (!layer("bra or tank", {0xA9A944AFu, 0x5768E641u, 0x7C21D194u, 0xFD5C7893u})) bare = "no plain bra or tank stays on with it";
+            } else if (j.part == 3 && !layer("shirt", {0xC2E3561Cu, 0x6BE78B02u})) bare = "no shirt stays on with it";
+            if (bare.empty() && !wardrobe::isOnNow(model, j.id)) bare = "it didn't stay on";
+            if (!bare.empty()) {
+                fail(key, "no picture: " + bare), drop();
+                DeleteFileW(file("phone\\studio-now.txt").c_str());
+                continue;
+            }
+        }
         // Most tops cover what a missing bra would, so the view is only changed by hand (studio.ini view.<ITEM>=back for an
         // open hoodie or a mesh top nothing stays under, close for a chest guard that takes everything else off, chest,
         // front); trousers that wouldn't stay on: chest up.
         const std::string view = g_ini.get(util::fmt("view.%08X", j.id), legsBare ? "chest" : "front");
         if (view != "front") util::log("phone studio: %08X: shot %s%s", j.id, view.c_str(), legsBare ? " (no trousers would stay on)" : "");
-        frameOn(model, view == "close" ? 10 : view == "chest" ? 9 : j.part, toCam, spot.z, tall, view == "back");
+        // Arms crossed, the glove or the ring is out of sight (26 Dec): the pose is started over until the hands hang down.
+        for (int t = 0; t < 6 && handsUp(model, j.cat); ++t) TASK::CLEAR_PED_TASKS_IMMEDIATELY(model, FALSE, FALSE), wait(0.6);
+        const bool tight = view == "front" && frameClose(model, j.cat, toCam);
+        if (!tight) frameOn(model, view == "close" ? 10 : view == "chest" ? 9 : j.part, toCam, spot.z, tall, view == "back");
         wait(1.1);
+        if (tight) frameClose(model, j.cat, toCam), wait(0.2);  // they've moved a little meanwhile
         std::string why;
         if (grab(file(path), &why)) ++g_done; else fail(key, why);
         DeleteFileW(file("phone\\studio-now.txt").c_str());
     }
+    drop();
+    end();
+}
+
+// Outfits (v1.22): a whole look on a stand-in, into phone\\clothes\\<KEY>.jpg. No picture unless all of it is on.
+void shootLooks(int most, const std::string& only) {
+    Vector3 stand;
+    float hd;
+    if (!studio(&stand, &hd)) return;
+    struct Job { std::string key; char who; std::vector<uint32_t> ids; bool dress; };
+    std::vector<Job> todo;
+    Job j;
+    for (int i = 0; clothes::outfitAt(i, &j.key, &j.who, &j.ids, &j.dress); ++i)
+        if (only.empty() || (only.size() == 1 ? j.who == only[0] : j.key.find(only) != std::string::npos)) todo.push_back(j);
+    begin("looks", int(todo.size()));
+    g_quiet = true;
+    landAt(stand, teleport::Mode::Exact, hd, true);
+    ENTITY::FREEZE_ENTITY_POSITION(game::me(), TRUE);
+    const float fx = -std::sin(hd), fy = std::cos(hd), a = 0.35f;
+    Vector3 spot = game::vec(stand.x + fx * 12.f, stand.y + fy * 12.f, stand.z);
+    float gz = 0;
+    if (game::groundZ(spot, &gz)) spot.z = gz;
+    const Vector3 toCam = game::vec(-fx * std::cos(a) + fy * std::sin(a), -fy * std::cos(a) - fx * std::sin(a), 0.f);
+    const float face = std::atan2(-toCam.x, toCam.y);
+    MISC::CLEAR_AREA(spot, 15.f, 0);
+    hidePeople();
+    int made = 0;
+    for (const Job& q : todo) {
+        if (stopNow() || (most > 0 && made >= most)) break;
+        --g_left;
+        const std::string path = "phone\\clothes\\" + q.key + ".jpg", key = "look." + q.key;
+        if (only.size() < 2 && util::fileExists(file(path))) { ++g_had; continue; }
+        if (only.size() < 2 && failedBefore(key)) continue;
+        ++made;
+        now(key);
+        Ped model{};
+        std::string why;
+        if (!vspawn::ped(q.who == 'M' ? 0xFBF1DAE41545B75Dull : 0x6B13B6B43F959856ull, game::vec(spot.x, spot.y, spot.z + 0.05f), face, &model, &why)) {
+            util::log("phone studio: no stand-in: %s", why.c_str());
+            break;
+        }
+        ENTITY::SET_ENTITY_VISIBLE(model, TRUE);
+        ENTITY::SET_ENTITY_INVINCIBLE(model, TRUE);
+        ENTITY::SET_ENTITY_HEADING(model, face);
+        wait(1.5);
+        ENTITY::FREEZE_ENTITY_POSITION(model, TRUE);
+        // plain clothes on first, the look over them: what it doesn't replace stays
+        wardrobe::stripNow(model);
+        wait(0.4);
+        if (q.who == 'F') wardrobe::wearOnNow(model, 0xA9A944AFu);              // Eris Basics Cross Strap Bra (Black)
+        if (!q.dress) wardrobe::wearOnNow(model, q.who == 'M' ? 0x239BE3CCu : 0xCDAA0AAEu);   // Classic Joggers (Black) / Baggy Jeans (Dark Faded Black)
+        if (q.who == 'M') wardrobe::wearOnNow(model, 0xC2E3561Cu);              // Basic Jersey T-Shirt (White)
+        for (uint32_t id : q.ids) wardrobe::wearOnNow(model, id);
+        std::string off;
+        for (uint32_t id : q.ids) if (!wardrobe::isOnNow(model, id)) off += util::fmt(" %08X", id);
+        if (!off.empty()) why = "not on:" + off;
+        else {
+            // from head to toe (frameOn's whole figure cuts off the head and the shoes), and larger than a single piece's picture
+            const float k = q.who == 'M' ? 1.0f : 0.93f;
+            const Vector3 c = game::coords(model), at = game::vec(c.x, c.y, spot.z + 0.98f * k);
+            camAt(game::vec(at.x + toCam.x * 4.9f * k, at.y + toCam.y * 4.9f * k, at.z + 0.1f), at, 40.f);
+            wait(1.4);
+            g_shotW = 720;
+            grab(file(path), &why);
+            g_shotW = 480;
+        }
+        if (why.empty()) ++g_done; else fail(key, why);
+        game::deleteEntity(model);
+        DeleteFileW(file("phone\\studio-now.txt").c_str());
+    }
+    end();
+}
+
+// Salon & Tattoos (v1.22), on the same stand-ins, in sportswear. SCAN: a tattoo from its four sides (phone\\scan\\M-ITEM-0..3.jpg, and M-none-0..3
+// without any), for tools\\tattoo_views.py to find where on the body it sits. ONLY: M, F or items with commas between.
+void shootSalon(int most, const std::string& only, bool scan) {
+    Vector3 stand;
+    float hd;
+    if (!studio(&stand, &hd)) { util::notify("Stand where things should be photographed and run: phone studio"); return; }
+    struct Job { uint32_t id; char who; std::string cat; float view[3]; };
+    std::vector<Job> todo;
+    Job j;
+    for (int i = 0; clothes::salonAt(i, &j.id, &j.who, &j.cat, j.view); ++i) {
+        if (only == "M" || only == "F" ? j.who != only[0] : !only.empty() && only.find(util::fmt("%08X", j.id)) == std::string::npos) continue;
+        if (!scan || j.cat == "Tattoos") todo.push_back(j);
+    }
+    std::vector<uint32_t> his;  // hair colors and the like are for both under one id: hers get a picture of their own, ID-f.jpg
+    for (const Job& q : todo) if (q.who == 'M') his.push_back(q.id);
+    std::sort(his.begin(), his.end());
+    std::stable_sort(todo.begin(), todo.end(), [](const Job& a, const Job& b) { return a.who > b.who; });
+    begin("salon", int(todo.size()));
+    g_quiet = true;
+    CreateDirectoryW(file("phone\\scan").c_str(), nullptr);
+    landAt(stand, teleport::Mode::Exact, hd, true);
+    ENTITY::FREEZE_ENTITY_POSITION(game::me(), TRUE);
+    const float fx = -std::sin(hd), fy = std::cos(hd), a = scan ? 0.f : 0.35f;
+    Vector3 spot = game::vec(stand.x + fx * 12.f, stand.y + fy * 12.f, stand.z);
+    float gz = 0;
+    if (game::groundZ(spot, &gz)) spot.z = gz;
+    const Vector3 toCam = game::vec(-fx * std::cos(a) + fy * std::sin(a), -fy * std::cos(a) - fx * std::sin(a), 0.f);
+    const float faceHeading = std::atan2(-toCam.x, toCam.y);
+    MISC::CLEAR_AREA(spot, 15.f, 0);
+    hidePeople();
+    Ped model{};
+    char modelWho = 0;
+    std::string modelCat;
+    float tall = 1.8f;
+    int worn = 0, made = 0;
+    std::vector<metaped::Worn> bare;  // the stand-in as it is without any of these
+    constexpr int kHand = 40;
+    const float all[3] = {0, 0.98f, 4.9f};  // the whole of them in the picture, for the scan
+    if (scan) g_shotW = 960;
+    auto drop = [&] { if (modelWho && game::exists(model)) game::deleteEntity(model); modelWho = 0; };
+    auto covered = [&](char who) {  // (as it's worn, not as the wardrobe lists it: the game files Lucia's shorts under the body)
+        std::vector<metaped::Worn> is;
+        metaped::worn(model, &is);
+        const auto on = [&](uint32_t id) { return std::any_of(is.begin(), is.end(), [id](const metaped::Worn& p) { return p.item == id; }); };
+        return who == 'F' ? on(0xA9A944AFu) && on(0x00897030u) : on(0xDEEE9478u);
+    };
+    auto shoot = [&](const std::string& path, const float view[3], int part, float turn, const std::string& cat = "") {
+        ENTITY::SET_ENTITY_HEADING(model, faceHeading + turn);
+        if (view[2] > 0) {
+            const Vector3 c = game::coords(model), at = game::vec(c.x, c.y, spot.z + view[1]);
+            camAt(game::vec(at.x + toCam.x * view[2], at.y + toCam.y * view[2], at.z + 0.08f), at, 40.f);
+        } else if (part == kHand) {  // nails: the left hand from close by, where it hangs just now
+            const auto hand = [&] { return PED::GET_PED_BONE_COORDS(model, 36029, Vector3{}); };
+            const auto aim = [&] {
+                const Vector3 at = hand();
+                camAt(game::vec(at.x + toCam.x * 0.36f, at.y + toCam.y * 0.36f, at.z - 0.03f), game::vec(at.x, at.y, at.z - 0.06f), 34.f);
+            };
+            wait(0.4);
+            for (int t = 0; t < 40 && hand().z - spot.z > 0.86f; ++t) wait(0.25);  // not while it's on the hip
+            g_shotW = 640;
+            aim(), wait(0.9), aim(), wait(0.15), aim(), wait(0.05);
+            std::string why;
+            const bool ok = grab(file(path), &why);
+            g_shotW = 480;
+            return ok ? std::string() : why;
+        } else if (scan || !frameClose(model, cat, toCam)) frameOn(model, part, toCam, spot.z, tall);
+        wait(scan ? 0.45 : 0.9);
+        if (!scan && view[2] <= 0 && part != kHand && frameClose(model, cat, toCam)) wait(0.2);
+        std::string why;
+        return grab(file(path), &why) ? std::string() : why;
+    };
+    for (const Job& q : todo) {
+        if (stopNow() || (most > 0 && made >= most)) break;
+        --g_left;
+        const std::string path = scan ? util::fmt("phone\\scan\\%c-%08X-3.jpg", q.who, q.id) : util::fmt(q.who == 'F' && std::binary_search(his.begin(), his.end(), q.id) ? "phone\\clothes\\%08X-f.jpg" : "phone\\clothes\\%08X.jpg", q.id), key = util::fmt("salon.%08X", q.id);
+        if (util::fileExists(file(path)) && only.size() < 8) { ++g_had; continue; }
+        if (failedBefore(key) && only.size() < 8) continue;
+        ++made;
+        now(key);
+        const bool skin = q.cat == "Tattoos" || q.cat == "Chest Hair";
+        if (modelWho != q.who || modelCat != q.cat || worn >= 60 || !game::exists(model)) {
+            drop();
+            std::string why;
+            if (!vspawn::ped(q.who == 'M' ? 0xFBF1DAE41545B75Dull : 0x6B13B6B43F959856ull, game::vec(spot.x, spot.y, spot.z + 0.05f), faceHeading, &model, &why)) {
+                util::log("phone studio: no stand-in: %s", why.c_str());
+                DeleteFileW(file("phone\\studio-now.txt").c_str());
+                break;
+            }
+            modelWho = q.who, modelCat = q.cat, worn = 0, tall = q.who == 'M' ? 1.95f : 1.74f;
+            ENTITY::SET_ENTITY_VISIBLE(model, TRUE), ENTITY::SET_ENTITY_INVINCIBLE(model, TRUE), ENTITY::SET_ENTITY_HEADING(model, faceHeading);
+            wait(1.5);
+            ENTITY::FREEZE_ENTITY_POSITION(model, TRUE);
+            if (skin) {
+                ENTITY::SET_ENTITY_VISIBLE(model, FALSE);
+                wardrobe::stripNow(model);
+                wait(0.5);
+                if (q.who == 'F') wardrobe::wearOnNow(model, 0xA9A944AFu), wardrobe::wearOnNow(model, 0x00897030u);  // as in the fitting room
+                else wardrobe::wearOnNow(model, 0xDEEE9478u);
+                wait(0.5);
+                if (!covered(q.who)) {  // never a picture of someone undressed
+                    fail(key, "the stand-in's sportswear didn't stay on"), drop();
+                    DeleteFileW(file("phone\\studio-now.txt").c_str());
+                    continue;
+                }
+                ENTITY::SET_ENTITY_VISIBLE(model, TRUE);
+                wait(0.3);
+            }
+            bare.clear(), metaped::worn(model, &bare);
+            if (scan && !util::fileExists(file(util::fmt("phone\\scan\\%c-none-3.jpg", q.who))))
+                for (int v = 0; v < 4; ++v) { shoot(util::fmt("phone\\scan\\%c-none-%d.jpg", q.who, v), all, 6, float(v) * 1.5707963f); }
+        }
+        ++worn;
+        if (skin) {  // the last one off again: tattoos of different places pile up
+            std::vector<metaped::Worn> is;
+            if (metaped::worn(model, &is))
+                for (const metaped::Worn& p : is)
+                    if (p.item && std::none_of(bare.begin(), bare.end(), [&](const metaped::Worn& b) { return b.item == p.item; })) wardrobe::takeOffNow(model, p.item);
+        }
+        std::string bad;
+        if (!wardrobe::wearOnNow(model, q.id)) bad = "it wouldn't go on the stand-in";
+        else if (skin && !covered(q.who)) bad = "the stand-in's sportswear came off", drop();
+        else if (scan) {
+            for (int v = 0; v < 4 && bad.empty(); ++v) bad = shoot(util::fmt("phone\\scan\\%c-%08X-%d.jpg", q.who, q.id, v), all, 6, float(v) * 1.5707963f);
+        } else bad = shoot(path, q.view, q.cat == "Nails" ? kHand : clothesPart(q.cat), q.view[2] > 0 ? -q.view[0] : q.cat == "Nails" ? -0.85f : 0.f, q.cat);
+        if (bad.empty()) ++g_done; else fail(key, bad);
+        DeleteFileW(file("phone\\studio-now.txt").c_str());
+    }
+    g_shotW = 480;
     drop();
     end();
 }
@@ -931,7 +1284,7 @@ long long g_lastSeq = 0;
 void writeCatalog() {
     int64_t b[4] = {};
     const bool money = wallet::balances(b) == wallet::Result::Ok;
-    const std::string s = "{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() + "," + garages::phoneJson() + "," + pets::phoneJson() + "," + economy::phoneJson() + "," + needs::phoneJson() +
+    const std::string s = "{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() + "," + getlook::json() + "," + garages::phoneJson() + "," + pets::phoneJson() + "," + economy::phoneJson() + "," + needs::phoneJson() +
                           util::fmt(",\"fixers\":%s,\"savings\":%lld,\"cash\":%lld,\"bank\":%lld,\"leonida\":%lld}", homes::fixersOn() ? "true" : "false", (long long)biz::held(), money ? (long long)b[0] : -1LL, money ? (long long)b[1] : -1LL,
                                     (long long)bank::balance());  // Leonida Account's balance, -1 without it (bank.cpp)
     static bool s_shopFile = false;  // the Mod Shop's list (v1.16) is there from the start: written when it opens
@@ -1014,7 +1367,7 @@ bool handleRequest(const std::string& raw, double now) {
     std::string r;
     // One thing waits for the phone to go away (2026-12-19): a trip and a Rearrange House start both did, and both ran
     // (v1.21: the fitting room and See It in the Room wait the same way)
-    const bool rearranges = what == "homes" && (act == "rearrange" || act == "seefurn"), tries = what == "clothes" && act == "try";
+    const bool rearranges = what == "homes" && (act == "rearrange" || act == "seefurn"), tries = what == "clothes" && (act == "try" || act == "trylook");
     if (rearranges || tries) g_trip = Trip{};
     if (!rearranges) homes::dropRearrangeWait();
     if (!tries) fitting::drop();
@@ -1215,6 +1568,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
         jobs::post("Phone studio", [at, hd, w, most] { shootSky(at, hd, w, most); });
         return "shooting in the sky";
     }
+    if (sub == "weather") { studioWeather(arg); return arg.empty() ? "the game's weather again" : "weather " + arg; }  // weather [NAME]: to see which has the clearest sky
     if (sub == "stop") { g_stop = true; return "stopping"; }
     if (sub == "status")
         return g_on ? util::fmt("shooting %s: %d new, %d had, %d failed, %d left", g_what.c_str(), g_done, g_had, g_failed, g_left)
@@ -1237,7 +1591,11 @@ std::string lab(const std::string& sub, const std::string& arg) {
         else if (what == "homes") jobs::post("Phone studio", [most] { shootHomes(most); });
         else if (what == "biz") jobs::post("Phone studio", [most] { shootBiz(most); });
         else if (what == "garages") jobs::post("Phone studio", [most] { shootGarages(most); });
-        else if (what == "pets") jobs::post("Phone studio", [most] { shootPets(most); });
+        else if (what == "pets") {  // shoot pets [N] [TEXT in the model]
+            const size_t sp = arg.rfind(' ');
+            const std::string only = util::split(arg, ' ').size() > 2 ? util::lower(arg.substr(sp + 1)) : "";
+            jobs::post("Phone studio", [most, only] { shootPets(most, only); });
+        }
         else if (what == "clothes") {  // shoot clothes [N] [M|F|ITEM[,ITEM...]|sample] (with items, N first: 0 for all)
             std::string only;
             for (const std::string& w : util::split(arg, ' '))
@@ -1245,6 +1603,16 @@ std::string lab(const std::string& sub, const std::string& arg) {
                     only = w.size() == 1 ? std::string(1, char(toupper(w[0]))) : w;
                 else if (w == "sample") only = "SAMPLE";
             jobs::post("Phone studio", [most, only] { shootClothes(most, only); });
+        }
+        else if (what == "looks") {  // shoot looks [N] [M|F|part of a key]
+            const std::vector<std::string> w = util::split(arg, ' ');
+            const std::string t = w.size() > 1 && atoi(w.back().c_str()) == 0 ? w.back() : "";
+            jobs::post("Phone studio", [most, t] { shootLooks(most, t); });
+        }
+        else if (what == "salon" || what == "tatscan") {  // shoot salon|tatscan [N] [M|F|ITEM,ITEM...]
+            std::string only;
+            for (const std::string& w : util::split(arg, ' ')) if (w == "M" || w == "F" || w.size() >= 8) only = w;
+            jobs::post("Phone studio", [most, only, scan = what == "tatscan"] { shootSalon(most, only, scan); });
         }
         else return "phone shoot cars|furniture|homes|biz|garages|clothes [how many]";
         return "shooting " + what;
