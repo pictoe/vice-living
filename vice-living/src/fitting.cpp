@@ -96,6 +96,14 @@ std::vector<uint32_t> idsOf(const std::vector<metaped::Worn>& v) {
     for (const metaped::Worn& p : v) if (p.item) ids.push_back(p.item);
     return ids;
 }
+// How far out a top is worn: a T-shirt under a shirt, a shirt under a jacket. 0: anything else.
+int layerOf(uint32_t cat) {
+    static const char* const kLayers[] = {"tshirts tanktops", "shirts", "sweatshirts hoodies", "vests gilets", "jackets coats"};
+    for (int i = 0; i < int(std::size(kLayers)); ++i)
+        for (const std::string& n : util::split(kLayers[i], ' '))
+            for (const char* pre : {"", "alt", "proxy"}) if (util::joaat((pre + n).c_str()) == cat) return i + 1;
+    return 0;
+}
 // Worker: you wear exactly these again. What's on you now that isn't among them: off (or replaced by one of them, which goes on).
 bool setTo(const Ped& me, const std::vector<metaped::Worn>& want) {
     const std::vector<uint32_t> wanted = idsOf(want);
@@ -113,7 +121,10 @@ bool setTo(const Ped& me, const std::vector<metaped::Worn>& want) {
         std::vector<metaped::Worn> is;
         if (!metaped::worn(me, &is)) return false;
         std::vector<uint32_t> missing, extra;
-        for (const metaped::Worn& p : want) if (p.item && !has(is, p.item)) missing.push_back(p.item);
+        // From the inside out: the T-shirt put back on after the open shirt over it showed through the shirt.
+        std::vector<metaped::Worn> back = want;
+        std::stable_sort(back.begin(), back.end(), [](const metaped::Worn& a, const metaped::Worn& b) { return layerOf(a.cat) < layerOf(b.cat); });
+        for (const metaped::Worn& p : back) if (p.item && !has(is, p.item)) missing.push_back(p.item);
         for (const metaped::Worn& p : is) if (p.item && !has(want, p.item)) extra.push_back(p.item);
         std::stable_partition(missing.begin(), missing.end(), [](uint32_t id) { return !wardrobe::underwear(id); });  // (briefs put on before the dress took the trousers off)
         if (missing.empty() && extra.empty()) return true;
