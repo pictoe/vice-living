@@ -562,6 +562,122 @@ const Kept* kept(uint32_t id) {
     const auto it = g_kept.find(id);
     return it == g_kept.end() ? nullptr : &it->second;
 }
+// ---- The outfit the game keeps for each lead ----
+// The game keeps what a lead wears as an outfit of its own, and dresses them from it again when a mask comes down to eat or smoke. Clothes put
+// on piece by piece never got into it, so what they wore before came back. What you choose to wear goes into that outfit too.
+std::atomic<bool> g_store{false};  // you changed clothes: into the outfit once it's all on
+std::atomic<uint32_t> g_storeFor{0};  // the piece to wait for (a store's one goes on in a job of its own)
+void store(uint32_t id = 0) { g_storeFor = id, g_store = true; }
+constexpr uint64_t kActiveOutfit = 0x191BF9A5317725A0ull, kOutfitHandle = 0x0E21C2761D0FB0EBull, kOutfitPieces = 0x279EBA5C6B88DD2Full;
+constexpr uint64_t kOutfitPut = 0x702229C7017811F7ull, kOutfitTake = 0x015459341C6A1F83ull;
+constexpr uint32_t kWardrobeOutfit = 0xEBB951C3u, kNoOutfit = 0x3DB5F65Au, kUsualPack = 0x44E21C90u;
+struct Stored { uint32_t slot = 0; int handle = -1; std::vector<uint64_t> pieces; };  // a piece: its pack above, its item below
+int copyPieces(uint64_t list, uint64_t* out, int room) {
+    __try {
+        const uint32_t n = *reinterpret_cast<const uint32_t*>(list + 8);
+        if (n < 1 || n > uint32_t(room)) return -1;
+        std::memcpy(out, reinterpret_cast<const void*>(list + 0x28), n * sizeof(uint64_t));
+        return int(n);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+}
+bool readStored(char who, Stored* out) {
+    const uint32_t lead = who == 'M' ? 0x072B3FF4u : 0xD058819Fu;
+    uint32_t slot = uint32_t(vh::invoke<int>(kActiveOutfit, lead, FALSE));
+    if (slot != kWardrobeOutfit) slot = uint32_t(vh::invoke<int>(kActiveOutfit, lead, TRUE));
+    if (!slot || slot == kNoOutfit) return false;
+    const int h = vh::invoke<int>(kOutfitHandle, lead, slot);
+    if ((uint32_t(h) & 0xFFFFu) == 0xFFFFu) return false;
+    alignas(16) uint64_t got[4] = {};
+    if (!(vh::invoke<int>(kOutfitPieces, h, got, 1) & 0xFF) || !got[0]) return false;
+    uint64_t v[128];  // the pack is the second word of the two
+    const int n = copyPieces(got[0], v, int(std::size(v)));
+    if (n < 0) return false;
+    out->slot = slot, out->handle = h, out->pieces.assign(v, v + n);
+    return true;
+}
+bool ours(uint32_t id) { return std::any_of(g_recipes.begin(), g_recipes.end(), [id](const Recipe& r) { return r.id == id; }); }  // made by the mod
+// Clothes and what goes with them. Not masks, armour, bags or holsters: the game and other mods put those in and out themselves.
+bool garment(uint32_t id) {
+    static const std::set<uint32_t> no = {
+        0x7505EF42u, 0xAD29236Eu, 0xD06BD5B2u, 0xB8F8D0AEu, 0x2406AF37u, 0x5519B61Au,                                         // masks, bandanas
+        0xF8BB65BEu, 0xD61925EEu, 0x67C09EC8u, 0x23858DCEu, 0xDF42DDF8u, 0x12805080u, 0x8E88BCDEu, 0xF31023B4u, 0xD8814344u,  // armour
+        0x9BD332FBu, 0x2BEF17A5u, 0x3EFBF17Au, 0xE193801Eu, 0xF6C29CF8u, 0x423D8367u, 0xECA1A362u, 0x95C392B3u, 0x813B3D06u,  // holsters
+        0xA0D27180u, 0x874E227Fu, 0x1C25FCFFu, 0x8D150D40u, 0xB699A081u, 0x5FA93914u, 0xB57E3AA1u, 0x9B20585Au, 0x6A3525F3u,  // bags
+        0xBC87A0F7u, 0xF8F6EA7Du, 0xB6AA477Fu, 0x36F78B53u, 0x198C9A6Eu, 0xBB96160Du, 0x1ED4D745u, 0x75060BEDu, 0x9899D996u,  // slings, straps, parachutes
+        0xA478703Eu, 0x6D7004FEu, 0x3E433B5Fu};                                                                               // lights
+    const uint32_t cat = id ? catOf(id) : 0;
+    return cat && !no.count(cat) && metaped::clothing({cat}) == 1;
+}
+std::string pieceList(const std::vector<uint64_t>& v) {
+    std::vector<uint32_t> ids;
+    for (uint64_t x : v) if (garment(uint32_t(x))) ids.push_back(uint32_t(x));
+    std::sort(ids.begin(), ids.end());
+    std::string s;
+    for (uint32_t x : ids) s += util::fmt(" %08X%s", x, isOwn(x) ? "*" : "");
+    return s;
+}
+bool hasItem(const std::vector<uint64_t>& v, uint32_t id) { return std::any_of(v.begin(), v.end(), [id](uint64_t x) { return uint32_t(x) == id; }); }
+bool put(int h, uint64_t piece) { return (vh::invoke<int>(kOutfitPut, h, piece) & 0xFF) != 0; }
+bool take(int h, uint32_t item) { return (vh::invoke<int>(kOutfitTake, h, item) & 0xFF) != 0; }
+// What's on them now into the outfit the game keeps, and what it's in the place of out of it. All of it or nothing.
+void storeOutfit(char who, const std::vector<metaped::Worn>& is) {
+    Stored was;
+    if (!readStored(who, &was)) return util::log("own clothes: the outfit the game keeps couldn't be read: left as it is");
+    std::vector<uint64_t> in, out;
+    std::vector<uint32_t> body, made;
+    for (const metaped::Worn& p : is) if (p.item) body.push_back(p.item), ours(p.item) ? made.push_back(p.item) : (void)0;
+    for (const metaped::Worn& p : is) {  // (a piece the mod made isn't in the game without it: never into the save)
+        if (!garment(p.item) || ours(p.item) || hasItem(was.pieces, p.item)) continue;
+        in.push_back(p.keyAt >= 0 && uint32_t(p.key.lo) == p.item ? p.key.lo : uint64_t(kUsualPack) << 32 | p.item);
+    }
+    for (uint64_t x : was.pieces) {
+        const uint32_t id = uint32_t(x);
+        // what lies under one the mod made stays in it: that's what they'd wear without the mod
+        if (!garment(id) || std::count(body.begin(), body.end(), id) || std::any_of(made.begin(), made.end(), [&](uint32_t m) { return wardrobe::sharesPlace(m, id); })) continue;
+        out.push_back(x);
+    }
+    if (in.empty() && out.empty()) return util::log("own clothes: the outfit the game keeps (%08X) has it all already", was.slot);
+    std::vector<uint32_t> after;  // never one that leaves them barer than they are
+    for (uint64_t x : was.pieces) if (!std::count(out.begin(), out.end(), x)) after.push_back(uint32_t(x));
+    for (uint64_t x : in) after.push_back(uint32_t(x));
+    if (wardrobe::covers(body) & ~wardrobe::covers(after)) return util::log("own clothes: the outfit the game keeps would leave them half dressed: left as it is");
+    for (uint64_t x : out) take(was.handle, uint32_t(x));
+    size_t went = 0;
+    for (uint64_t x : in) went += put(was.handle, x);
+    Stored now;
+    const bool ok = readStored(who, &now) && now.slot == was.slot && std::all_of(in.begin(), in.end(), [&](uint64_t x) { return hasItem(now.pieces, uint32_t(x)); }) &&
+                    std::none_of(out.begin(), out.end(), [&](uint64_t x) { return hasItem(now.pieces, uint32_t(x)); });
+    util::log("own clothes: the outfit the game keeps (%08X): out [%s ], in [%s ], %zu of %zu taken: now [%s ]%s", was.slot, pieceList(out).c_str(), pieceList(in).c_str(), went, in.size(),
+              pieceList(now.pieces).c_str(), ok ? "" : ": not as asked, put back as it was");
+    if (ok) return;
+    for (uint64_t x : in) take(was.handle, uint32_t(x));
+    for (uint64_t x : out) put(was.handle, x);
+}
+// Once you've changed clothes and it has all settled on you. Never because the game changed them (a shower, a bed, a mask): only what you choose.
+void storeWhenDressed(double now) {
+    static double next = 0, asked = 0, still = 0;
+    static std::vector<uint32_t> last;
+    if (now < next) return;
+    next = now + 0.25;
+    if (!g_store) { asked = 0; return; }
+    if (!asked) asked = still = now, last.clear();
+    if (now - asked > 90) { g_store = false; return util::log("own clothes: they never stood still in it: the outfit the game keeps stays as it is"); }
+    const Ped me = game::me();
+    const char who = playing();
+    if (g_dressing || wardrobe::changing() || !who || !game::exists(me) || !(me == game::basePed()) || ENTITY::IS_ENTITY_DEAD(me) || CAM::IS_SCREEN_FADED_OUT() ||
+        STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() || story::on()) { still = now; return; }
+    std::vector<metaped::Worn> is;
+    if (!metaped::worn(me, &is) || is.empty()) { still = now; return; }
+    std::vector<uint32_t> ids;
+    for (const metaped::Worn& p : is) if (garment(p.item)) ids.push_back(p.item);
+    std::sort(ids.begin(), ids.end());
+    if (ids != last) { last = ids, still = now; return; }
+    for (const On& o : lead(who).on) if (!std::count(ids.begin(), ids.end(), o.id)) { still = now; return; }  // one of yours is still going on
+    if (const uint32_t f = g_storeFor; f && !std::count(ids.begin(), ids.end(), f)) { still = now; return; }  // it isn't on yet
+    if (now - still < 1.5) return;
+    g_store = false;
+    storeOutfit(who, is);
+}
 // It's on now: into the list, in place of what was in its category.
 void nowOn(char who, uint32_t id, const std::vector<metaped::Worn>& was, const std::vector<metaped::Worn>& is) {
     Lead& l = lead(who);
@@ -711,10 +827,11 @@ bool ready() { return g_ready; }
 bool owns(uint32_t id) { const Kept* r = kept(id); return r && std::count(lead(r->who).owned.begin(), lead(r->who).owned.end(), id); }
 bool wears(uint32_t id) { const Kept* r = kept(id); return r && std::any_of(lead(r->who).on.begin(), lead(r->who).on.end(), [id](const On& o) { return o.id == id; }); }
 void gain(uint32_t id) { const Kept* r = kept(id); if (r && !owns(id)) lead(r->who).owned.push_back(id), keepYours(); }
-void wear(uint32_t id) { putOn({id}, true); }
+void wear(uint32_t id) { putOn({id}, true), store(id); }
 void chose(uint32_t id) {
     const char who = playing();
     if (!who || isOwn(id)) return;
+    if (garment(id)) store(id);
     std::vector<On>& on = lead(who).on;
     const size_t n = on.size();
     on.erase(std::remove_if(on.begin(), on.end(), [&](const On& o) {
@@ -756,6 +873,7 @@ void stays(const std::vector<uint32_t>& ids, const std::vector<metaped::Worn>& w
     keepYours();
     for (uint32_t id : unmark) if (!in(id)) wardrobe::unmarkNow(id);
     underOurs(who);
+    store();
 }
 void hold(bool on) { on ? ++g_dressing : --g_dressing, on ? ++g_trying : --g_trying; }
 bool holding() { return g_trying > 0; }
@@ -786,6 +904,7 @@ void takeOff(uint32_t id) {
             modest.settle();
             wardrobe::keepCovered(me);
             util::log("own clothes: %s off, %08X back: %s", r->name.c_str(), under, ok ? "done" : "not done");
+            store();
             util::notify(ok ? "%s: off" : "%s didn't come off just now", r->name.c_str());
         }
     });
@@ -825,6 +944,7 @@ void picturesLog() {
     for (int i = 0; next && i < 8 && next(l, int(sizeof l)); ++i) util::log("pictures: %s", l);
 }
 void tick(double now) {
+    if (g_ready && !g_faulted) storeWhenDressed(now);
     static double next = 0;
     if (now < next || g_faulted) return;
     next = now + 2.0;

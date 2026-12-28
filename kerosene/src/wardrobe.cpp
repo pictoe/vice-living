@@ -5357,6 +5357,7 @@ bool markNow(uint32_t id) {
     util::log("wardrobe: %08X is on already: %s", id, ok ? "worn in the wardrobe too" : "the wardrobe didn't take it");
     return ok;
 }
+int covers(const std::vector<uint32_t>& ids) { return coversOf(ids, false); }
 int bares(const std::vector<uint32_t>& worn, const std::vector<uint32_t>& set) {
     std::vector<uint32_t> rest;
     for (uint32_t w : worn) if (std::none_of(set.begin(), set.end(), [&](uint32_t id) { return samePlace(id, w); })) rest.push_back(w);

@@ -789,6 +789,7 @@ bool markNow(uint32_t id);  // (v1.22, in a job) a wardrobe piece that's on alre
 // Vice Living: nobody is left half dressed. bares: what `worn` covers now (1 the top half, 2 the legs) and wouldn't be with `set` on
 // (underwear only counts when it's in the set); together: `ids` without those that push each other off, in the order they go on.
 int bares(const std::vector<uint32_t>& worn, const std::vector<uint32_t>& set);
+int covers(const std::vector<uint32_t>& ids);  // 1 the top half, 2 the legs (underwear doesn't count)
 std::vector<uint32_t> together(const std::vector<uint32_t>& ids);
 std::vector<uint32_t> wornNow(const Ped& p);
 // While one of these lives, p is out of sight for as long as a half that was covered isn't (the game takes a dress off before the new
