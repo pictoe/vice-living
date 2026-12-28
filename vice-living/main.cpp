@@ -8,6 +8,7 @@
 #include "src/keys.h"
 #include "src/lang.h"
 #include "src/livein.h"
+#include "src/notes.h"
 #include "src/ownclothes.h"
 #include "src/parts.h"
 #include "src/salon.h"
@@ -77,6 +78,7 @@ void mainScript() {
         uiguard::start(ini.geti("ui_guard", 1) == 1);
     }
     lang::begin();
+    notes::begin();
     models::load();
     homes::buildMenu();  // the features' own state; their pages aren't shown (the phone apps are)
     garage::buildMenu();
@@ -118,6 +120,7 @@ void mainScript() {
         parts::run("career", career::tick, now);
         parts::run("underworld", crime::tick, now);
         parts::run("first words", welcome::tick, now);
+        parts::run("corner messages", [](double) { notes::frame(); }, now);
         if (now >= nextCmd) nextCmd = now + 0.25, parts::run("commands", [](double) { commands(); }, now);
         WAIT(0);
     }

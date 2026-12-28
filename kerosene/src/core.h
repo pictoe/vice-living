@@ -64,6 +64,7 @@ bool rightGame(uint32_t stamp, uint32_t size, bool* usualSize = nullptr);
 std::string fmt(const char* f, ...);
 void notify(const char* f, ...);  // corner notification (skipped in clean recording mode) + one log line
 extern std::string (*g_show)(const char* text);    // what the game's corner shows instead (Vice Living: translated)
+extern bool (*g_corner)(const char* text);         // shows it in a box of its own and says so; otherwise ViceHook's corner does (Vice Living: long ones)
 extern void (*g_onNotify)(const char* text);  // also told each one (Vice Living's phone shows it on its page)
 void toast(const char* f, ...);   // corner notification only: for when the same event already has its own log line
 void log(const char* f, ...);     // ViceHook.log, prefixed "[Kerosene]"
