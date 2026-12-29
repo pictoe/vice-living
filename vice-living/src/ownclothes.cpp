@@ -969,7 +969,10 @@ void takeOff(uint32_t id) {
             modest.settle();
             wardrobe::keepCovered(me);
             util::log("own clothes: %s off, %08X back: %s", r->name.c_str(), under, ok ? "done" : "not done");
-            if (ok) store({}), g_choice.before = before;
+            if (const bool first = !g_choice.on; ok) {  // (after another choice, the old outfit is the one from before that)
+                store({});
+                if (first) g_choice.before = before;
+            }
             util::notify(ok ? "%s: off" : "%s didn't come off just now", r->name.c_str());
         }
     });
