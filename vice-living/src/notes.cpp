@@ -18,8 +18,8 @@ std::mutex g_lock;  // messages come from any thread
 std::vector<Note> g_notes;
 std::atomic<double> g_drawn{0};  // the last time frame() ran: when it doesn't, ViceHook's corner shows them as before
 
-// Windows hands bar.h the regular Segoe UI for the semibold one on some machines, 2.5% narrower: a little room for that.
-float width(const std::string& s) { return bar::width(s, kSize) * 1.03f; }
+// (in the game the lines came out up to 0.7% narrower than bar.h says: a hair of room all the same)
+float width(const std::string& s) { return bar::width(s, kSize) * 1.01f; }
 
 // How much of it goes on one line, in whole characters: Chinese has no spaces to break at.
 size_t fits(const std::string& s) {
