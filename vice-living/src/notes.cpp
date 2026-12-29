@@ -4,6 +4,7 @@
 #include "notes.h"
 #include "bar.h"
 #include <atomic>
+#include <cstring>
 #include <vector>
 
 namespace {
@@ -18,18 +19,20 @@ std::mutex g_lock;  // messages come from any thread
 std::vector<Note> g_notes;
 std::atomic<double> g_drawn{0};  // the last time frame() ran: when it doesn't, ViceHook's corner shows them as before
 
-// (in the game the lines came out up to 0.7% narrower than bar.h says: a hair of room all the same)
-float width(const std::string& s) { return bar::width(s, kSize) * 1.01f; }
+// Windows hands bar.h the regular Segoe UI for the semibold one on some machines, 2.5% narrower: a little room for that.
+float width(const std::string& s) { return bar::width(s, kSize) * 1.03f; }
 
 // How much of it goes on one line, in whole characters: Chinese has no spaces to break at.
 size_t fits(const std::string& s) {
     if (width(s) <= kWide) return s.size();
-    size_t n = 0;
+    size_t n = 0, before = 0;
     for (size_t b = 1; b <= s.size(); ++b) {
         if (b < s.size() && (uint8_t(s[b]) & 0xC0) == 0x80) continue;  // inside a character
         if (n && width(s.substr(0, b)) > kWide) break;
-        n = b;
+        before = n, n = b;
     }
+    for (const char* mark : {"，", "。", "、", "！", "？", "：", "；", "）", "”", "》"})  // these don't start a line: the character before goes along
+        if (before && s.compare(n, strlen(mark), mark) == 0) return before;
     return n;
 }
 
