@@ -25,6 +25,7 @@
 #include <cstring>
 #include <map>
 #include <set>
+#include <utility>
 
 namespace clothes { void ownListChanged(); }
 
@@ -899,6 +900,20 @@ void stays(const std::vector<uint32_t>& ids, const std::vector<metaped::Worn>& w
     std::vector<uint32_t> stay;
     for (uint32_t id : ids) if (in(id) && garment(id)) stay.push_back(id);
     store(stay);
+}
+// Trying a T-shirt on took the top you came in with out of the outfit the game keeps, and nothing put it back when you left without buying.
+Stored g_before;
+char g_beforeWho = 0;
+void beforeTrying() {
+    g_before = {}, g_beforeWho = playing();
+    if (!g_beforeWho || story::on() || !parts::settled() || !readStored(g_beforeWho, &g_before)) g_before = {};
+}
+void afterTrying() {
+    const Stored was = std::exchange(g_before, {});
+    Stored now;
+    if (was.handle == -1 || playing() != g_beforeWho || story::on() || !parts::settled() || !readStored(g_beforeWho, &now) || now.slot != was.slot || samePieces(now.pieces, was.pieces)) return;
+    const bool ok = putBack({was.slot, now.handle, was.pieces});
+    util::log("own clothes: the outfit the game keeps (%08X) had become [%s ] in the fitting room: %s [%s ]", was.slot, pieceList(now.pieces).c_str(), ok ? "back as a whole" : "NOT back as it was", pieceList(was.pieces).c_str());
 }
 void hold(bool on) { on ? ++g_dressing : --g_dressing, on ? ++g_trying : --g_trying; }
 bool holding() { return g_trying > 0; }

@@ -468,6 +468,7 @@ bool enter() {
     g_yaw = 0.25f, g_haveGp = false, g_confirm = false, g_presses.clear(), g_bought.clear(), g_shown = 0, g_asked = 0, g_msg.clear(), g_faced = 0;
     g_on = true, g_from = game::coords(me);
     own::hold(true);  // the keeper of the packs' pieces: nothing in here counts as put on
+    own::beforeTrying();
     g_applyAt = util::now() + 0.1;
     util::log("fitting: open for %s (%zu kinds, %.1f m clear in front)", who == 'M' ? "Jason" : "Lucia", g_kinds.size(), best);
     return true;
@@ -516,6 +517,7 @@ void leave(const char* why) {
             if (!mine.empty()) dressFor(now, mine, over);
         }
         modest.settle();
+        own::afterTrying();
         for (uint32_t id : keep) own::tellCreator(id), own::isOwn(id) ? own::wear(id) : (own::chose(id), wardrobe::wearItem(game::me(), id));
         std::vector<uint32_t> store;
         for (uint32_t id : keep) if (!own::isOwn(id)) store.push_back(id);

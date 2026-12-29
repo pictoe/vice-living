@@ -26,5 +26,7 @@ uint32_t catOf(uint32_t id);          // any piece's category, 0 if the game's l
 void untellCreator(uint32_t item, const std::vector<uint32_t>& was, char who = 0);  // it didn't go on: what you wore of that kind before
 void tellCreator(uint32_t item);      // a salon piece was sold: the Character Creator keeps it on
 void hold(bool on);                   // the fitting room is open: what's on you now isn't what you wear
+void beforeTrying();                  // it opens: the outfit the game keeps for you as it is now
+void afterTrying();                   // it closed: that outfit as it was, whatever trying things on took out of it
 void outfitChosen(const std::string& list);  // an outfit from the wardrobe at home is going on
 }  // namespace own
