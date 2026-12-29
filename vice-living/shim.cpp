@@ -2,6 +2,7 @@
 // Kerosene parts they call that this mod doesn't have: the on-screen menu (the phone apps are this mod's screen) and
 // Kerosene's own features (freecam, noclip, ...), which from here are simply off.
 #include "kerosene.h"
+#include <atomic>
 #include <deque>
 
 namespace ui {
@@ -37,11 +38,26 @@ void open() {}
 void close() {}
 bool isOpen() { return false; }
 void refresh() {}
+// The game's window, not whatever is in front of it: with another one there, texts were measured for that one's shape.
 float winAspect() {
+    static std::atomic<HWND> game{nullptr};
+    HWND w = game;
+    if (!w || !IsWindow(w)) {
+        w = nullptr;
+        EnumWindows([](HWND h, LPARAM found) -> BOOL {
+            DWORD pid = 0;
+            RECT r{};
+            GetWindowThreadProcessId(h, &pid);
+            if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || GetWindow(h, GW_OWNER) || !GetClientRect(h, &r) || r.right < 640) return TRUE;
+            *reinterpret_cast<HWND*>(found) = h;
+            return FALSE;
+        }, reinterpret_cast<LPARAM>(&w));
+        game = w;
+    }
+    static std::atomic<float> last{16.f / 9.f};  // (minimized it has no size)
     RECT r{};
-    HWND w = GetForegroundWindow();
-    if (w && GetClientRect(w, &r) && r.bottom > 0) return float(r.right) / float(r.bottom);
-    return 16.f / 9.f;
+    if (w && GetClientRect(w, &r) && r.right > 0 && r.bottom > 0) last = float(r.right) / float(r.bottom);
+    return last;
 }
 int currentMenu() { return -1; }
 void textInput(const std::string&, const std::string&, std::function<void(const std::string&)>) {}
