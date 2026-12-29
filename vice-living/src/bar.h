@@ -23,7 +23,7 @@ inline float em(const std::string& s) {
     if (it != known.end()) return it->second;
     if (!dc) {
         dc = CreateCompatibleDC(nullptr);
-        if (HFONT f = CreateFontW(-1000, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0, 0, 0, L"Segoe UI"); dc && f) SelectObject(dc, f);
+        if (HFONT f = CreateFontW(-1000, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0, 0, 0, L"Segoe UI Semibold"); dc && f) SelectObject(dc, f);
     }
     const std::wstring w = util::toWide(s);
     SIZE z{};
