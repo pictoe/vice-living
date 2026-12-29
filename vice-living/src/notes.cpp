@@ -21,6 +21,18 @@ std::atomic<double> g_drawn{0};  // the last time frame() ran: when it doesn't, 
 // Windows hands bar.h the regular Segoe UI for the semibold one on some machines, 2.5% narrower: a little room for that.
 float width(const std::string& s) { return bar::width(s, kSize) * 1.03f; }
 
+// How much of it goes on one line, in whole characters: Chinese has no spaces to break at.
+size_t fits(const std::string& s) {
+    if (width(s) <= kWide) return s.size();
+    size_t n = 0;
+    for (size_t b = 1; b <= s.size(); ++b) {
+        if (b < s.size() && (uint8_t(s[b]) & 0xC0) == 0x80) continue;  // inside a character
+        if (n && width(s.substr(0, b)) > kWide) break;
+        n = b;
+    }
+    return n;
+}
+
 std::vector<std::string> broken(const std::string& s) {
     std::vector<std::string> out;
     std::string l;
@@ -29,6 +41,7 @@ std::vector<std::string> broken(const std::string& s) {
         const std::string w = s.substr(a, b - a), more = l.empty() ? w : w.empty() ? l : l + " " + w;
         if (!l.empty() && width(more) > kWide) out.push_back(l), l = w;
         else l = more;
+        for (size_t n; (n = fits(l)) < l.size(); l.erase(0, n)) out.push_back(l.substr(0, n));
         if (b < s.size() && s[b] == '\n' && !l.empty()) out.push_back(l), l.clear();
         a = b + 1;
     }
