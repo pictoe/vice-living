@@ -259,7 +259,7 @@ const lastFocus = {};
 let lastBtn = null;
 // Some buttons turn into their opposite once pressed (Hire a manager / Let the manager go) or give way to their neighbour
 // (Set prices high / Set prices normal): the highlight goes to that one, not to the top of the page (v1.21).
-const TURNS = { hire: 'fire', fire: 'hire', rent: 'unrent', unrent: 'rent', party: 'partyend', partyend: 'party', livein: 'liveout', liveout: 'livein', along: 'home', home: 'along', restock: 'cancelrun',
+const TURNS = { hire: 'fire', fire: 'hire', rent: 'unrent', unrent: 'rent', party: 'partyend', partyend: 'party', livein: 'liveout', liveout: 'livein', along: 'home', home: 'along', restock: 'cancelrun', date: 'calloff', calloff: 'date', yes: 'calloff',
   cancelrun: 'restock', hpusual: 'hpup', svusual: 'svup', price0: 'price\\d', price1: 'price\\d', price2: 'price\\d', ask0: 'ask\\d', ask1: 'ask\\d', ask2: 'ask\\d' };
 function sameButton(act) {
   const all = [...document.querySelectorAll('#app button[onclick]')], same = all.find((e) => e.getAttribute('onclick') === act);
@@ -329,7 +329,7 @@ function booksView(h) {
   const e = eco(), books = [...(e.books || [])].reverse(), loans = e.loans || [];
   const areas = Object.entries(e.market || {}).sort((x, y) => y[1][1] - x[1][1] || y[1][0] - x[1][0]);
   const MODES = [['Relaxed', 'Fixed prices, no bills and no running costs.'], ['Normal', 'Prices move, homes have bills, businesses cost money to run.'],
-    ['Hard', 'Less income, higher costs and bills.']];
+    ['Hard', 'Less income, higher costs and bills, and needs you can\'t ignore.']];
   const pct = (v) => `${v[0]}%${v[1] ? ` ${v[1] > 0 ? '▲' : '▼'} ${Math.abs(v[1])}%` : ''}`;
   let b = '';
   if (h[1] === 'nights') {
@@ -778,6 +778,7 @@ function settingsView(homes) {
       flip('Sleep In: ' + (C.sleepIn || 'What You Have On'), 'sleepwear', 'Choosing what to sleep in') : '') +
       flip(C.knocks === false ? 'Visits From Neighbors: Off' : 'Visits From Neighbors: On', 'neighbours') +
       flip(C.voices === false ? 'Voices at Home: Off' : 'Voices at Home: On', 'voices') +
+      (C.us !== null && C.us !== undefined ? flip(C.us ? 'Feelings: On' : 'Feelings: Off', 'feelings') : '') +
       flip(C.seats === false ? 'Sit Down Away From Home: Off' : 'Sit Down Away From Home: On', 'worldseats')) +
     (C.sky && C.sky.on ? sec('Outside', flip('Storms, Showers and Fog: ' + ['Never', 'Now and Then', 'Often'][C.sky.often], 'weather') + '<div class="note">Rain keeps buyers off your corner, and covers the noise you make in other people\'s houses.</div>') : '') +
     sec('Homes For Sale', flip(C.saleMap ? 'Take Homes For Sale Off the Map' : 'Show All Homes For Sale on the Map', 'salemap', 'Marking') +
@@ -863,6 +864,8 @@ const VIEWS = {
         facts(x) +
         '<div class="note">The rooms as they really are, with the furniture that comes with them. The green arrow is the front door, orange lines are doors, blue is water. The top floor is drawn first.</div>', x.name);
     }
+    if (h[0] === 'us') return usView();
+    if (h[0] === 'cards') return cardsOpen(h[1]);
     if (h[0] === 'homeland') {  // (v1.28) its land from straight above
       const x = homes.find((y) => y.id === h[1]);
       if (x && x.above) return page('The Land', `<img class="plan" src="${APP.photos}${esc(x.id)}-above.jpg" onerror="this.remove()">` + facts(x) +
@@ -899,8 +902,9 @@ const VIEWS = {
           if (!x.story && !x.rv && x.repair >= 100) b += C.partyAt === x.id ? btn('Send everyone home', `ask('homes','partyend',${id},'Calling it a night')`, 'sv-outline')
             : C.partyEnding === x.id ? '<div class="note">Everyone\'s on their way out</div>'
             : btn('Throw a party · $250', `confirm2(this, () => ask('homes','party',${id},'Calling your friends'), 'Press again to pay')`, 'sv-outline');
+          if (!x.story && !x.rv && x.repair >= 100) b += row('#cards/' + encodeURIComponent(x.id), 'Card Night', '');
           if (!x.story && x.repair >= 100) b += C.liveAt === x.id
-            ? `<div class="line">${esc(C.liveName)} lives here${C.liveNow ? ` · ${esc(C.liveNow)}` : ''}</div>` +
+            ? `<div class="line">${esc(C.liveName)} lives here${C.liveNow ? ` · ${esc(C.liveNow)}` : ''}</div>` + (C.us ? row('#us', `You and ${C.liveName}`, C.us.date ? C.us.date.state === 'asked' ? 'A question for you' : 'Plans' : C.us.word) : '') +
               btn('Meet Up at Home', `ask('homes','meetup',${id},'Texting ${esc(C.liveName)}')`, 'sv-outline') +
               btn(`Ask ${esc(C.liveName)} to move out`, `confirm2(this, () => ask('homes','liveout',${id},'Packing up'), 'Press again: they move out')`, 'sv-outline')
             : btn(`Ask ${esc(C.liveName || 'your partner')} to move in`, `ask('homes','livein',${id},'Asking them')`, 'sv-outline');
@@ -1213,9 +1217,12 @@ const VIEWS = {
         b += x.mgr ? `<div class="line">Manager: keeps it stocked, ${x.wage ? `paid ${money(x.wage)} a day` : 'takes 25% of its income'}</div>` + btn('Let the manager go', `confirm2(this, () => ask('biz','fire',${id},'Letting go'), 'Press again to let go')`, 'sv-outline')
                    : btn('Hire a manager · keeps it stocked · ' + (x.wage ? money(x.wage) + ' a day' : '25%'), `confirm2(this, () => ask('biz','hire',${id},'Hiring'), 'Press again to hire')`, 'sv-outline');
         if (x.spots) b += row('#staff/' + encodeURIComponent(x.id), 'Staff', `${x.staff.length} of ${x.spots}`);  // v1.23
+        if (x.till || (x.regs || []).some((r) => r[1])) b += '<div class="sec">Your Regulars</div>' + (x.regs.some((r) => r[1]) ? x.regs.filter((r) => r[1]).map((r) => `<div class="line sum"><span><b>${esc(r[0])}</b><br><small>${r[2] ? 'Always ' + esc(r[2]) : 'Always has the same thing. Remember it?'}</small></span><b>${['', 'New', 'Comes back', 'Friend of the house'][r[1]]}</b></div>`).join('') : '') +
+          '<div class="note">There\'s a till in here: stand behind it and press E to work the counter. Quick hands get tips, and some people come back every day.</div>';
         if (x.up) b += btn('Upgrade · ' + money(x.up) + ' · +20%', `confirm2(this, () => ask('biz','upgrade',${id},'Upgrading'), 'Press again to upgrade')`, 'sv-outline');
         b += btn('Sell for ' + money(x.sells || 0), `confirm2(this, () => ask('biz','sell',${id},'Selling'))`, 'sv-destructive');
       } else {
+        if (x.till) b += '<div class="note">It has a counter you can work yourself.</div>';
         if (x.crane) b += `<div class="note">Crane's place: ${x.crane}% of what it's worth. Send Crane's people away from its door and it gets cheaper.</div>`;
         b += btn('Buy · ' + money(x.price), `confirm2(this, () => ask('biz','buy',${id},'Buying'), 'Press again to buy')`) + loanBtn('biz', 'loan', x, id) + btn('Go There', `ask('biz','go',${id},'Going there')`, 'sv-outline') +
           btn(x.map ? 'Take Off the Map' : 'Show on the Map', `ask('biz','map',${id},'Marking')`, 'sv-outline');
@@ -1362,6 +1369,86 @@ const RESTS = '<div class="note">It rests during your career: no income, no cost
 const goalNow = (g) => (g.s === 2 ? 'Skipped' : g.s === 1 ? 'Done' : g.of <= 1 ? 'To do' : g.m ? `${money(g.n)} of ${money(g.of)}` : `${g.n} of ${g.of}`);
 const steps = (at, of) => `<div class="steps" aria-label="chapter ${Math.min(at, of)} of ${of}">${[...Array(of).keys()].map((k) => `<i class="${k + 1 < at ? 'done' : k + 1 === at ? 'now' : ''}"></i>`).join('')}</div>`;
 const said = (who, text) => `<div class="said"><b>${esc(who)}</b><p>${esc(text)}</p></div>`;
+// Card Night (v1.29): cards.json is the table as it stands; every press is one request, and the guests have played when the answer comes.
+let CT = null, ctHome = '', ctTimer = 0;
+const ctAway = new Set();  // the cards of yours you want to change
+const ctLoad = async () => { try { CT = JSON.parse(await readData('cards')); } catch (e) { /* being written just now */ } };
+async function ctAct(act, arg = '') {
+  if (busy) return;
+  busy = true;
+  const was = CT ? CT.seq : 0, seq = shopSeq = Math.max(Date.now(), shopSeq + 1);
+  let text = '';
+  try {
+    await sendRequest(`${seq}|cards|${act}|${arg}`);
+    for (let k = 0; k < 30 && !text; k++) {
+      await new Promise((r) => setTimeout(r, 110));
+      try { const r = JSON.parse(await readData('results')); if (r.seq === seq) text = r.text; } catch (e) { /* the same */ }
+    }
+    await ctLoad();
+  } catch (e) { text = 'Vice Living didn\'t answer'; }
+  busy = false;
+  ctAway.clear();
+  if (!CT || CT.seq === was || act === 'open' || act === 'leave') toast(text || 'One moment', 4000);
+  if (location.hash.startsWith('#cards')) cardsView();
+}
+function ctFlip(k) { ctAway.has(k) ? ctAway.delete(k) : ctAway.add(k); cardsView(); }
+const ctChange = () => ctAct('change', String([...ctAway].reduce((m, k) => m | 1 << k, 0)));
+async function cardsOpen(home) {
+  ctHome = home;
+  if (!CT) { page('Card Night', ''); }
+  await ctLoad();
+  if (!location.hash.startsWith('#cards')) return;
+  cardsView();
+  clearInterval(ctTimer);
+  ctTimer = setInterval(async () => {  // friends come in one after the other
+    if (!location.hash.startsWith('#cards')) return clearInterval(ctTimer);
+    if (busy || ctAway.size) return;
+    const was = CT ? CT.seq : 0;
+    await ctLoad();
+    if (CT && CT.seq !== was && !busy && location.hash.startsWith('#cards')) cardsView();
+  }, 1500);
+}
+const ctCard = (c) => `<span class="pc ${'dh'.includes(c[1]) ? 'red' : ''}"><b>${c[0] === 'T' ? '10' : c[0]}</b><i>${{ c: '\u2663', d: '\u2666', h: '\u2665', s: '\u2660' }[c[1]]}\ufe0e</i></span>`;
+const ctBack = '<span class="pc back"></span>';
+function cardsView() {
+  const t = CT, home = (C.homes || []).find((x) => x.id === ctHome);
+  if (!t || !t.on) return page('Card Night', '<div class="note">A few friends come over and sit down with you for Five Card Draw. Everybody brings the same, and what\'s yours at the end goes back with you. Once a day.</div>' +
+    (home && C.inHome === home.name ? '<div class="sec">What Everybody Brings</div>' + ((t && t.stakes) || [100, 500, 2000]).map((v, k) => btn(money(v), `confirm2(this, () => ctAct('open', '${ctHome}:${k}'), 'Press again to pay')`, k ? 'sv-outline' : '')).join('') +
+      '<div class="note">They sit where your chairs or a sofa are. Leave the house, and the night is over.</div>' : '<div class="note">Go home first: they come to where you are.</div>'), home ? home.name : 'Real Estate');
+  const you = t.seats[0] || { cards: [], chips: 0 }, others = t.seats.slice(1), turn = t.yours, live = t.phase === 'first' || t.phase === 'draw' || t.phase === 'second';
+  let b = others.map((x) => `<div class="seat ${x.in || t.phase === 'idle' ? '' : 'gone'} ${t.phase === 'done' && x.won ? 'won' : ''}"><div><b>${esc(x.n)}</b>${x.dealer ? '<u>Deals</u>' : ''}<small>${esc(x.did || '')}</small></div>` +
+    `<div class="pcs">${x.cards.length ? x.cards.map(ctCard).join('') : x.in && live ? ctBack.repeat(5) : ''}</div><em>${money(x.chips)}</em></div>`).join('') || '<div class="note">They\'re on their way.</div>';
+  if (t.phase !== 'idle') b += `<div class="pot"><span>Pot</span><b>${money(t.pot)}</b></div>`;
+  if (t.said) b += `<div class="line"><b>${esc(t.said)}</b></div>`;
+  if (you.cards.length) {
+    b += t.phase === 'draw' && turn ? `<div class="pcs yours">${you.cards.map((c, k) => `<button class="pcb ${ctAway.has(k) ? 'away' : ''}" onclick="ctFlip(${k})">${ctCard(c)}</button>`).join('')}</div>`
+      : `<div class="pcs yours ${you.in ? '' : 'gone'}">${you.cards.map(ctCard).join('')}</div>`;
+    b += `<div class="line sum"><span>${esc(you.hand)}</span><b>${money(you.chips)}</b></div>`;
+  } else b += `<div class="line sum"><span>Your chips</span><b>${money(you.chips)}</b></div>`;
+  if (t.phase === 'draw' && turn) b += '<div class="note">Pick the cards you want to change.</div>' + btn(ctAway.size ? `Change ${ctAway.size === 1 ? '1 card' : ctAway.size + ' cards'}` : 'Keep Them All', 'ctChange()');
+  else if (turn) b += btn(t.call ? `Call · ${money(t.call)}` : 'Check', `ctAct('call')`) + (t.canRaise ? btn(`${t.call ? 'Raise' : 'Bet'} · ${money(t.call + t.bet)}`, `ctAct('raise')`, 'sv-outline') : '') + (t.call ? btn('Fold', `ctAct('fold')`, 'sv-outline') : '');
+  else if (you.chips <= 0) b += btn(`Bring ${money(t.stake)} More`, `confirm2(this, () => ctAct('again'), 'Press again to pay')`);
+  else if (others.length) b += btn(t.phase === 'idle' ? 'Deal' : 'Next Hand', `ctAct('deal')`);
+  b += btn('Call It a Night', `confirm2(this, () => ctAct('leave'), '${live && you.in ? 'Press again: this hand is lost' : 'Press again: everybody goes home'}')`, 'sv-outline');
+  page('Card Night', b, `Five Card Draw · ${money(t.stake)} each`);
+}
+// The two of you (v1.29): how it's going, what moved it lately, the evening you've planned, and presents.
+function usView() {
+  const u = C.us, name = C.liveName;
+  if (!u) return page('You Two', u === false ? '<div class="note">Feelings are off. Turn them on in Settings, under At Home.</div>' : '<div class="note">Nobody lives with you yet. Ask them on the page of a home of yours.</div>', 'Real Estate');
+  const go = (act, id, doing, label, cls) => btn(label, `ask('us','${act}','${id}','${doing}')`, cls), d = u.date;
+  let b = bar('How it\'s going', u.word, u.now / 100, u.level < 2 ? 'low' : '') + `<div class="note">${['They keep out of your way. A present, a meal or an evening together helps.', 'It has been better between you two.', 'You two get along.', 'They\'re glad you\'re around, and bring something home for you now and then.', 'It doesn\'t get better than this.'][u.level]}</div>`;
+  if (d) {
+    const what = d.kind === 'out' ? `A night out at ${d.place}` : 'Dinner at home';
+    b += `<div class="sec">${d.state === 'asked' ? `${esc(name)} asks` : d.today ? 'Tonight' : 'Tomorrow'}</div>` + `<div class="line"><b>${esc(what)}</b></div><div class="note">Any time from 18:00 to 23:00.</div>`;
+    b += d.state === 'asked' ? go('yes', '', 'Answering', 'I\'ll Be There') + go('no', '', 'Answering', 'Not Tonight', 'sv-outline')
+      : (d.steps || []).map(([t, done]) => `<div class="line"><b>${done ? '✓' : '○'}</b> ${esc(t)}</div>`).join('') + btn('Call It Off', `confirm2(this, () => ask('us','calloff','','Calling it off'), 'Press again: no evening together')`, 'sv-outline');
+  } else b += '<div class="sec">An Evening Together</div>' + go('date', 'in', 'Asking', 'Dinner at Home') + (u.out ? go('date', 'out', 'Asking', 'A Night Out at a Place of Yours') : '<div class="note">Own a restaurant, a bar or a club, and you can take them there too.</div>');
+  b += '<div class="sec">A Present</div>' + (u.gave ? '<div class="note">One present a day is plenty.</div>'
+    : (u.gifts || []).map(([n, price], k) => btn(`${n} · ${money(price)}`, `confirm2(this, () => ask('us','gift','${k}','Sending it'), 'Press again to pay')`, 'sv-outline')).join(''));
+  if ((u.moments || []).length) b += '<div class="sec">Lately</div>' + u.moments.map(([t, by]) => `<div class="line sum"><span>${esc(t)}</span><b>${by > 0 ? '▲' : '▼'}</b></div>`).join('');
+  page('You Two', b, `You and ${name}`);
+}
 // How you're doing and what you've learned (v1.26): the needs, the skills with what each is worth, and the switch for both.
 function youView() {
   const m = C.me || {}, sw = btn(C.needs ? 'Turn Needs and Skills Off' : 'Turn Needs and Skills On', `ask('homes','needs','','Changing')`, 'sv-outline');
@@ -1369,7 +1456,7 @@ function youView() {
   if (!m.who) return page('Needs and Skills', none('Only Jason and Lucia have these: play as one of them.') + sw);
   const need = (m.needs || []).map(([n, v]) => bar(n, v + '%', v / 100, v <= 20 ? 'low' : '')).join('');
   const skill = (m.skills || []).map(([n, l, p, worth, how]) => bar(n, l >= 5 ? 'Level 5, the best there is' : l ? 'Level ' + l : 'Just starting', p / 100) + `<div class="note">${esc(worth || how)}</div>`).join('');
-  return page('Needs and Skills', `<div class="sec">${m.who}'s Needs</div>` + need + '<div class="note">They run down with the clock and your homes fill them up. Shifts pay 10% more while you feel great.</div>' +
+  return page('Needs and Skills', `<div class="sec">${m.who}'s Needs</div>` + need + '<div class="note">They run down with the clock and your homes fill them up. Shifts pay 10% more while you feel great.</div>' + (C.needsHard ? ((C.needsCost || []).length ? C.needsCost : ['Hard mode: a need that is nearly empty costs you something until you see to it.']).map((t) => `<div class="note">${esc(t)}</div>`).join('') : '') +
     `<div class="sec">${m.who}'s Skills</div>` + skill + '<div class="note">You learn by doing, a little every day.</div>' + sw, (C.feel || '').split('. ')[0]);
 }
 const bar = (name, right, part, cls) => `<div class="stock ${cls || ''}"><div class="line sum"><span>${name}</span><b>${right}</b></div><i><b style="width:${Math.max(0, Math.min(100, Math.round(part * 100)))}%"></b></i></div>`;
@@ -1396,6 +1483,9 @@ function nowLists() {
   if (ready.length) N(`${ready[0].name} is full`, `${money(ready[0].stock)} of goods wait for a buyer.`, 'Underworld');
   if (b.loot > 0) N('Things to sell', `A fence pays ${money(b.loot)} for what you took.`, 'Underworld');
   if (d.dirty >= 1000) N(`${money(d.dirty)} of dirty money`, 'Wash it through your businesses: an arrest takes a part of it.', 'Underworld');
+  const plan = C.us && C.us.date;
+  if (plan && plan.state === 'asked') N(`${C.liveName} asks you something`, `${plan.kind === 'out' ? `A night out at ${plan.place}` : 'Dinner at home'} tonight? Answer on your home's page.`, 'Real Estate');
+  if (plan && plan.state === 'yes' && plan.today) N(`${C.liveName} expects you tonight`, plan.kind === 'out' ? `Take them out to ${plan.place}, from 18:00 to 23:00.` : 'Dinner at home, from 18:00 to 23:00.', 'Real Estate');
   for (const x of homes) if (x.repair < 100) { N(`${x.name} needs work`, `${x.repair}% done. Every repair adds to what it's worth.`, 'Real Estate'); break; }
   const c = C.career || {}, goal = c.on && (c.goals || []).find((g) => !g.s && !(g.n >= g.of));
   if (goal) X(goal.t, `Chapter ${c.ch}: ${goal.h}`, 'Career');
@@ -1511,6 +1601,7 @@ VIEWS.crime = function (h) {
   if (h[0] === 'deal') return h[1] === 'corners' ? cornersPage() : h[1] === 'corner' ? cornerPage(+h[2]) : dealPage(k);
   if (h[0] === 'dirty') return dirtyPage(k);
   if (h[0] === 'burg') return burgPage(h[1]);
+  if (h[0] === 'clean') return cleanPage(h[1]);
   const D = C.deal || {};
   const heat = k.heat || 0, open = (k.orders || []).filter((o) => o[3] !== 1).length, ready = mine.reduce((n, x) => n + x.stock, 0);
   return page('Underworld', bar('Heat', heat < 20 ? 'Quiet' : heat < 50 ? 'They ask questions' : heat < 80 ? 'They watch you' : 'They\'re coming', heat / 100, heat < 20 ? '' : heat < 50 ? 'low' : 'hot') +
@@ -1518,6 +1609,7 @@ VIEWS.crime = function (h) {
     mine.filter((x) => x.raid || x.back).map((x) => row('#hide/' + x.id, x.name, x.raid ? `Raid in ${x.raid} min` : 'They want it back')).join('') +
     (D.on ? row('#deal', 'Dealing', (D.own || []).some((o) => o[5]) ? 'Trouble at a corner' : D.corner ? 'On your corner' : D.meet ? 'On the map' : D.name || 'At the top') : '') + (D.dirtyOn ? row('#dirty', 'Dirty Money', money(D.dirty || 0)) : '') +
     (C.burg && C.burg.on ? row('#burg', 'Burglary', C.burg.job ? 'On the map' : C.burg.loot ? money(C.burg.loot) + ' to sell' : '') : '') +
+    (C.clean && C.clean.on ? row('#clean', 'Clean-Up', C.clean.in ? `${C.clean.done} of ${C.clean.all} done` : C.clean.job ? 'On the map' : C.clean.today ? 'Tomorrow again' : '') : '') +
     row('#hideouts', 'Hideouts', mine.length ? (ready ? money(ready) + ' ready' : `${mine.length} yours`) : 'None yet') +
     row('#cars', 'Car Orders', open ? `${open} open` : (k.orders || []).length ? 'All sold' : '') +
     row('#shops', 'Protection', late.length ? `${late.length} hasn\'t paid` : shops.length ? money(k.night) + ' a night' : 'None yet') +
@@ -1568,6 +1660,24 @@ function burgPage(id) {
   if (!B.in) b += btn(L.length ? 'Look for Others' : 'Look for Houses Near You', "ask('burg','find','x','Looking around')", L.length ? 'sv-outline' : '');
   return page('Burglary', b + `<div class="note">After 9 PM you force the lock and take what lies about: TVs, laptops, what's in the drawers, the safe. The bag holds ${B.room}. Running makes noise, and ${B.people ? 'somebody may be asleep' : 'the neighbors listen'}.</div>` +
     `<div class="note">Money you find is yours at once. For the rest a fence pays ${B.share}% of what it's worth. A house you've been in is no use for ${B.days} days.</div>`, foot);
+}
+// Clean-Up (v1.29): list = [id, name, area, kind, metres away, what it pays]
+function cleanPage(id) {
+  const B = C.clean || {}, D = C.deal || {}, L = B.list || [], job = L.find((x) => x[0] === B.job), one = L.find((x) => x[0] === id);
+  const away = (m) => m < 950 ? `${Math.max(1, Math.round(m / 50)) * 50} m away` : `${(m / 1000).toFixed(1)} km away`, face = (x) => `/homes/${x[0]}.jpg`;
+  const foot = D.dirtyOn ? `Dirty ${money(D.dirty || 0)} \u00b7 ` + bank() : bank();
+  if (one && one !== job)
+    return page(one[1], hero(face(one), one[1]) + `<div class="price">${money(one[5])}</div><div class="line">${one[1].includes(one[2]) ? '' : esc(one[2]) + ' \u00b7 '}${away(one[4])}</div>` +
+      (B.in ? '<div class="note">Finish the other one first.</div>' : B.today ? '<div class="note">You did one today. Two in a day, and people would talk.</div>' : btn('Take the Job', `ask('clean','go',${attrId(one[0])},'Marking it')`)) +
+      '<div class="note">The front door is open. The clock runs once you\'re inside.</div>', foot);
+  let b = bar('Renata trusts you', ['She doesn\'t know you', 'She remembers your name', 'She calls you first', 'She tells her friends', 'She never checks', 'Like family'][B.trust || 0], (B.trust || 0) / (B.most || 5), '');
+  if (job) b += hero(face(job), job[1]) + said(job[1], B.in ? `You're in it: ${B.done} of ${B.all} done. Bags out by the front door.` : 'It\'s on the map. Go in by the front door.') +
+    (B.in ? '' : btn('Leave It', "ask('clean','stop','x','Leaving it')", 'sv-outline'));
+  const rest = L.filter((x) => x !== job);
+  if (rest.length) b += (job ? '<div class="sec">Others</div>' : '') + rest.map((x) => card({ href: '#clean/' + x[0], photo: face(x), title: x[1], price: money(x[5]), line: x[1].includes(x[2]) ? away(x[4]) : `${x[2]} \u00b7 ${away(x[4])}` })).join('');
+  if (!B.in) b += btn(L.length ? 'Ask for Others' : 'Ask Renata for Work', "ask('clean','find','x','Making a call')", L.length ? 'sv-outline' : '');
+  return page('Clean-Up', b + '<div class="note">Somebody had a night nobody should hear about, and the owner is on the way home. Sweep up, pick up, take the bags out, and be gone before the car pulls up.</div>' +
+    '<div class="note">Everything spotless pays in full, half of it hardly anything. Now and then something worth money lies in between: that\'s up to you. One house a day.</div>', foot);
 }
 // Corners of your own (v1.28): own = [number, area, bags, sold last night, made last night, a gang leans on it]
 function cornersPage() {

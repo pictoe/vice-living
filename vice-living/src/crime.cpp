@@ -19,6 +19,7 @@
 #include "crime.h"
 #include "career.h"
 #include "burglary.h"
+#include "cleaner.h"
 #include "dealer.h"
 #include "owed.h"
 #include "engine.h"
@@ -719,6 +720,7 @@ void caught() {  // jobs: the game has let you go again
     const int hot = heat();
     int64_t dirty = 0;
     burglary::seized();
+    cleaner::seized();
     const int bags = dealer::seized(easy ? 0 : lawyer ? 10 : 30, &dirty);
     const bool goods = !g_run.op.empty();
     if (goods) endRun("arrested");

@@ -12,7 +12,7 @@
 
 #include <algorithm>
 
-namespace needs { bool on(); std::string who(); }
+namespace needs { bool on(); std::string who(); bool bored(); }
 namespace economy { int dateNumber(); }
 namespace phone { void touch(); }
 
@@ -29,7 +29,7 @@ const Skill kSkills[] = {
 };
 struct Deed { const char* kind; int skill, points; };
 const Deed kDeeds[] = {{"stove", 0, 10}, {"treadmill", 1, 10}, {"benchpress", 1, 10}, {"bike", 1, 10}, {"dumbbell", 1, 6},
-                       {"repair", 2, 8}, {"carfix", 2, 10}, {"chat", 3, 6}, {"party", 3, 15}, {"delivery", 3, 3}};
+                       {"repair", 2, 8}, {"carfix", 2, 10}, {"chat", 3, 6}, {"party", 3, 15}, {"delivery", 3, 3}, {"counter", 3, 2}};
 util::Ini g_ini;
 bool g_read = false;
 std::wstring file() { return worlds::dir() + L"skills.ini"; }
@@ -73,7 +73,7 @@ void did(const std::string& kind) {  // something was done that one of them lear
         if (kind != d.kind) continue;
         const std::string day = std::to_string(economy::dateNumber()), key = "today." + who + "." + kSkills[d.skill].key, was = g_ini.get(key);
         const size_t colon = was.find(':');
-        const int today = colon != std::string::npos && was.substr(0, colon) == day ? atoi(was.c_str() + colon + 1) : 0, by = std::min(d.points, kDaily - today);
+        const int today = colon != std::string::npos && was.substr(0, colon) == day ? atoi(was.c_str() + colon + 1) : 0, by = std::min(needs::bored() ? (d.points + 1) / 2 : d.points, kDaily - today);
         if (by <= 0) return;
         g_ini.set(key, day + ":" + std::to_string(today + by));
         return add(who, d.skill, by);

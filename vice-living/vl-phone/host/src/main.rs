@@ -64,6 +64,7 @@ const FILES: &[(&str, &str, bool)] = &[
     ("clothes", "clothes.json", false),
     ("pets", "pets.json", false),
     ("modshop", "modshop.json", false),
+    ("cards", "cards.json", false),
     ("requests", "requests.txt", true),
 ];
 

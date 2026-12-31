@@ -13,6 +13,7 @@
 #include "clips.h"
 #include "config.h"
 #include "skies.h"
+#include "cleaner.h"
 #include "crime.h"
 #include "dealer.h"
 #include "engine.h"
@@ -102,7 +103,7 @@ void hush(float by) { g.noise = std::clamp(g.noise + (by > 0.f && skies::wet() ?
 constexpr char kLock[] = "gameplay@interaction_prop@ambient@lock_box@stand@locked@screwdriver@2h@mid", kSafe[] = "gameplay@interaction_prop@ambient@safes@screwdriver@safe_small_01c@crouch@low@2h",
                kDrawer[] = "gameplay@interaction_prop@looting@cabinet@high@door_lft@open@rh", kDriver[] = "prop_am_tool_screwdriver_02a";
 #define GRAB "gameplay@interaction_prop@looting@generic@sml_item@stand@unarmed@"
-const char* grab(float up, bool bag) {
+const char* grabClip(float up, bool bag) {
     return up < 0.45f ? (bag ? GRAB "duffle@front@rh@ground" : GRAB "pocket@front@rh@ground") : up < 1.45f ? (bag ? GRAB "duffle@front@rh@mid" : GRAB "pocket@front@rh@mid") : (bag ? GRAB "duffle@front@rh@high" : GRAB "pocket@front@rh@high");
 }
 struct Tool {  // a screwdriver in the hand for as long as it lasts
@@ -314,7 +315,7 @@ void take(int i) {
         }
         if (k.kind == 't' && g.bag + k.room > kRoom) return util::notify("No room for that: %s", roomLeft().c_str());
         const float up = t.at.z - g.h.floor;
-        act(grab(std::fmod(std::max(0.f, up), 3.0f), k.kind == 't'), "lf_base", 3.7f, k.room > 2 ? 1.05f : 1.5f, t.at, 0.42f, [&] {
+        act(grabClip(std::fmod(std::max(0.f, up), 3.0f), k.kind == 't'), "lf_base", 3.7f, k.room > 2 ? 1.05f : 1.5f, t.at, 0.42f, [&] {
             if (!mine()) return;
             away();
             hush(k.room > 2 ? 9.f : k.room == 2 ? 4.f : 1.f);
@@ -330,6 +331,7 @@ void house(double now) {  // while you're in it
     const Ped me = game::me();
     static double last = 0, again = 0;
     const float dt = float(std::clamp(now - last, 0.0, 0.5));
+    if (const double gap = now - last; gap > 1.0 && now - gap >= g.since) for (double* t : {&g.home, &g.police, &g.since}) if (*t > 0) *t += gap;  // the pause menu, the map: nobody comes home meanwhile
     last = now;
     if (!ok(me)) { crime::warmUp(4); return over("you went down in there"); }
     if (story::on()) return over("a mission began");
@@ -361,6 +363,9 @@ void house(double now) {  // while you're in it
 }  // namespace
 
 bool inside() { return g.at == 3; }
+bool move(const char* dict, float seconds, float speed, const Vector3& to, float share, const std::function<void()>& half) { return act(dict, "lf_base", seconds, speed, to, share, half); }
+const char* grab(float up, bool bag) { return grabClip(up, bag); }
+std::string marked() { return g.at ? g.id : std::string(); }
 bool isThem(const Entity& e) { return e.valid() && g.sleeper.a == e.a && g.sleeper.b == e.b; }
 int64_t loot() { load(); return num("loot"); }
 int64_t sold() { const int64_t v = loot(); g_ini.set("loot", ""), save(), phone::touch(); return v; }
@@ -409,7 +414,10 @@ void tick(double now) {
         g.mark.off(), allBack(), g = Job{}, ++g_nr, g_list.clear();
     }
     if (!g.at) return;
-    if (!config::may(config::BreakIns)) { over("switched off"); return; }
+    if (!config::may(config::BreakIns)) {
+        if (g.at == 3 && homes::inHouse(g.id)) homes::goOutOf(g.id);  // (v1.29) without a job there is no prompt to leave by
+        return over("switched off");
+    }
     if (!game::exists(game::me()) || STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS()) return;
     if (g.at == 3) return house(now);
     if (g.at == 1) {
@@ -424,14 +432,15 @@ std::string find() {
     load();
     std::vector<homes::Stranger> all = homes::strangers(game::coords(game::me()), 3500.f);
     std::vector<homes::Stranger> pick;
-    all.erase(std::remove_if(all.begin(), all.end(), [](const homes::Stranger& h) { return hitLately(h.id); }), all.end());
+    all.erase(std::remove_if(all.begin(), all.end(), [](const homes::Stranger& h) { return hitLately(h.id) || h.id == g.id || h.id == cleaner::marked(); }), all.end());
     if (all.size() > 18) all.resize(18);  // (nearest first)
     std::shuffle(all.begin(), all.end(), g_rng);
     for (const bool any : {false, true})  // one of every kind first: three trailers in a row are no choice
         for (const homes::Stranger& h : all)
-            if (pick.size() < 3 && std::none_of(pick.begin(), pick.end(), [&](const homes::Stranger& o) { return o.id == h.id || (!any && o.kind == h.kind); })) pick.push_back(h);
+            if (pick.size() < (g.at ? 2u : 3u) && std::none_of(pick.begin(), pick.end(), [&](const homes::Stranger& o) { return o.id == h.id || (!any && o.kind == h.kind); })) pick.push_back(h);
     const Vector3 me = game::coords(game::me());
     std::sort(pick.begin(), pick.end(), [&](const homes::Stranger& a, const homes::Stranger& b) { return flat(a.door, me) < flat(b.door, me); });
+    if (g.at) pick.insert(pick.begin(), g.h);  // the one you've picked stays on the page
     g_list = pick, g_listDay = economy::dateNumber(), phone::touch();
     return pick.empty() ? "No house near here is worth it. Try another part of the state" : util::fmt("%zu houses to look at", pick.size());
 }
@@ -456,6 +465,7 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         for (const homes::Stranger& h : g_list)
             if (h.id == id) {
                 if (hitLately(id)) return "Too soon: they've changed the lock";
+                if (id == cleaner::marked()) return "That house is off the list";
                 if (g.at) over("another house");
                 g.id = id, g.h = h, g.at = 1, phone::touch();
                 util::log("burglary: %s, %.0f m: door %.1f %.1f %.1f", id.c_str(), flat(h.door, game::coords(game::me())), h.door.x, h.door.y, h.door.z);

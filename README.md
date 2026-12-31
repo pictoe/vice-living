@@ -12,7 +12,7 @@
 
 **Only download Vice Living from this GitHub page.** We don't run or check the copies on other sites: they can be out of date or changed.
 
-**New in 1.28:** a dealer career from the corner to the top, burglary, dirty money, your own pictures on the wall, 86 horror pieces, livelier weather, the garden to furnish too, and one switch for playing on a server. [Everything new](CHANGELOG.md)
+**New in 1.29:** whoever lives with you has feelings about it, evenings together, Card Night with friends at your table, working the counter of your own places, regulars who remember you, and Clean-Up jobs in the Underworld. [Everything new](CHANGELOG.md)
 
 **Like it?** A ⭐ on this page or a like on [PortWatch](https://portwatch-vi.xyz/mods/#vice-living) helps other players find it.
 
@@ -75,11 +75,12 @@ Everything below is in the one download and works together: your garage belongs 
 
 **Living there**
 - **Jason or Lucia moves in** and has a day of their own: sleeps, cooks, watches TV, sits down next to you, hugs you, comes along when you ask.
+- **You two:** five steps from Distant to Inseparable. A talk, a present, a dinner at home or a night out brings you closer. One switch turns it off.
 - **They talk:** Jason, Lucia and the people you deal with, in the game's own recorded lines.
 - **Weather with a life of its own:** storms that build up, showers, morning fog.
 - **Everything works:** fridge, stove, coffee, sink, shower, bath, bed, sofa, mirror and gym, each with the game's own animations.
-- **Needs** (food, sleep, hygiene, fun) and **skills** that grow with what you do. One button turns needs off.
-- **Parties** at home, with guests who dance and drink.
+- **Needs** (food, sleep, hygiene, fun) and **skills** that grow with what you do. In Hard mode an empty need costs you something. One button turns needs off.
+- **Parties** at home, with guests who dance and drink, and **Card Night:** friends sit down at your table for Five Card Draw, and you play your hand on the phone.
 - **56 pets** with names and coats: 31 dogs, a cat, parrots, reptiles and farm animals. They live at home, follow you, ride along, and the big dogs defend you.
 
 **Cars, boats and aircraft**
@@ -91,6 +92,7 @@ Everything below is in the one download and works together: your garage belongs 
 
 **Businesses and money**
 - **613 businesses:** shops, bars, clubs, motels, gas stations. They pay every in-game day.
+- **Work the counter yourself:** customers come in one after the other, and not everybody is easy. Regulars come back and remember you.
 - **Run them:** hire staff, set prices, restock, upgrade, watch the star rating, work delivery shifts yourself.
 - **Loans, savings, bills** and three economies: Relaxed, Normal and Hard. It's the game's own money, in cash and in BuckMe.
 - **A career** in eight chapters, from a bag and $500 to the whole city, with a rival to buy out. **Fresh Start** plays it from nothing and gives your money back when you end it.
@@ -98,6 +100,7 @@ Everything below is in the one download and works together: your garage belongs 
 **Organized crime**
 - **A dealer career** in five steps: a few bags on a corner, packages against the clock, people of your own on your corners, big sales at night, and shipments.
 - **Burglary:** pick a house, wait for the night, force the lock, and take what you see standing there. Be quiet: somebody may be asleep.
+- **Clean-Up:** put a stranger's house back in order after a night nobody should hear about, before the owner is home.
 - **Dirty money** that your businesses clean, and **getting caught** with bail, a lawyer and lost goods.
 - **35 gang hideouts** to clear out and run as your own.
 - **Cars to steal** to order, a new list every day, and **protection money** from up to six shops.
@@ -164,7 +167,7 @@ You don't need phone-kit or Kerosene: what Vice Living uses from them is built i
 | **Boutique** | clothes, outfits, Get the Look, Salon & Tattoos, the fitting room |
 | **Pets** | pets to buy, name, groom and move between homes |
 | **Career** | **What Now?** (what needs you today), the eight chapters, Fresh Start |
-| **Underworld** | the dealer career, burglary, dirty money, hideouts, cars to order, protection, heat |
+| **Underworld** | the dealer career, burglary, clean-ups, dirty money, hideouts, cars to order, protection, heat |
 
 **Everything else happens in the world.** Look at something and a prompt shows what you can do. Press **E** (or **D-pad right**) to use it, and **R** (or **X**) for the second action. Prompts show your controller's buttons when you play on a pad.
 

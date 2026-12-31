@@ -153,3 +153,29 @@ a, button, input, .row, .card { scroll-margin: 14px; }  /* the chosen one isn't 
 /* the letters to type with, for a controller (names, search) */
 .keys { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .keys button { text-align: center; }
+/* Card Night (v1.29) */
+.seat { display: flex; align-items: center; gap: 8px; padding: 7px 2px; border-bottom: 1px solid rgba(255,255,255,.08); }
+.seat > div:first-child { width: 86px; flex: none; }
+.seat b { display: block; font-size: 14px; }
+.seat small { display: block; font-size: 11px; opacity: .65; min-height: 14px; }
+.seat u { font-size: 9px; text-decoration: none; text-transform: uppercase; letter-spacing: .06em; color: var(--sv-primary); }
+.seat em { font-style: normal; font-size: 12px; font-weight: 700; margin-left: auto; color: var(--money); }
+.seat.gone, .pcs.gone { opacity: .4; }
+.seat.won { background: rgba(255,255,255,.08); border-radius: 8px; }
+.pcs { display: flex; gap: 3px; }
+.pc { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 24px; height: 34px; border-radius: 4px; background: #f4f1ea; color: #16181d; line-height: 1; }
+.pc.red { color: #c21f32; }
+.pc b { font-size: 13px; font-weight: 800; }
+.pc i { font-style: normal; font-size: 13px; }
+.pc.back { background: repeating-linear-gradient(45deg, #1f5f43 0 3px, #2b7a57 3px 6px); border: 2px solid #f4f1ea; box-sizing: border-box; }
+.pot { display: flex; justify-content: center; gap: 8px; align-items: baseline; padding: 10px 0 4px; }
+.pot span { opacity: .65; font-size: 13px; }
+.pot b { font-size: 22px; color: var(--money); }
+.pcs.yours { justify-content: center; gap: 6px; margin: 8px 0; }
+.pcs.yours .pc { width: 48px; height: 68px; border-radius: 7px; }
+.pcs.yours .pc b { font-size: 24px; }
+.pcs.yours .pc i { font-size: 24px; }
+.pcb { display: inline-flex; flex: 0 0 auto; width: auto; min-width: 0; padding: 3px; border: 2px solid transparent; border-radius: 10px; background: none; }
+.pcb:focus, .pcb.sv-focus { border-color: var(--sv-primary); outline: none; }
+.pcb .pc { transition: transform .12s; }  /* (the picture is raised, not the button: a raised button made its neighbors the ones "below") */
+.pcb.away .pc { opacity: .55; transform: translateY(-9px); }

@@ -122,6 +122,7 @@ void watchWorld(double now) {
     g_hidAt = 0;
     if (!g_shownAt) g_shownAt = now;
 }
+bool hidden() { return g_hidAt != 0; }
 bool settled() { return g_shownAt > 0 && g_nowAt - g_shownAt >= 6.0; }
 void letGo(const char* name, void (*fn)()) { letGos()[name] = fn; }
 void run(const char* name, void (*fn)(double), double now) {
@@ -155,6 +156,14 @@ void job(const std::string& label, const std::function<void()>& fn) {
     const int n = ++g_parts["job " + label].faults;
     util::log("FAULT in the job \"%s\" (%d): %s. The job is dropped%s; the rest of the mod goes on", label.c_str(), n, place().c_str(), n >= 3 ? ", and isn't run again until the game is started again" : "");
     if (n == 1) util::notify("Vice Living: that didn't work (%s). The log says where it went wrong.", label.c_str());
+}
+void aside(const char* what, const std::function<void()>& fn) {
+    const std::string label = std::string("aside ") + what;
+    const auto had = g_parts.find(label);
+    if (had != g_parts.end() && had->second.faults >= 3) return;
+    if (call([](void* v) { (*static_cast<const std::function<void()>*>(v))(); }, const_cast<std::function<void()>*>(&fn))) return;
+    const int n = ++g_parts[label].faults;
+    util::log("FAULT in %s (%d): %s. The rest of the mod goes on", what, n, place().c_str());
 }
 static std::wstring madeFile() { return util::dataDir() + L"made.on"; }
 void made(uint64_t a, uint64_t b, uint64_t model, bool hid) {

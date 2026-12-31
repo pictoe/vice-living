@@ -8,6 +8,8 @@ function langText(s, depth = 0) {
   if (!LANG.exact.has(t) && t.includes(' \u00b7 ')) return m[1] + t.split(' \u00b7 ').map((x) => langText(x, depth)).join(' \u00b7 ') + m[3];
   const e = LANG.exact.get(t);
   if (e !== undefined) return m[1] + e + m[3];
+  const low = /^[A-Z]/.test(t) ? LANG.exact.get(t[0].toLowerCase() + t.slice(1)) : undefined;  // "An iced coffee" at the start is "an iced coffee" in the list
+  if (low) return m[1] + low[0].toLocaleUpperCase(LANG.code) + low.slice(1) + m[3];
   for (const x of LANG.shapes) {
     const g = t.length >= x.min && x.re.exec(t);
     if (g) return m[1] + x.to.replace(/\{(\d)\}/g, (_, k) => { const v = g[x.at.indexOf(k) + 1] ?? ''; return depth > 2 ? v : langText(v, depth + 1); }) + m[3];

@@ -742,6 +742,13 @@ void storeWhenDressed(double now) {
     for (const On& o : lead(c.who).on) if (!on(o.id)) { c.still = now; return; }  // one of yours is still going on
     for (uint32_t id : c.pieces) if (!on(id)) { c.still = now; return; }  // it isn't on yet
     if (now - c.still < 1.5) return;
+    if (Stored can; !readStored(c.who, &can)) {  // (seen once, 31 Dec, right after waking up at home) not at this moment: a second later, then
+        const uint32_t lead = c.who == 'M' ? 0x072B3FF4u : 0xD058819Fu, slot = uint32_t(vh::invoke<int>(kActiveOutfit, lead, FALSE));
+        util::log("own clothes: the outfit the game keeps can't be read just now (%08X, %08X, %08X): again in a moment", slot, uint32_t(vh::invoke<int>(kActiveOutfit, lead, TRUE)),
+                  uint32_t(vh::invoke<int>(kOutfitHandle, lead, slot)));
+        c.still = now;
+        return;
+    }
     const Choice done = std::exchange(c, {});
     storeOutfit(done.who, is, done.before);
 }

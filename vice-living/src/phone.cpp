@@ -23,6 +23,8 @@ namespace biz { int mine(); }
 namespace garage { int mine(); }
 #include "prompts.h"
 #include "getlook.h"
+#include "cards.h"
+#include "feelings.h"
 
 #include <algorithm>
 #include <atomic>
@@ -45,6 +47,7 @@ namespace career { std::string phoneJson(); std::string phoneAct(const std::stri
 namespace dealer { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id); }  // dealer.cpp (v1.28)
 namespace skies { std::string json(); }  // skies.cpp (v1.28)
 namespace burglary { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id); }  // burglary.cpp (v1.28)
+namespace cleaner { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id); }  // cleaner.cpp (v1.29)
 namespace config { std::string json(); std::string act(const std::string& id); }  // config.cpp (v1.28)
 namespace crime { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id); }  // crime.cpp (v1.24)
 namespace pets { std::string phoneJson(); std::string phoneAct(const std::string& act, const std::string& id);  // pets.cpp
@@ -1346,8 +1349,8 @@ long long g_lastSeq = 0;
 void writeCatalog() {
     int64_t b[4] = {};
     const bool money = wallet::balances(b) == wallet::Result::Ok;
-    const std::string s = "{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() + "," + getlook::json() + "," + garages::phoneJson() + "," + career::phoneJson() + "," + crime::phoneJson() + "," + dealer::phoneJson() + "," + burglary::phoneJson() + ",\"sky\":" + skies::json() + ",\"config\":" + config::json() + "," + addon::phoneJson() + "," + pets::phoneJson() + "," + economy::phoneJson() + "," + needs::phoneJson() +
-                          ",\"lang\":" + js(lang::code()) + ",\"langRow\":" + js(lang::row()) + lang::json() + ",\"world\":" + worlds::json() + (homes::mine() + biz::mine() + garage::mine() ? "" : backup::json()) + ",\"prompts\":" + prompts::json() +
+    const std::string s = "{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() + "," + getlook::json() + "," + garages::phoneJson() + "," + career::phoneJson() + "," + crime::phoneJson() + "," + dealer::phoneJson() + "," + burglary::phoneJson() + "," + cleaner::phoneJson() + ",\"sky\":" + skies::json() + ",\"config\":" + config::json() + "," + addon::phoneJson() + "," + pets::phoneJson() + "," + economy::phoneJson() + "," + needs::phoneJson() +
+                          ",\"lang\":" + js(lang::code()) + ",\"langRow\":" + js(lang::row()) + lang::json() + ",\"world\":" + worlds::json() + (homes::mine() + biz::mine() + garage::mine() ? "" : backup::json()) + ",\"prompts\":" + prompts::json() + ",\"us\":" + feelings::json() +
                           util::fmt(",\"voices\":%s", homes::voicesOn() ? "true" : "false") + util::fmt(",\"knocks\":%s,\"fixers\":%s,\"seats\":%s,\"savings\":%lld,\"waits\":%lld,\"cash\":%lld,\"bank\":%lld,\"leonida\":%lld}", homes::visitsOn() ? "true" : "false", homes::fixersOn() ? "true" : "false", homes::worldSeatsOn() ? "true" : "false", (long long)economy::savings(), (long long)(biz::held() - economy::savings()), money ? (long long)b[0] : -1LL, money ? (long long)b[1] : -1LL,
                                     (long long)bank::balance());  // Leonida Account's balance, -1 without it (bank.cpp)
     static bool s_shopFile = false;  // the Mod Shop's list (v1.16) is there from the start: written when it opens
@@ -1355,6 +1358,7 @@ void writeCatalog() {
         s_shopFile = true;
         dirs();
         if (!util::fileExists(file("phone\\modshop.json"))) util::writeFile(file("phone\\modshop.json"), "{\"seq\":0,\"kinds\":[]}");
+        util::writeFile(file("phone\\cards.json"), "{\"seq\":0,\"on\":false,\"seats\":[]}");  // (v1.29) no table is open when the game starts
     }
     if (s == g_lastCatalog) return;
     dirs();
@@ -1386,7 +1390,7 @@ std::string dispatch(const std::string& what, const std::string& act, const std:
     return what == "homes" ? homes::phoneAct(act, id) : what == "garage" ? garage::phoneAct(act, id)
          : what == "biz" ? biz::phoneAct(act, id) : what == "clothes" ? clothes::phoneAct(act, id)
          : what == "garages" ? garages::phoneAct(act, id) : what == "pets" ? pets::phoneAct(act, id)
-         : what == "eco" ? economy::phoneAct(act, id) : what == "shop" ? modshop::phoneAct(act, id) : what == "career" ? career::phoneAct(act, id) : what == "crime" ? crime::phoneAct(act, id) : what == "deal" ? dealer::phoneAct(act, id) : what == "burg" ? burglary::phoneAct(act, id) : what == "config" ? config::act(act) : what == "addons" ? addon::phoneAct(act, id) : what == "world" ? worlds::request(act, id) : std::string("Unknown request");
+         : what == "eco" ? economy::phoneAct(act, id) : what == "shop" ? modshop::phoneAct(act, id) : what == "career" ? career::phoneAct(act, id) : what == "crime" ? crime::phoneAct(act, id) : what == "deal" ? dealer::phoneAct(act, id) : what == "burg" ? burglary::phoneAct(act, id) : what == "clean" ? cleaner::phoneAct(act, id) : what == "config" ? config::act(act) : what == "us" ? feelings::request(act, id) : what == "cards" ? cards::request(act, id) : what == "addons" ? addon::phoneAct(act, id) : what == "world" ? worlds::request(act, id) : std::string("Unknown request");
 }
 bool phoneOut() { return PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(game::me(), FALSE) != FALSE; }
 void tripTick(double now) {
@@ -1479,6 +1483,10 @@ void touch() { g_nextCatalog = 0; }
 void writeShop(const std::string& json) {
     dirs();
     util::writeFile(file("phone\\modshop.json"), json);
+}
+void cardsFile(const std::string& json) {  // (v1.29) the card table: cards.cpp
+    dirs();
+    util::writeFile(file("phone\\cards.json"), json);
 }
 
 std::string js(const std::string& s) {
@@ -1592,7 +1600,7 @@ void tick(double now) {
         VEHICLE::SET_PARKED_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(0.f);
     }
     // the Mod Shop answers a highlighted part quicker: it goes on the vehicle as you scroll (v1.16)
-    if (now >= g_nextRequests) g_nextRequests = now + (modshop::open() ? 0.12 : 0.4), readRequests(now);
+    if (now >= g_nextRequests) g_nextRequests = now + (modshop::open() || cards::on() ? 0.12 : 0.4), readRequests(now);
     followTick();
     tripTick(now);
     modshop::tick(now, phoneOut());

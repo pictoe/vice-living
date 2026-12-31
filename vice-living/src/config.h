@@ -17,6 +17,7 @@ enum What {
     Arrests,    // the police arrest you: it costs you more than the game takes
     BreakIns,   // breaking into houses nobody of ours owns
     Weather,    // storms, showers and fog of ours now and then
+    Cars,       // the last owner's vehicles taken off your land
     kWhats
 };
 bool serverMode();

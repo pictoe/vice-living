@@ -28,9 +28,15 @@ std::string lab(const std::string& sub, const std::string& arg);
 }  // namespace livein
 namespace homes {  // homes.cpp has these for it
 std::vector<livein::Spot> liveSpots(const std::string& id);  // worker fiber: the home you're in
+extern bool g_tellSpots;             // lab
+bool chairOut(livein::Spot* s);      // worker fiber (v1.29): a chair pushed in under a table is pulled out, so that somebody can sit on it
+void chairsBack();                   // the evening is over: pushed in again
+bool otherSits(const Ped& e, const Vector3& at, float hd, bool her, const Vector3& stand);  // worker fiber (v1.29): sat down by hand, where the game has no room for its own way
+void otherUp(const Ped& e, const Vector3& stand);  // and up again
 Ped gamePartner();                  // the game's own, wherever it keeps them
 bool gamePartnerHere();             // the game's own is in the world near you
 std::string homeHereId();
+bool policeAfterYou();               // (v1.29) for something you did: not the star for being at your own place
 bool stillAt(const std::string& id);
 bool petPlace(const std::string& id, Vector3* at);
 bool yourSeat(Vector3* at);         // you've been sitting there for a moment

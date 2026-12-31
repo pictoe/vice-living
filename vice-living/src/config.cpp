@@ -18,6 +18,7 @@ constexpr Item kAll[kWhats] = {
     {"arrest_costs", "Getting arrested costs you", "Bail, the bags in your pockets, a part of your dirty money. Off: only what the game itself takes.", true, true},
     {"break_ins", "Breaking into houses", "Burglary in the Underworld app: somebody else's house at night, and what lies about in it.", true, false},
     {"change_weather", "Livelier weather", "Storms, showers, fog and windy days that come and go. Off: the weather stays the game's own.", true, false},
+    {"clear_cars", "The last owner's vehicles go", "Cars, trailers and boats the last owner left on the land of a home of yours are taken away while you look elsewhere. One you've driven stays.", true, false},
 };
 bool g_server = false, g_locked = false, g_in = false;
 bool g_alone[kWhats], g_on[kWhats];

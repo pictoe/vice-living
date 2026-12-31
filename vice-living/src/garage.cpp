@@ -726,6 +726,7 @@ std::string whereText(const Car& c) {
 }
 
 }  // namespace
+bool isYours(const Vehicle& v) { return indexOf(v) >= 0; }
 
 int buildMenu() {
     g_main = ui::create("Garage", "garage");

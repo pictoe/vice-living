@@ -12,8 +12,8 @@ namespace bank { void tell(const std::string& from, const std::string& plain, co
 
 namespace welcome {
 namespace {
-constexpr const char* kVersion = "1.28";
-constexpr const char* kNew = "New in Vice Living 1.28: Underworld has dealing, from a street corner to the top, and burglaries by night. Career shows what needs you now, your own pictures can hang on your walls, and the weather has moods. Careful after dark.";
+constexpr const char* kVersion = "1.29";
+constexpr const char* kNew = "New in Vice Living 1.29: feelings and evenings together at home, Card Night with friends, work the counter of your own places, Clean-Up in Underworld, and needs that matter in Hard mode.";
 constexpr const char* kFirst = "Vice Living is on your phone: homes, cars, furniture, businesses, clothes and pets. Open it and press Down past the last row to find the apps.";
 constexpr const char* kThen = "Short on cash? Real Estate has motel rooms by the night, and a first home on a loan. Go there from the app, and use E (D-pad right) at the door.";
 constexpr const char* kBack = "Your homes, cars and businesses from before are still there, in the copy Vice Living keeps. Open Real Estate and press Bring My Things Over.";

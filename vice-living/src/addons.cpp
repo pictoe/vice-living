@@ -24,7 +24,7 @@ namespace clothes { std::string outfitLine(const std::string& key, const std::st
 namespace biz { std::string placeLine(const std::string& name, const std::string& kind, std::string* why); }  // where you stand, as businesses.txt has it
 namespace addon {
 namespace {
-constexpr int kVersion = 128;
+constexpr int kVersion = 129;
 constexpr size_t kMost = 60, kMostLines = 500;
 struct Have {
     std::string name, title, author, version, about, needs;

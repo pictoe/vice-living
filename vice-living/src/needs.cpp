@@ -11,6 +11,8 @@
 
 namespace homes { bool anyHome(); bool seated(); bool watching(); }
 namespace skills { int worth(const char* key); std::string json(); void did(const std::string& kind); }  // skills.cpp (v1.26)
+namespace economy { int mode(); }
+namespace story { bool on(); }
 namespace bank { void tell(const std::string& from, const std::string& plain, const std::string& text, bool first); }
 
 namespace needs {
@@ -27,7 +29,7 @@ constexpr double kLow = 20, kAgain = 50, kGreat = 70, kStart = 80;
 constexpr double kReminderGap = 600;  // real seconds between two reminders
 constexpr int kSkip = 180;            // the clock jumped further than this many minutes: a mission or a save, not time lived
 
-struct Lead { double v[kNeeds] = {kStart, kStart, kStart, kStart}; bool told[kNeeds] = {}; };
+struct Lead { double v[kNeeds] = {kStart, kStart, kStart, kStart}; bool told[kNeeds] = {}, cost[kNeeds] = {}; };  // COST: you were told what it costs you (Hard)
 util::Ini g_ini;
 std::map<std::string, Lead> g_leads;
 bool g_loaded = false, g_on = true, g_dirty = false;
@@ -95,6 +97,32 @@ double mean(const Lead& l) {
     double s = 0;
     for (double v : l.v) s += v;
     return s / kNeeds;
+}
+// (v1.29) Only in Hard: a need that's nearly empty costs you something, till you've seen to it. Never during a mission.
+constexpr double kEmpty = 15;
+constexpr const char* kCost[kNeeds] = {"Hungry: your stamina comes back slowly.", "Tired: your stamina comes back very slowly.", "Unwashed: customers pay you 10% less, and hugs are off.", "Bored: you learn half as fast."};
+bool lacks(const Lead& l, int need) { return economy::mode() == 2 && l.v[need] < kEmpty && !story::on(); }
+// What we made of it is remembered for each of them, in needs.ini: it goes back whoever you were meanwhile, and after a reload of the mods too.
+void slowed(const Lead* l) {
+    const std::string w = whoNow();
+    if (w.empty()) return;
+    const Ped me = game::me();
+    const float want = !l ? 1.f : (lacks(*l, Sleep) ? 0.5f : 1.f) * (lacks(*l, Food) ? 0.7f : 1.f), ours = float(atof(g_ini.get(w + ".slow", "0").c_str()));
+    if (want == 1.f && ours == 0.f) return;
+    const float is = PED::_GET_STAMINA_RECHARGE_MULTIPLIER(me);
+    if (!std::isfinite(is)) return;
+    const bool mine = ours > 0 && std::fabs(is - ours) < 0.01f;
+    if (want < 1.f) {
+        if (mine ? std::fabs(is - want) < 0.01f : is <= want + 0.01f) return;  // as slow as that already: the game's own "Tired" does the same
+        PED::_SET_STAMINA_RECHARGE_MULTIPLIER(me, want);
+        util::log("needs: stamina comes back x%.2f (it was x%.2f)", want, is);
+        g_ini.set(w + ".slow", util::fmt("%.2f", want));
+    } else {
+        if (mine) PED::_SET_STAMINA_RECHARGE_MULTIPLIER(me, 1.f);
+        util::log("needs: stamina comes back as usual");
+        g_ini.set(w + ".slow", "");
+    }
+    save();
 }
 const char* feeling(const Lead& l) {
     const double m = mean(l);
@@ -166,6 +194,9 @@ std::string slept(int hours, bool night) {
 void fun(int by) {
     if (Lead* l = lead()) change(*l, Fun, by);
 }
+// (v1.29, Hard) unwashed: customers pay a tenth less and the one at home keeps away; bored: you learn half as fast
+bool unwashed() { const Lead* l = lead(); return l && lacks(*l, Hygiene); }
+bool bored() { const Lead* l = lead(); return l && lacks(*l, Fun); }
 // a shift pays a tenth more while you feel great
 bool great() {
     const Lead* l = lead();
@@ -176,18 +207,29 @@ std::string phoneJson() {
     std::string bars;
     for (int i = 0; l && i < kNeeds; ++i) bars += util::fmt("%s[\"%s\",%d]", i ? "," : "", kInfo[i].label, percent(l->v[i]));
     const std::string w = whoNow();
-    return util::fmt("\"needs\":%s,\"feel\":\"%s\",\"me\":{\"who\":\"%s\",\"needs\":[%s],\"skills\":%s}", on() ? "true" : "false", l ? line().c_str() : "",
+    std::string costs;
+    for (int i = 0; l && i < kNeeds; ++i) if (economy::mode() == 2 && l->v[i] < kEmpty) costs += util::fmt("%s\"%s\"", costs.empty() ? "" : ",", kCost[i]);
+    return util::fmt("\"needs\":%s,\"needsCost\":[%s],\"needsHard\":%s,", on() ? "true" : "false", costs.c_str(), economy::mode() == 2 ? "true" : "false") + util::fmt("\"feel\":\"%s\",\"me\":{\"who\":\"%s\",\"needs\":[%s],\"skills\":%s}", l ? line().c_str() : "",
                      w == "jason" ? "Jason" : w == "lucia" ? "Lucia" : "", bars.c_str(), skills::json().c_str());  // plain words of ours: nothing to escape
 }
 void tick(double now) {
     if (now < g_nextLook) return;
     g_nextLook = now + 1.0;
     load();
-    if (!g_on) return;
+    if (!g_on) return slowed(nullptr);
     const std::string who = whoNow();
     if (who.empty() || vh::invoke<BOOL>(0x6F9A64F38E2B40A7ull)) { g_clock = -1; return; }  // GET_IS_LOADING_SCREEN_ACTIVE
     Lead& l = g_leads[who];
     countTime(who, l);
+    slowed(&l);
+    static double nextCost = 0;
+    for (int i = 0; i < kNeeds; ++i) {
+        if (l.v[i] > kEmpty + 10 || economy::mode() != 2) l.cost[i] = false;
+        else if (now >= nextCost && !l.cost[i] && lacks(l, i) && PLAYER::GET_PLAYER_WANTED_LEVEL(game::me()) == 0) {
+            l.cost[i] = true, nextCost = now + 7.0;
+            util::notify("%s", kCost[i]);
+        }
+    }
     // not in the middle of trouble: a phone note about food can wait
     if (now >= g_nextTold && PLAYER::GET_PLAYER_WANTED_LEVEL(game::me()) == 0 && homes::anyHome())  // and only with a place of your own to do something about it
         for (int i = 0; i < kNeeds; ++i)

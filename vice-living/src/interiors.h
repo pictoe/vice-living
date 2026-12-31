@@ -109,8 +109,7 @@ std::map<uint32_t, bool> wanted(const Home& h, const Layout& l) {
 }
 // The game never switches a furnishing off while its rooms stand when a safe or a cash box to break into is part of it (found in its code 2026-12-29:
 // House 1 in Kelly County had its old bed and the new one in each other). Is one of those on that has to go?
-bool held(const Layout& l, const std::map<uint32_t, bool>& want) {
-    const int in = interiorHere();
+bool held(const Layout& l, const std::map<uint32_t, bool>& want, int in = interiorHere()) {
     return in && std::any_of(want.begin(), want.end(), [&](const auto& w) { return !w.second && l.safes.count(w.first) && setOn(in, w.first); });
 }
 int switchTo(const std::map<uint32_t, bool>& want) {
@@ -123,11 +122,11 @@ int switchTo(const std::map<uint32_t, bool>& want) {
     return n;
 }
 // The same for rooms that don't stand (what sets they have the game doesn't know then: not asked).
-int switchAhead(int in, const std::map<uint32_t, bool>& want) {
+int switchAhead(int in, const std::map<uint32_t, bool>& want, bool stands = false) {  // stands: they do, and only what they have is asked for
     int n = 0;
     const auto isOn = [in](uint32_t s) { return vh::invoke<BOOL>(0xEDA0A7BDCD7EF35Dull, in, s) != FALSE; };
     for (const bool on : {true, false})
-        for (const auto& w : want) if (w.second == on && isOn(w.first) != on) setSwitch(in, w.first, on), n += isOn(w.first) == on;
+        for (const auto& w : want) if (w.second == on && (!stands || setValid(in, w.first)) && isOn(w.first) != on) setSwitch(in, w.first, on), n += isOn(w.first) == on;
     return n;
 }
 bool built(int in) { return vh::invoke<BOOL>(0x2BA240376BEA9F2Dull, in) != FALSE; }  // IS_INTERIOR_READY
@@ -164,20 +163,34 @@ void ahead() {
 }
 // Every frame, for a home of yours close by whose rooms are only coming up (you teleported home, or woke up there): the game puts what it had on there
 // itself back on then, and a safe in it couldn't go any more once the rooms stand (29 Dec: Trailer 3 in Ambrosia, two furnishings in each other).
-void arriving() {
+// (v1.29, issue 49) And once they stand, four times a second, while you're about but not in: until you stepped inside, the furniture of both looks
+// stood in each other, to be seen through the door and the windows, and half of it went before your eyes. The same for what you tidied up.
+void arriving(double now) {
     static std::string last;
     static bool stood = true;
+    static std::map<std::string, double> next;
     if (story::on()) return;
     const Vector3 me = game::coords(game::me());
     for (const Home& h : g_homes) {
-        if (game::dist(h.origin, me) > 120.f || !changed(h) || !owned(h) || rented(h)) continue;
+        if (game::dist(h.origin, me) > 120.f || !owned(h) || rented(h)) continue;
+        const bool neat = !wears(h) && !tidied(h).empty();
+        if (!changed(h) && !neat) continue;
         const Layout* l = of(h);
-        const int in = l && !l->safes.empty() ? vh::invoke<int>(0xA3B96F8F322C9361ull, world(h, h.lx, h.ly, h.lz + 1.f, 1)) : 0;
+        if (!l && !neat) continue;
+        const int in = vh::invoke<int>(0xA3B96F8F322C9361ull, world(h, h.lx, h.ly, h.lz + 1.f, 1));
         if (!in) continue;
-        const bool now = built(in);
-        if (now != stood || last != h.id) util::log("homes: interiors: %s: its rooms %s, you %.0f m away", h.id.c_str(), now ? "stand" : "are gone", game::dist(h.origin, me)), stood = now, last = h.id;
-        if (now || (came(h).empty() && !readWas(h, *l, in, game::dist(h.origin, me)))) continue;
-        if (const int n = switchAhead(in, wanted(h, *l))) util::log("homes: interiors: %s: %d set(s) switched for its look as you arrive", h.id.c_str(), n);
+        const bool up = built(in);
+        if (up != stood || last != h.id) util::log("homes: interiors: %s: its rooms %s, you %.0f m away", h.id.c_str(), up ? "stand" : "are gone", game::dist(h.origin, me)), stood = up, last = h.id, next[h.id] = 0;
+        if (up && now < next[h.id]) continue;
+        next[h.id] = now + 0.25;
+        std::map<uint32_t, bool> want;
+        if (l && changed(h) && (!came(h).empty() || (!up && readWas(h, *l, in, game::dist(h.origin, me))))) want = wanted(h, *l);
+        if (neat) {
+            for (uint32_t s : tidied(h)) want[s] = false;
+            for (uint32_t s : tidied(h, "tidyon.")) want[s] = true;
+        }
+        if (want.empty() || (up && l && held(*l, want, in))) continue;
+        if (const int n = switchAhead(in, want, up)) util::log("homes: interiors: %s: %d set(s) switched for its look %s", h.id.c_str(), n, up ? "with you about" : "as you arrive");
     }
 }
 // Before the first change: what the game itself has on here. Only known when you're in it (else at your next visit, before anything is switched).

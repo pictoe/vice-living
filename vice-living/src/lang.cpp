@@ -86,10 +86,25 @@ bool fits(const Shape& s, const std::string& t, std::vector<std::string>& got) {
     for (size_t i = 0; i < got.size(); ++i) if (s.digits[i] && !number(got[i])) return false;
     return true;
 }
+// "Un café": the first letter large, in the alphabets we have (Latin with its accents, Cyrillic; Turkish i gets its dot)
+std::string large(std::string s) {
+    if (s.empty()) return s;
+    const unsigned char a = (unsigned char)s[0], b = s.size() > 1 ? (unsigned char)s[1] : 0;
+    if (a == 'i' && g_code.compare(0, 2, "tr") == 0) return "\xC4\xB0" + s.substr(1);
+    if (a >= 'a' && a <= 'z') s[0] = char(a - 32);
+    else if ((a == 0xC3 && b >= 0xA0 && b != 0xB7 && b < 0xBF) || (a == 0xD0 && b >= 0xB0 && b < 0xC0)) s[1] = char(b - 32);
+    else if (a == 0xD1 && b >= 0x80 && b < 0x90) s[0] = char(0xD0), s[1] = char(b + 32);
+    else if (a == 0xC5 && b == 0x9F) s[1] = char(0x9E);  // Turkish s with its tail
+    return s;
+}
 std::string whole(const std::string& t, int depth) {
-    const auto e = g_exact.find(t);
+    auto e = g_exact.find(t);
     if (e != g_exact.end()) return e->second;
-    if (depth > 2) return t;
+    if (!t.empty() && t[0] >= 'A' && t[0] <= 'Z') {  // "An iced coffee" at the start of a sentence is "an iced coffee" in the list
+        e = g_exact.find(char(t[0] + 32) + t.substr(1));
+        if (e != g_exact.end()) return large(e->second);
+    }
+    if (depth > 4) return t;
     std::vector<std::string> got;
     for (const Shape& s : g_shapes) {
         if (!fits(s, t, got)) continue;

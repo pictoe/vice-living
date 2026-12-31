@@ -2,6 +2,38 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.29: the people around you
+
+### New
+
+- **How you two get on.** Whoever lives with you has feelings about it, in five steps from Distant to Inseparable. Talking, hugs, cooking, a present or a night out bring you closer; the police at the door and long days without you don't. They never move out over it. You can turn it off.
+- **An evening together.** Ask for dinner at home or a night out at a place you own, or wait until they ask you. Be there between 18:00 and 23:00.
+- **Card Night.** Ask friends over for Five Card Draw: they sit down at your table, and you play on the phone, with real hands, bets and bluffs. Each of them plays in their own way.
+- **Work the counter** of a shop, restaurant, bar or motel you own. A place's page says whether it has one. Six customers a shift, tips for quick hands, and now and then somebody who isn't easy.
+- **Regulars.** Every place with a counter has two people who keep coming back and always have the same thing. Remember it, and they remember you.
+- **Clean-Up** in the Underworld app. Somebody had a night nobody should hear about: sweep up, pick up, carry the bags out, and be gone before the owner is home.
+
+### Changed
+
+- **Needs matter in Hard mode.** Under 15%, hunger and tiredness slow your stamina, customers pay you less when you haven't washed, and boredom slows your learning. In Relaxed and Normal nothing changes.
+
+### Fixed
+
+- In **Rearrange House** you can point at what you see: clothes on the floor, bottles, cups, and the house's own pictures, rugs and cabinets. What lies all over a room in one piece, like the mess after a party, is cleared away with one press, and Undo brings it back. What is built in says so.
+- The house's own sofas and chairs no longer carry the name of another color.
+- Repairs in a fixer-upper are done at a real wall, window or counter, not in the middle of the room.
+- Prompts no longer go missing when you stand right in front of a chair, a table or anything else that's low. You had to tilt the camera down before.
+- When the game takes you for a trespasser at your own place, doors and other prompts answer at once. They used to wait up to five seconds while the police forgot about you.
+- A home with another look had the furniture of both looks standing in each other until you stepped inside.
+- The door downstairs in a house on stilts opens for its owner.
+- The last owner's cars, trailers and boats are taken off your land. One you've driven stays, and `clear_cars` in `config.ini` turns this off.
+- People in a short driveway leave your land too, and sooner when you've just come home.
+- When a mission began or break-ins were turned off while you were in somebody's house, nothing led out again. Now the front door always does, also after **Look inside**.
+- Nobody comes home to a house you're breaking into while the game is paused.
+- A chair that lies on the floor is no longer a seat, not for you and not for whoever lives with you.
+- The translations in all eight languages were gone over, and 46 missing lines added, by MrHuangJser.
+- Brazilian Portuguese: 288 lines corrected and 23 added, by yBRONZ3.
+
 ## v1.28: from the corner to the top
 
 ### New

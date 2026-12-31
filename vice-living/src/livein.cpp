@@ -10,10 +10,12 @@
 #include "career.h"
 #include "kerosene.h"
 #include "parts.h"
+#include "party.h"
 #include "engine.h"
 #include "clips.h"
 #include "built.h"
 #include "livein.h"
+#include "feelings.h"
 #include "story.h"
 #include "voices.h"
 
@@ -21,7 +23,7 @@
 #include <cmath>
 
 namespace phone { void touch(); }
-namespace needs { void fun(int by); }
+namespace needs { void fun(int by); bool unwashed(); }
 namespace economy { int dateNumber(); }
 
 namespace livein {
@@ -39,6 +41,7 @@ struct Someone {
     int doing = 0, refused = 0;
     bool went = false;              // out with you, away from home
     bool with = false;              // sitting with you: you sat down first (v1.23)
+    double withAt = 0;              // since when, -1: counted already (v1.29)
     double lookAgain = 0;           // when to look for a place beside you again
 } g_p;
 util::Ini g_ini;
@@ -60,10 +63,10 @@ char lead() { const uint64_t m = game::modelOf(game::basePed()); return m == kJa
 bool waiting() { const int64_t left = int64_t(atoll(g_ini.get("meet", "0").c_str())) - minutes(); return left > 0 && left <= kStay; }
 // You sit down at home: they come and sit with you, next to you when there's room, else on the seat nearest to you. They stay until
 // you get up. Off with sit_with_you=0 in livein.ini.
-bool sitsWithYou() { load(); return g_ini.geti("sit_with_you", 1) != 0; }
+bool sitsWithYou() { load(); return g_ini.geti("sit_with_you", 1) != 0 && feelings::level() > feelings::Distant; }
 Plan planNow() {
     const int h = CLOCK::GET_CLOCK_HOURS();
-    if (h >= 23 || h < 7) return waiting() ? Plan::Sofa : Plan::Sleep;
+    if (h >= 23 || h < 7) return waiting() || feelings::level() == feelings::Distant ? Plan::Sofa : Plan::Sleep;  // (v1.29: not beside you, when it has come to that)
     if (h < 10) return Plan::Kitchen;
     if (h < 17) return waiting() ? Plan::Floor : Plan::Out;
     if (h < 19) return Plan::Kitchen;
@@ -160,7 +163,7 @@ const Spot* placeFor(Plan p) {  // the best place for it, else a place on the fl
         const Spot* best = nullptr;
         float far_ = -1.f;
         for (const Spot& s : g_places) {
-            if (s.kind != k || s.bad) continue;
+            if (s.kind != k || s.bad || party::seatTaken(s.at)) continue;
             const float d = flat(s.at, me);
             if (d < 0.9f) continue;                       // not where you stand or sit
             float score = -std::fabs(d - 3.5f);           // in sight of where you come in, not on top of you
@@ -246,6 +249,7 @@ void backHome(double now) {
     g_ini.set("meet", std::to_string(minutes() + kStay)), save();
     TASK::CLEAR_PED_TASKS(g_p.e, TRUE, FALSE);
     if (PED::IS_PED_IN_ANY_VEHICLE(g_p.e, FALSE, FALSE, FALSE)) TASK::TASK_LEAVE_ANY_VEHICLE(g_p.e, 0, 0);
+    if (g_p.went) feelings::did(feelings::Moment::Out);
     g_here = home(), g_p.went = false, g_p.plan = Plan::Out;
     step(Busy, now), g_p.until = now + 1;
     const auto making = parts::held(g_making);
@@ -264,11 +268,11 @@ void comeSit(double now) {
         const Vector3 from = game::coords(g_p.e);
         if (std::fabs(from.z - you.z) > 1.8f || flat(from, you) > 14.f) return;  // on another floor, or at the far end of a mansion
         Spot to{};
-        if (!homes::besideYou(from, &to)) {
+        if (!homes::besideYou(from, &to) || party::seatTaken(to.at)) {
             const Spot* best = nullptr;
             float d = 2.8f;
             for (const Spot& s : g_places) {
-                if (s.kind != Kind::Seat || s.bad || std::fabs(s.at.z - you.z) > 0.8f || s.at.z - s.stand.z > 0.6f) continue;
+                if (s.kind != Kind::Seat || s.bad || party::seatTaken(s.at) || std::fabs(s.at.z - you.z) > 0.8f || s.at.z - s.stand.z > 0.6f) continue;
                 const float is = flat(s.at, you);
                 if (is > 0.55f && is < d) best = &s, d = is;
             }
@@ -285,7 +289,7 @@ void tend(double now) {
     Someone& g = g_p;
     Vector3 yours{};
     if (g.with && !homes::yourSeat(&yours)) {  // you got up: they stay a little longer, then on with their day
-        g.with = false, g.lookAgain = 0;
+        g.with = false, g.lookAgain = 0, g.withAt = 0;
         if (g.step == Busy) g.until = std::min(g.until, now + 12);
     }
     const Ped me = game::me();
@@ -336,7 +340,7 @@ void tend(double now) {
                 step(Going, now), g.until = -1;
                 return;
             }
-            util::log("livein: does %s%s", what, g.spot.kind == Kind::Seat ? util::fmt(" (%.2f m from the seat, %s)", off, g.spot.sofa ? "a sofa" : "a chair").c_str() : g.spot.kind == Kind::Bed ? util::fmt(" (%.2f m from the middle of the %s)", off, g.spot.name.c_str()).c_str() : "");
+            util::log("livein: does %s%s", what, g.spot.kind == Kind::Seat ? util::fmt(" (%.2f m from the seat, %.2f up, %s)", off, game::coords(g.e).z - g.spot.at.z, g.spot.sofa ? "a sofa" : "a chair").c_str() : g.spot.kind == Kind::Bed ? util::fmt(" (%.2f m from the middle of the %s)", off, g.spot.name.c_str()).c_str() : "");
             g.refused = 0, g.until = now + (g.spot.kind == Kind::Bed || g.plan == Plan::Sleep ? 1e6 : 50 + (g.doing * 7) % 30);
             return step(Busy, now);
         }
@@ -353,7 +357,10 @@ void tend(double now) {
             return step(Settling, now);
         }
         if (g.with) {  // with you: until you get up, whatever the hour
-            if (now - g_together > 240) g_together = now, needs::fun(20), voices::about(voices::When::Sofa, person());
+            if (now - g_together > 240) g_together = now, needs::fun(feelings::funOf(20)), voices::about(voices::When::Sofa, person());
+            if (g.withAt == 0) g.withAt = now;
+            else if (g.withAt > 0 && now - g.withAt > 15) g.withAt = -1, feelings::did(feelings::Moment::Sofa);
+            else if (static double again = 0; g.withAt < 0 && now > again) again = now + 10, feelings::sitting();
             if (now < g.until) return;
             ++g.doing;
             TASK::CLEAR_PED_TASKS(g.e, TRUE, FALSE);
@@ -445,13 +452,19 @@ std::string line() {  // for the phone: what they're up to
 // (v1.23) A hug: the game's own, each of the two with their part of it. They walk up to you, then it's played on both. Where each stands was found by
 // trying it out in the game (lab: live hug DIST SIDE TURN WHO DICT).
 struct Hug { std::string dict = "scripted@non_interactive_events@interaction@close_goodbye@warm-embrace@generic@stand@1m_1f"; float dist = 0.55f, side = 0.f, turn = 0.f; int man = 0; float s = 7.8f, from = 0.3f; } g_how;
+Hug g_peck = {"scripted@non_interactive_events@interaction@prototype@close_goodbye@kiss-cheek@stand@1m_1f", 0.7f, 0.f, 0.f, 0, 6.0f, 0.12f};  // (v1.29) a kiss on the cheek, for two who are inseparable
+bool g_kissNext = false;  // hugs and kisses take turns then
+bool kissNow() { return g_kissNext && feelings::level() == feelings::Inseparable; }
 bool standing() {  // on their feet and free for it
     return game::exists(g_p.e) && (g_p.step == Following || ((g_p.step == Busy || g_p.step == Going || g_p.step == Checking || g_p.step == Starting) && (g_p.spot.kind == Kind::Floor || g_p.spot.kind == Kind::Kitchen)));
 }
 bool hug() {
+    if (feelings::level() == feelings::Distant) return false;
     const Ped me = game::me(), e = g_p.e;
     if (util::now() < g_hug || !standing() || game::vehicle().valid() || PED::IS_PED_IN_ANY_VEHICLE(e, FALSE, FALSE, FALSE) || std::fabs(game::coords(me).z - game::coords(e).z) > 0.5f) return false;
-    const Hug how = g_how;
+    const bool kiss = kissNow();
+    const Hug how = kiss ? g_peck : g_how;
+    g_kissNext = !g_kissNext;
     const bool follows = g_p.step == Following, man = lead() == 'M';
     g_hug = util::now() + 16;
     if (!follows) g_p.asked = util::now() + 16, g_p.step = Busy;
@@ -484,9 +497,9 @@ bool hug() {
         on(0.4);
         const bool mineOn = both() && clips::playing(me, how.dict.c_str(), mine), theirsOn = both() && clips::playing(e, how.dict.c_str(), theirs);
         const double t1 = util::now();
-        if (mineOn && theirsOn) voices::about(voices::When::Hug, person());  // (v1.28)
+        if (mineOn && theirsOn) voices::about(voices::When::Hug, person()), feelings::did(how.dict == g_peck.dict ? feelings::Moment::Kiss : feelings::Moment::Hug);  // (v1.28)
         if (mineOn) on(how.s * (1 - how.from) - 0.4);
-        util::log("livein: a hug: you %s, they %s, %.1f s", mineOn ? "on" : "NOT on", theirsOn ? "on" : "NOT on", util::now() - t1 + 0.4);
+        util::log("livein: a %s: you %s, they %s, %.1f s", how.dict == g_peck.dict ? "kiss" : "hug", mineOn ? "on" : "NOT on", theirsOn ? "on" : "NOT on", util::now() - t1 + 0.4);
         if (game::exists(me)) clips::stop(me, how.dict.c_str(), mine, 0.4f);
         if (game::exists(e)) clips::stop(e, how.dict.c_str(), theirs, 0.4f);
         over(nullptr);
@@ -498,7 +511,7 @@ bool spot(Vector3* at, std::string* tap, std::string* hold) {
     if (!game::exists(g_p.e) || g_p.step == Leaving || util::now() < g_hug || PED::IS_PED_IN_ANY_VEHICLE(g_p.e, FALSE, FALSE, FALSE)) return false;
     *at = game::coords(g_p.e);
     const bool asleep = g_p.plan == Plan::Sleep && g_p.step == Busy && g_p.spot.kind == Kind::Bed;
-    *tap = asleep ? "Wake up" : standing() ? "Hug" : g_p.step == Following ? "" : "Hang out";
+    *tap = asleep ? "Wake up" : standing() && feelings::level() != feelings::Distant ? (kissNow() ? "Kiss" : "Hug") : g_p.step == Following ? "" : "Hang out";
     *hold = asleep ? "" : g_p.step == Following ? (homes::stillAt(home()) ? "Stay here" : "Go home") : "Come with me";
     return true;
 }
@@ -547,8 +560,9 @@ void use(bool hold) {
         return util::notify("%s comes with you", name().c_str());
     }
     if (now < g_hug) return;
+    if (standing() && needs::unwashed() && feelings::level() != feelings::Distant) return util::notify("%s: \"Shower first. Then hugs.\"", name().c_str());  // (v1.29, Hard)
     if (hug()) {
-        if (now - g_together > 240) g_together = now, needs::fun(20);
+        if (now - g_together > 240) g_together = now, needs::fun(feelings::funOf(20));
         return;
     }
     if (g_p.step == Following) return;
@@ -564,8 +578,11 @@ void use(bool hold) {
         g_p.asked = now + 5, g_p.step = Busy;
     }
     TASK::TASK_TURN_PED_TO_FACE_ENTITY(me, g_p.e, 1200, 0.f, 0.f, 0.f);
-    if (!voices::about(voices::When::Ask, person())) util::notify("%s: \"%s\"", name().c_str(), kAwake[size_t(g_line++) % std::size(kAwake)]);  // (v1.28) out loud, else in words
-    if (now - g_together > 240) g_together = now, needs::fun(20);
+    static const char* const kCold[] = {"Not now.", "I need a minute.", "We'll talk later, okay?"};
+    const bool cold = feelings::level() == feelings::Distant;
+    if (cold || !voices::about(voices::When::Ask, person())) util::notify("%s: \"%s\"", name().c_str(), cold ? kCold[size_t(g_line++) % std::size(kCold)] : kAwake[size_t(g_line++) % std::size(kAwake)]);  // (v1.28) out loud, else in words
+    feelings::did(feelings::Moment::Talk);
+    if (now - g_together > 240) g_together = now, needs::fun(feelings::funOf(20));
 }
 void tick(double now) {
     if (now < g_tick) return;
@@ -611,6 +628,11 @@ std::string lab(const std::string& sub, const std::string& arg) {
     if (sub == "out") return moveOut();
     if (sub == "meet") return meet(home());
     if (sub == "use") { use(arg == "hold"); return "used"; }
+    if (sub == "kiss") {  // kiss [DIST SIDE TURN MAN SECONDS FROM]
+        sscanf_s(arg.c_str(), "%f %f %f %d %f %f", &g_peck.dist, &g_peck.side, &g_peck.turn, &g_peck.man, &g_peck.s, &g_peck.from);
+        g_kissNext = true;
+        return feelings::level() != feelings::Inseparable ? "not that close" : hug() ? "a kiss" : "not now";
+    }
     if (sub == "hug") {  // hug [DIST SIDE TURN MAN SECONDS FROM DICT]: where the other one stands, and which part is the man's
         char dict[200] = {};
         const int n = sscanf_s(arg.c_str(), "%f %f %f %d %f %f %199s", &g_how.dist, &g_how.side, &g_how.turn, &g_how.man, &g_how.s, &g_how.from, dict, unsigned(sizeof dict));
@@ -619,7 +641,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
         return hug() ? "hugging" : "not now";
     }
     if (sub == "spots") {
-        jobs::post("spots", [] { for (const Spot& s : homes::liveSpots(homes::homeHereId())) util::log("livein: place %d %s at %.2f %.2f %.2f facing %.2f, stand %.2f %.2f %.2f", int(s.kind), s.name.c_str(), s.at.x, s.at.y, s.at.z, s.heading, s.stand.x, s.stand.y, s.stand.z); });
+        jobs::post("spots", [] { homes::g_tellSpots = true; for (const Spot& s : homes::liveSpots(homes::homeHereId())) util::log("livein: place %d %s at %.2f %.2f %.2f facing %.2f, stand %.2f %.2f %.2f", int(s.kind), s.name.c_str(), s.at.x, s.at.y, s.at.z, s.heading, s.stand.x, s.stand.y, s.stand.z); });
         return "looking";
     }
     if (sub == "sit") {  // sit MODE [NAME] (tests): on the best seat now, in that pose. MODE: 1 clear at once, 2 put there first, 4 not as a sitting one, 8 no teleport

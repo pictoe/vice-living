@@ -10,6 +10,7 @@
 #include "worlds.h"
 #include "labels.h"
 #include "lang.h"
+#include "counter.h"
 #include "staff.h"
 #include "career.h"
 #include "crime.h"
@@ -33,7 +34,7 @@ int64_t loansDay(std::vector<std::string>* news); void write(const Day& d);
 bool introduced(); void setIntroduced();
 }
 namespace phone { void touch(); }
-namespace needs { bool great(); }  // needs.cpp
+namespace needs { bool great(); bool unwashed(); }  // needs.cpp
 namespace skills { void did(const std::string& kind); int worth(const char* key); }  // skills.cpp (v1.26)
 namespace trouble { int placeNow(); }  // trouble.cpp
 namespace garages { std::vector<std::pair<Vector3, std::string>> houseFronts(); }  // garages.cpp: customers' driveways
@@ -818,6 +819,9 @@ void handOver() {
     if (needs::great()) {  // looked after yourself (needs.cpp)
         const int64_t more = (pay / 10 + 5) / 10 * 10;
         if (more > 0) pay += more, how += util::fmt(", plus %s for feeling great", homes::moneyText(more).c_str());
+    } else if (needs::unwashed()) {  // (v1.29, Hard)
+        const int64_t less = (pay / 10 + 5) / 10 * 10;
+        if (less > 0) pay -= less, how += util::fmt(", less %s: you could use a shower", homes::moneyText(less).c_str());
     }
     if (const int64_t more = (pay * skills::worth("people") / 100 + 5) / 10 * 10; more > 0) pay += more, how += util::fmt(", plus %s because they like you", homes::moneyText(more).c_str());
     if (left >= 0.0) skills::did("delivery");
@@ -1099,6 +1103,17 @@ bool ownedNear(const Vector3& p, float r) {  // a place of yours within r m (fla
     return false;
 }
 bool atYourPlace(const Vector3& p) { return placeOfDoor(p) >= 0; }
+// (v1.29) a restaurant, bar or club of yours to take somebody to, "" without one; and where a place of yours is, by its id
+std::string nightOut(unsigned roll) {
+    std::vector<const Place*> can;
+    if (placeCount()) for (const Place& p : g_all) if (owned(p) && (p.category == "Food & Drink" || p.category == "Entertainment & Leisure")) can.push_back(&p);
+    return can.empty() ? "" : can[roll % can.size()]->id;
+}
+bool yourPlace(const std::string& id, Vector3* at, std::string* name) {
+    if (!placeCount()) return false;
+    for (const Place& p : g_all) if (p.id == id && owned(p)) { *at = p.at, *name = p.name; return true; }
+    return false;
+}
 Vector3 whereIs(int i) { return i >= 0 && i < int(g_all.size()) ? g_all[size_t(i)].at : Vector3{}; }
 bool lockedByYou(int i) { return i >= 0 && i < int(g_all.size()) && g_ini.geti("locked." + g_all[size_t(i)].id, 0) == 1; }
 void setLocked(int i, bool on) {
@@ -1223,7 +1238,7 @@ std::string staffJson(const Place& p) {
 }
 
 // For trouble.cpp: somebody starts something at a place of yours.
-bool troubleOn() { return economy::mode() != 0 && g_ini.geti("trouble", 1) == 1 && g_shift.place < 0 && g_run.place < 0; }
+bool troubleOn() { return economy::mode() != 0 && !counter::on() && g_ini.geti("trouble", 1) == 1 && g_shift.place < 0 && g_run.place < 0; }
 bool troubleCan(int i, Vector3* at) {
     if (!g_loaded) load();
     if (i < 0 || i >= int(g_all.size())) return false;
@@ -1300,7 +1315,8 @@ std::string phoneJson() {
         else if (economy::loansOn())
             s += util::fmt(",\"down\":%lld,\"daily\":%lld", (long long)economy::downPayment(priceOfPlace(p)), (long long)economy::loanDaily("biz", priceOfPlace(p)));
         if (owned(p) && economy::mode() != 0) s += util::fmt(",\"wage\":%lld", (long long)round100(wageOf(p)));
-        if (owned(p)) s += staffJson(p);
+        if (counter::hasTill(int(i))) s += ",\"till\":true";
+        if (owned(p)) s += staffJson(p) + "," + counter::regularsJson(int(&p - g_all.data()));
         if (trouble::placeNow() == int(i)) s += ",\"trouble\":true";
         if (owned(p))  // level, the next upgrade's cost (0: top level), restocked days left, the run under way for it
             s += util::fmt(",\"lvl\":%d,\"up\":%lld,\"boost\":%d,\"stock\":%d,\"rep\":%d,\"prices\":%d,\"mgr\":%s,\"shift\":%s,\"run\":%s", levelOf(p), (long long)upgradeCost(p), boostOf(p), stockPct(p), repOf(p), priceOf(p), hasManager(p) ? "true" : "false",
@@ -1329,6 +1345,19 @@ int indexOf(const std::string& id) {
 }
 Vector3 markerAt(int i) { return markAt(g_all[size_t(i)]); }
 bool onJob() { return g_shift.place >= 0 || g_run.place >= 0; }
+// For counter.cpp (v1.29): you behind your own counter
+std::string placeKind(int i) { return i >= 0 && i < int(g_all.size()) ? g_all[size_t(i)].category : std::string(); }
+bool openNow(int i) {
+    const int h = CLOCK::GET_CLOCK_HOURS();
+    return i >= 0 && i < int(g_all.size()) && counts(g_all[size_t(i)]) && !lockedByYou(i) && !shutFor(g_all[size_t(i)]) && (placeKind(i) == "Entertainment & Leisure" ? h >= 16 || h < 5 : h >= 7 && h < 22);
+}
+int64_t counterPay(int i) { return std::max<int64_t>(40, orderPay(g_all[size_t(i)]) * 35 / 100); }  // (standing in the warm for four minutes: a third of a drive across town)
+void counterDone(int i, int64_t earned, int rating) {
+    if (i < 0 || i >= int(g_all.size())) return;
+    if (rating && counts(g_all[size_t(i)])) addRep(g_all[size_t(i)], rating), saveIni();  // (sold in the middle of the shift: no longer your name)
+    if (earned > 0) jobs::post("Counter takings", [earned] { deposit(earned); });
+    ui::refresh();
+}
 // Where you stand, as a line of an add-on's businesses.txt (v1.26): in the middle of its kind's prices, in the area of the place next to it
 std::string placeLine(const std::string& name, const std::string& kind, std::string* why) {
     if (!g_loaded) load();

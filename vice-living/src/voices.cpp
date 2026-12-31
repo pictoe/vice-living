@@ -10,6 +10,7 @@
 #include "clips.h"
 #include "doors.h"
 #include "livein.h"
+#include "feelings.h"
 #include "parts.h"
 #include "story.h"
 #include "worlds.h"
@@ -153,6 +154,10 @@ bool about(When w, const Ped& them) {
     const Ped me = game::me();
     const bool two = game::exists(them) && !(them == me);
     if (two && speaks(them)) return false;
+    if (two && feelings::level() <= feelings::Cool && w != When::Woken) {  // (v1.29) no "Hey, good looking" now: a "You good?", or nothing at all
+        if (feelings::level() == feelings::Distant || w == When::Hug || w == When::Sofa) return false;
+        w = When::Ask;
+    }
     Ped first = me, second = them;
     if (w == When::Greet || w == When::Ask || w == When::Woken || (w == When::Hug && roll(2)) || (w == When::Sofa && roll(2))) std::swap(first, second);  // they begin
     if (!game::exists(first)) return false;

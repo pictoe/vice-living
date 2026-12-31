@@ -52,6 +52,8 @@ The city's real clothes stores have it too: at the counter of Alpha Sports, This
 - **Upgrades:** up to three levels per business, each one adding 20% to its income. Each level costs a quarter of the price, times the level. A sale pays 80% of what the place is worth that day, upgrades included, a bit more or less with its rating.
 - **The keys to your businesses:** the doors of a business you own open for you, staff-only ones too (a bank's back office, for one), and walking about inside doesn't get you a wanted level. At any of its doors, **E** / **D-pad right** locks the whole place up, or unlocks it again. It stays locked until you unlock it.
 - **Delivery shifts:** at a door of your business, **hold E** / **D-pad right** to work a shift, or press **Work a Delivery Shift** on its page in the Businesses app. A place without a door you can use has the prompt out in front. From far away, the phone's shift starts with a marker on the shop, where the first order waits. Then you have it: a red marker shows the customer's house, 0.3 to 1.5 km away. Get out at the driveway and press **E** to hand it over. Then go back to the business for the next one, five in a shift. Each order pays into the business's takings, plus a 30% tip if you're there early (the time is in the order's message). A late order pays half, and a customer gives up 5 minutes after the time. Hold the button at its door again to end the shift early.
+- **Work the counter:** many of the places you can walk into have a till you can work at; the page of a business says so, before you buy it too. Stand behind it and press **E** / **D-pad right**. Six customers come up one after another and say what they want. Hand it over within ten seconds or so and they leave a tip. Not everybody is easy: a hundred that feels wrong, somebody who wants it cheaper, somebody with something under the jacket. Then you choose, with the first or the second button. Happy customers raise the place's rating. One shift a day at each place; walk away from the counter to end it.
+- **Regulars:** every place with a till has two of its own. They always have the same thing, and once they've told you, they just say "the usual". Get it right and the tip grows; after a few visits they ask for a favor now and then. **Your Regulars** on the business's page shows who you know.
 - **Rating:** every business has a rating from 0 to 5 stars, 3 to start. It moves its income from 30% less (no stars) to 20% more (5 stars). Orders on time, restocks, upgrades and good reviews raise it; late or dropped orders, bad reviews and break-ins lower it.
 - **Prices:** set a business's prices **low**, **normal** or **high** on its page. Low makes 15% less but customers like it (+0.1 star every day). High makes 20% more, and customers grumble (-0.1 star every day).
 - **A manager:** hire one on the business's page. They restock it themselves whenever its stock runs out. Their wage is about a quarter of the place's basic income, and grows with its upgrades. Let them go any time.
@@ -140,6 +142,17 @@ The **Underworld** app is organized crime as an income. It's built on what the g
 - **Be quiet:** walk. Running, jumping and heavy things make noise. Somebody may be asleep in there, and when they wake up they hide and call the police, or they come for you. An empty house doesn't stay empty for long: headlights outside mean half a minute. Rain covers some of the noise.
 - **The money** you find is yours at once. For the rest a fence pays 35% of what it's worth new; he waits at a garage near you.
 - It's never a home of yours, and a house you've been in is no use for five days. Nothing is really gone from it either: the next time you see it, everything is back.
+
+### Clean-Up
+
+**Clean-Up** in the Underworld app is Renata's business: somebody had a night nobody should hear about, and the owner is on the way home.
+
+- **Ask Renata for Work** lists up to three houses near you. Take one, drive there and go in by the front door, at any hour. The clock starts when you're inside, and a bigger mess gets you more time.
+- **Sweep up, pick up, bag it:** look at a spot and press **E** / **D-pad right**. Every few spots fill a bag. Take the bags with you and out by the front door.
+- **The pay** depends on the house and is dirty money. Spotless pays in full, half done hardly anything. Each clean job builds Renata's trust, and more trust means more pay.
+- **Something valuable** may lie in between. Leave it for them to find, or put it in your pocket: they may notice.
+- **Be gone in time.** When the car pulls up you have a few seconds. Whoever is still there when the door opens has the police to deal with.
+- One house a day, never one of yours. It goes with the burglary switch in `config.ini` (`break_ins`).
 
 ### Getting caught
 
@@ -305,6 +318,7 @@ Everything else happens in the world, with no menu. Look at something and its na
 In Real Estate > **Settings**, **Button Prompts** changes how they look: **Like the Game**, **Like the Game, With Names** (the name of the thing stays on the screen), or **In a Bar** as before 1.27, with E held for the second action. **Prompts Fade Away** takes them off the screen after a few seconds; the buttons still work. In Russian, Arabic and Chinese the bar shows always, because the game's own letters don't have theirs. Without VISE it's the bar too.
 
 - **Your keys:** the real doors of a home you own unlock as you come near and lock again when you've gone, so you walk in and out through the front door like the owner: no kicking it in, and no police. The gates on your land unlock too, and the wide ones open for your car as you drive up and shut behind you.
+- **The last owner is gone for good:** the cars, trailers and boats they left on your land are taken away while you look elsewhere, and whoever still stands about there leaves. A vehicle you've driven stays. Would you rather keep theirs? Set `clear_cars = no` in `config.ini`.
 - **On the map:** homes, garages and businesses, yours and the ones for sale, have their own icons, and each marker carries the place's name ("(for sale)" if it isn't yours). With VISE 0.9.8 the map key also has a **Vice Living** section with everything you own.
 - **Guards and police:** near a home or garage you own, or a home you're looking at, private security leaves you alone. At a home you own they work for you, and go after whoever attacks you. A wanted level you get just for being at a home, garage or business of yours is cleared; one you bring along, or earn there by shooting or hurting someone, stays. `guards_leave_you=0` in `ViceLiving\homes.ini` turns both off (with the game closed).
 - **For Sale signs:** a home you can buy has a sign out front, where there's open ground for one. **E** tells you what it is and what it costs. Hold **R**, and once more to be sure, and the home is yours. `sale_signs=0` in `ViceLiving\homes.ini` takes the signs away.
@@ -326,7 +340,7 @@ In Real Estate > **Settings**, **Button Prompts** changes how they look: **Like 
 - **Arcade machines:** the same: E switches one on or off, R changes the game.
 - **Life at home:** the home's own things work too. Look at one and press **E**: a **fridge** for a drink (heals a quarter; hold at the house's own fridge for a snack, which heals all of it), a **stove** to cook a meal (heals all of it), a **sink** to wash up, a **shower** or **bath** to wash off blood and dirt, **gym equipment** (treadmill, weight bench, exercise bike, dumbbells) to work out and get your stamina back. A **coffee machine** makes you a cup, which wakes you up a little. You see it all happen, with the game's own movements; where the game has none that fit, the screen goes dark for a moment. **E** stops it early. `gestures=0` in `ViceLiving\homes.ini` leaves out reaching for lamps, the safe and the wardrobe. A **mirror** turns the camera round so you can see yourself for 15 seconds (**E** again, or walking off, puts it back sooner). A fridge, stove, sink, shower, bath or mirror you buy in the Furniture app works the same way; holding the button moves it.
 - **Go Home:** the first thing in Real Estate when you own a home: one press takes you there. With several homes you choose which.
-- **Fixer-uppers:** every job puts its tool out in the room: a broom to sweep, a mop bucket, a toolbox, a drill, a spray bottle or a cleaning trolley. Use the tool to do the job. Each finished job leaves the home in better shape.
+- **Fixer-uppers:** every job puts its tool out in the room: a broom to sweep, a mop bucket, a toolbox, a drill, a spray bottle or a cleaning trolley. Use the tool to do the job, at a wall, window or counter near it. Each finished job leaves the home in better shape.
 
 The button does nothing while LB or RB is held, while the phone is out, or while Kerosene's, ViceMenu's or Character Creator's menu is open. So their button combinations never trigger it.
 
@@ -379,6 +393,16 @@ The one you aren't playing can live with you. On a home's page in Real Estate, a
 - **You two talk:** a word when you come home, a greeting, a "Mornin'", something on the sofa. These are lines the game itself has for the two of them, with its own subtitles. Real Estate → Settings → **Voices at Home** turns them off.
 - They wear what the game has them in. When the game itself puts your partner beside you, or during a mission, ours stays away: there's never two of them.
 
+### How you two get on
+
+Whoever lives with you has feelings about it: **Distant**, **Cool**, **Fine**, **Very Close** or **Inseparable**. You see it on the home's page in Real Estate, under **You and Lucia** (or Jason), with what moved it lately.
+
+- **What helps:** talking, a hug, sitting on the sofa together, cooking, a party, going out, a night in the same bed, a present. Each counts most the first time in a day.
+- **What doesn't:** the police at your door, hurting them, leaving them waiting, and days without you. It goes down slowly, and they never move out because of it.
+- **An evening together:** ask for dinner at home, or for a night out at a restaurant, bar or club you own. They ask you too, now and then. Be there between 18:00 and 23:00. For dinner, get something from the stove or fridge, sit down and talk. For a night out, take them along and stay a while.
+- **What it changes:** when you're close they greet you warmly and leave a small present in your storage now and then, and two who are inseparable kiss as well as hug. When you're distant there are no hugs for a while.
+- **Feelings: Off** in Real Estate → Settings leaves everything as it was before 1.29.
+
 ## Needs
 
 Jason and Lucia each have four needs. Only those of the lead you're playing fall. From full to empty takes this many hours of game time:
@@ -390,7 +414,7 @@ Jason and Lucia each have four needs. Only those of the lead you're playing fall
 | Hygiene | 48 hours | a shower or a bath, a little at the sink |
 | Fun | 48 hours | a workout, sitting down, a bath, your pets, a party |
 
-The prompt shows where you stand, like "Fridge (Food 15%)". Nothing bad happens when a need runs low; you only get a message now and then. With all four well filled (70% on average) you feel great, and deliveries for your businesses pay 10% more.
+The prompt shows where you stand, like "Fridge (Food 15%)". Outside Hard mode nothing bad happens when a need runs low; you only get a message now and then. With all four well filled (70% on average) you feel great, and deliveries for your businesses pay 10% more.
 
 ### Skills
 
@@ -401,13 +425,30 @@ Jason and Lucia each get better at what they do. **Needs and Skills** in Real Es
 | Cooking | cook at a stove | food lasts 8% longer |
 | Fitness | work out at home | sleep lasts 8% longer |
 | Handiness | repair a home, or a project car yourself | parts for project cars cost 5% less, and repairs go quicker |
-| People | chat with your neighbor, throw a party, bring customers their orders | shifts pay 2% more |
+| People | chat with your neighbor, throw a party, bring customers their orders, work the counter | shifts pay 2% more |
 
 To turn both off, press **Turn Needs and Skills Off** on that page.
+
+### Needs in Hard mode
+
+In Relaxed and Normal, an empty need only means you miss a bonus. In **Hard**, a need under 15% costs you something until you see to it:
+
+| Need | While it's nearly empty |
+|---|---|
+| Food | your stamina comes back slowly |
+| Sleep | your stamina comes back very slowly |
+| Hygiene | customers pay you 10% less, and nobody hugs you |
+| Fun | you learn half as fast |
+
+It never happens during a mission, and it's over the moment the need is met.
 
 ## Parties
 
 While you're in a home you own, its page in Real Estate has **Throw a party** for $250. Up to five guests come in, find a place in the room and dance, drink or chat for about six minutes. **Send everyone home** ends it early, and so does leaving. If nobody can come, you get the money back.
+
+### Card Night
+
+On a home's page, **Card Night** asks a few friends over for Five Card Draw. Choose what everybody brings: $100, $500 or $2,000. They sit down where you have chairs or a sofa, and you play on the phone: bet, pick the cards you want to change, bet again. Each of them plays in their own way. What's yours at the end goes back into BuckMe, and leaving the house ends the night. Once a day, with the game's money only.
 
 ## Pets
 
@@ -512,10 +553,10 @@ A free camera over the home you're in, as in The Sims, and over the land around 
 - **Outside:** the land around a house goes with it: 40 m around a mansion, 14 m around a house or cabin, 8 m around a trailer. Swap the loungers on the terrace, put a grill in the garden, take the old mattress away. What the shop sells can be moved out there; a hedge, a lamp post or the pool can't.
 - **Buy:** D-pad right (F) opens the whole furniture catalogue here, as The Sims' buy mode, with a photo of each piece and your cash and BuckMe. The piece you choose appears at the crosshair, the real thing, and follows it as anything you hold (room check, snapping, turning). Left / Right change the piece, Up / Down the category, Y / Tab sorts (by name, cheapest first, dearest first), A / Enter pays and puts it there, then shows the same piece again to place another. B / Esc closes the catalogue; nothing is paid for what you didn't place.
 - **Copy:** point at any piece, yours or the house's, and press R3 (G): Buy opens on that same piece, to place another.
-- **Tidy up:** many homes come lived-in, with clothes and shoes on the floor, litter, party leftovers or drugs lying about. That mess is part of the house itself and can't be picked up. T (View on a controller) clears it away, and it stays gone every time you come back. Press it again to bring it back. The help line shows the key only in a home that has mess to clear (11 of the game's home designs). A few small things the house keeps with its furniture stay.
+- **Tidy up:** many homes come lived-in, with clothes and shoes on the floor, litter, party leftovers or drugs lying about. T (View on a controller) clears all of it away, and it stays gone every time you come back. Press it again to bring it back. Or point at what you don't want: bottles, cups and shoes can be moved and stored one by one, litter is cleared away, and clothes that are one piece for the whole room (**The mess in this room**) go in one press of Delete / X. Undo brings them back. The help line shows the key only in a home that has mess to clear (11 of the game's home designs). A few small things the house keeps with its furniture stay.
 - **Other keyboards:** the letter keys work by where they sit on the keyboard. On a French AZERTY keyboard you fly with ZQSD, go down with A and turn with W X, and the help line names your keys.
 - **Color:** D-pad left (V) steps what you hold or point at through the game's own colors for that piece: often white, grays, black, creams and browns. It's saved with the piece. On one of the house's own things, a copy in its place becomes yours, in the next color.
-- **The house's own furniture works too**, as long as the game made it a separate object; walls and built-in pieces can't be moved. A moved house item is hidden where it stood and a copy goes where you put it. Hidden items are found and hidden again whenever the game reloads the house.
+- **The house's own furniture works too**, also its pictures, rugs and cabinets that the shop knows. What can't be moved, a kitchen for example, says **Built in**. A moved house item is hidden where it stood and a copy goes where you put it. Hidden items are found and hidden again whenever the game reloads the house.
 - **Only where it fits:** what you hold goes where it has room, indoors in this home. It slides up to 60 cm clear of walls, glass and other furniture. Where it can't fit, it stays where it last fit and the line at the bottom says "No room there". Rugs can go anywhere. It also keeps clear of where you come in, the safe and a fixer-upper's tools.
 - **Hanging things:** point a painting or frame at a wall and it hangs flat on it, slid up to 30 cm along it to where it fits. Glass, doorways, pillars, cupboards and other frames are refused, and the line at the bottom says why. Z X / LB RB turn it round.
 - **Neat against walls:** a piece held within 25 cm of a wall, and nearly square to it, turns square and sits flush against it. Hold Ctrl to place it freely.

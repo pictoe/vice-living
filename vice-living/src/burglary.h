@@ -2,6 +2,7 @@
 #pragma once
 #include "kerosene.h"
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -9,8 +10,12 @@ namespace burglary {
 struct Offer { Vector3 at{}; float radius = 2.f; int nr = 0; std::string label, tap; };
 bool inside();                                   // you're in somebody's house: only what's here counts as a prompt
 std::vector<Offer> offers(const Vector3& me);    // the door you picked, and in the house whatever is within reach
+std::string marked();                            // the house you picked: no clean-up there
 void use(int nr);
 bool isThem(const Entity& e);
+// For cleaner.cpp (v1.29): one movement at TO, HALF once that share of it is over (false: broken off, nothing done); and the clip for picking up what lies UP m above the floor
+bool move(const char* dict, float seconds, float speed, const Vector3& to, float share, const std::function<void()>& half);
+const char* grab(float up, bool bag);
 int64_t loot();                                  // what the fence pays for what you still have
 int64_t sold();                                  // ... and it's his now
 void seized();                                   // the police have it

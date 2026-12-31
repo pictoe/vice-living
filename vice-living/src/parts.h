@@ -7,6 +7,7 @@
 namespace parts {
 void run(const char* name, void (*fn)(double), double now);                      // one turn of a part, every frame
 void job(const std::string& label, const std::function<void()>& fn);              // one job of the worker fiber
+void aside(const char* what, const std::function<void()>& fn);                    // (v1.29) the same guard for a fiber of its own
 // The furniture, safes and tools we put into the world, on disk: after a reload of the mods nobody would know them any more,
 // and each would be made a second time inside the first. made() notes one, clearMade() takes away those of before the reload.
 // hid: somebody of the game's we hid while you're home, shown again instead.
@@ -26,6 +27,7 @@ inline std::shared_ptr<void> counted(std::atomic<int>& n) { ++n; return {static_
 void watchWorld(double now);
 void gone();  // the file is unloaded (a reload): nothing of ours may be called any more
 bool settled();
+bool hidden();   // the screen is dark or the player is being swapped, this moment (v1.29)
 // What to do when the part of that name has faulted, so that it doesn't rest with the player frozen or a camera of ours on.
 void letGo(const char* name, void (*fn)());
 }  // namespace parts

@@ -23,7 +23,7 @@ bool theirs(std::wstring name) {
     for (wchar_t& c : name) c = wchar_t(towlower(c));
     const size_t dot = name.find_last_of(L'.');
     if (dot == std::wstring::npos || (name.substr(dot) != L".ini" && name.substr(dot) != L".txt")) return false;
-    for (const wchar_t* n : {L"clothes.txt", L"clothes-street.txt", L"stores.txt", L"built-in.txt", L"acts.txt", L"lamps.txt", L"salon.txt", L"looks.txt", L"interiors.txt", L"furniture.txt", L"garages.txt", L"homes.txt", L"living.txt", L"hideouts.txt", L"locations.txt", L"mess-sets.txt", L"motels.txt",
+    for (const wchar_t* n : {L"clothes.txt", L"clothes-street.txt", L"stores.txt", L"built-in.txt", L"acts.txt", L"lamps.txt", L"salon.txt", L"looks.txt", L"interiors.txt", L"furniture.txt", L"garages.txt", L"homes.txt", L"living.txt", L"hideouts.txt", L"counters.txt", L"locations.txt", L"mess-sets.txt", L"motels.txt",
                              L"objects.txt", L"peds.txt", L"pets.txt", L"vehicle-parts.txt", L"vehicles.txt", L"install-report.txt", L"setscan.txt", L"command.txt", L"no-backup.txt", L"own-pictures.txt", L"vi-homes.txt", L"backup.ini"})
         if (name == n) return false;
     return true;
