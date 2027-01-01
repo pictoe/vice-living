@@ -76,7 +76,8 @@
         <p>
           Front marks the arrival side of the lot (negative Y). Plan resets the front to the bottom. The Front
           and Back buttons face the building from each side. Start with New or open a lot design from designs
-          or designs-ready. Switch to Ground to hide the upper floor. Upper hides the roof. Heights use a
+          or designs-ready. Switch to Ground to hide the upper floor. Upper hides the roof. Copy uses the
+          highest full-height wall or door and the main slab underside. Without a matching support it uses
           <span id="spacing">3.1 m</span> floor spacing. The first room starts at the center of an empty lot.
         </p>
         <p>
@@ -276,14 +277,33 @@
           ><select id="depth"></select>
         </div>
         <button class="wide" id="room">+ Add room</button>
-        <div class="row"><button id="clone">Copy floor up</button></div>
+        <h3>Copy a floor</h3>
+        <select id="copyMode" aria-label="What to copy">
+          <option value="exact">Exact copy · replace destination</option>
+          <option value="all">Merge all pieces</option>
+          <option value="shell">Structure only</option>
+          <option value="tiles">Floor slabs only</option>
+        </select>
+        <label><input type="checkbox" id="fitWalls" checked /> Match wall tops</label>
+        <label id="replaceLabel"
+          ><input id="replaceDeck" type="checkbox" /> Replace destination dark slabs</label
+        >
+        <button class="wide" id="clone">Ground → Upper</button>
+        <button class="wide" id="toRoof">Upper → Roof</button>
+        <small id="copyNote"></small>
       </details>
+      <h3>Upper floor</h3>
+      <button class="wide" id="alignUpper">Align Upper to walls</button>
+      <button class="wide" id="alignRoof">Align Roof to walls</button>
+      <label><input type="checkbox" id="lowerRoof" /> Lower roof by one story</label>
+      <button class="wide" id="removeUpper" style="color: #ffd37a">Remove upper floor</button>
+      <small id="removeHint"></small>
       <h3>Export settings</h3>
       <label><input id="cleanSlabs" type="checkbox" checked /> Clean up dark floor slabs</label>
       <p id="cleanInfo" aria-live="polite" style="color: #a0f4ce"></p>
       <small
-        >Removes duplicates and covered filler. Splits oversized slabs where standard tiles fit exactly. Only
-        affects exported copies.</small
+        >Removes duplicates and covered filler. Splits oversized slabs where standard tiles fit exactly. Exact
+        copies keep original slabs until export.</small
       >
       <h3>Lot clearance</h3>
       <p id="levels"></p>

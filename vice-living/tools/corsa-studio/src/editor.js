@@ -416,9 +416,32 @@ function loop() {
   }
 }
 loop()
+// Measure the main deck by footprint so a recessed filler cannot set the entire story height.
+function deckBottom(items) {
+  const areas = new Map()
+  for (const p of items)
+    if (darkSlab(p)) {
+      const z = Math.round(mid(p)[2] * 1000) / 1000
+      const [w, l] = dims(p)
+      areas.set(z, (areas.get(z) || 0) + w * l)
+    }
+  return [...areas].sort((a, b) => b[1] - a[1])[0]?.[0]
+}
+let bases = [0, 3.1, 6.2]
+const levelBase = (n) => bases[n] ?? n * 3.1
+function storyAt(z, levels = bases) {
+  if (z < Math.min(3.1, levels[1]) - 0.025) return 0
+  if (z < Math.min(6.2, levels[2]) - 0.025) return 1
+  return Math.max(2, Math.floor((z + 0.025) / 3.1))
+}
 const lvl = () => +$('level').value,
-  base = () => Math.max(0, lvl()) * 3.1,
-  story = (p) => Math.max(0, Math.floor((mid(p)[2] + 0.025) / 3.1)),
+  base = () => levelBase(Math.max(0, lvl())),
+  story = (p, levels = bases) => {
+    // Recessed posts and parapets can start below the deck. Use a point
+    // inside their body for level membership, without changing coordinates.
+    const inset = wall(p) || kind(p) === 'Columns' || isDoor(p) ? Math.min(0.6, dims(p)[2] / 2) : 0
+    return storyAt(mid(p)[2] + inset, levels)
+  },
   active = () => D.pieces[sel],
   slab = (p) => PIECES.get(p.m)?.k === 'Floors'
 function fit(focus = false, side = 0) {
@@ -721,6 +744,8 @@ function outline() {
   draw()
 }
 function rebuild() {
+  const slabs = D.pieces.filter(darkSlab)
+  bases = [0, 3.1, 6.2].map((z) => deckBottom(slabs.filter((p) => Math.abs(mid(p)[2] - z) <= 1.1)) ?? z)
   doorMarks.clear()
   refreshGrid()
   slabLines.clear()
@@ -799,6 +824,12 @@ function rebuild() {
     ['Ground', 'Upper', 'Roof+']
       .map((name, n) => name + ' ' + floors.filter((p) => Math.min(2, story(p)) === n).length)
       .join(' · ')
+  copySummary()
+  const upperCount = D.pieces.filter((p) => story(p) === 1).length
+  $('removeUpper').disabled = !upperCount
+  $('removeHint').textContent = upperCount
+    ? upperCount + ' pieces on Upper by base height. Ctrl+Z restores them.'
+    : 'No pieces on Upper.'
   $('raised').disabled = !footing().length
   exportPlan()
   D.pieces.forEach((p, i) => {
@@ -995,6 +1026,7 @@ function load(d, reset = true) {
   $('lot').value = D.plan
   syncTitles()
   if (reset) {
+    $('replaceDeck').checked = false
     history = []
     future = []
     changed = false
@@ -1046,7 +1078,7 @@ function height(x, y, level = base(), skip = null) {
   for (let p of D.pieces)
     if (p !== skip && slab(p)) {
       let [a, b, c] = mid(p)
-      if (Math.abs(c - level) > 0.18) continue
+      if (Math.abs(c - level) > 0.6) continue
       let [w, l, h] = dims(p),
         [u, v] = axes(p.h),
         d = [x - a, y - b]
@@ -1116,7 +1148,7 @@ function align(p, x, y, z, free = false, prior = null, placing = false) {
     }
     if (darkSlab(p) && darkSlab(q)) {
       // Match bases within this storey, including manually elevated decks.
-      if (Math.abs(c - z) > 0.22 || story(q) !== Math.max(0, Math.floor((z + 0.025) / 3.1))) continue
+      if (Math.abs(c - z) > 0.22 || story(q) !== storyAt(z)) continue
       const qa = axes(q.h),
         delta = [x - a, y - b],
         quarter = Math.PI / 2
@@ -1413,7 +1445,7 @@ $('lower').onclick = () => lift(-1)
 $('floorDrop').onclick = () =>
   update((p) => {
     let [x, y] = mid(p),
-      level = lvl() < 0 ? story(p) * 3.1 : base()
+      level = lvl() < 0 ? levelBase(story(p)) : base()
     move(p, x, y, slab(p) ? level : height(x, y, level, p))
   })
 function moveCamera(s) {
@@ -1702,7 +1734,7 @@ canvas.addEventListener(
       canvas.setPointerCapture(e.pointerId)
       drag.start = mid(D.pieces[i])
       drag.startH = D.pieces[i].h
-      drag.level = story(D.pieces[i]) * 3.1
+      drag.level = levelBase(story(D.pieces[i]))
       drag.grounded =
         Math.abs(drag.start[2] - height(drag.start[0], drag.start[1], drag.level, D.pieces[i])) < 0.025
       select(i)
@@ -1797,7 +1829,7 @@ function dropPosition(o, e) {
     q = D.pieces[i],
     lev = base(),
     building = o.d === 'Building'
-  if (q && lvl() < 0) lev = story(q) * 3.1
+  if (q && lvl() < 0) lev = levelBase(story(q))
   const same = q && (lvl() < 0 || story(q) === lvl())
   if (same && slab(q)) lev = mid(q)[2]
   let supported = same && !building && ['Tables', 'Storage'].includes(PIECES.get(q.m)?.d) && dims(o)[2] < 1.4
@@ -1896,25 +1928,200 @@ function room() {
   rebuild()
   msg('Room added · ' + (D.pieces.length - start) + ' pieces')
 }
-function cloneFloor() {
-  let n = Math.max(0, lvl()),
-    a = D.pieces.filter((p) => story(p) === n)
-  if (!a.length || n > 1) return msg('Choose Ground or Upper with placed objects.')
+function removeUpper() {
+  const upper = D.pieces.filter((p) => story(p) === 1)
+  if (!upper.length) return
+  const lower = $('lowerRoof').checked
+  const roof = lower ? D.pieces.filter((p) => story(p) >= 2) : []
+  remember()
+  D.pieces = D.pieces.filter((p) => story(p) !== 1)
+  for (const p of roof) p.at[2] -= 3.1
+  sel = -1
+  $('level').value = -1
+  $('lowerRoof').checked = false
+  rebuild()
+  msg(
+    'Removed ' +
+      upper.length +
+      ' upper pieces' +
+      (roof.length ? ' · Lowered ' + roof.length + ' roof pieces' : '') +
+      ' · Ctrl+Z to undo',
+  )
+}
+function supportTop(source) {
+  const supports = source.filter((p) => (wall(p) || isDoor(p)) && dims(p)[2] >= 2)
+  if (supports.length)
+    return Math.round(Math.max(...supports.map((p) => mid(p)[2] + dims(p)[2])) * 1000) / 1000
+}
+function prepareDeck(items) {
+  return $('cleanSlabs').checked ? cleanSlabs(items, PIECES).pieces : items
+}
+function shiftPiece(p, rise, plane) {
+  // Level small slab seams while retaining intentionally stepped platforms.
+  const offset = darkSlab(p) && plane != null ? mid(p)[2] - plane : 0
+  p.at[2] += rise - (Math.abs(offset) <= 0.01 ? offset : 0)
+}
+function alignDeck(n) {
+  const previous = D.pieces.filter((p) => story(p) === n - 1)
+  const target = D.pieces.filter((p) => story(p) === n)
+  const top = supportTop(previous)
+  const items = prepareDeck(target)
+  const bottom = deckBottom(items)
+  if (top == null || bottom == null) return msg('Need dark slabs and full-height walls or doors below.')
+  const delta = top - bottom
+  if (Math.abs(delta) < 0.0005) return msg('Main slabs already sit on the wall tops.')
+  if (Math.abs(top - n * 3.1) > 1.1) return msg('Wall top outside this level. Check wall heights.')
+  const name = n === 1 ? 'Upper' : 'Roof'
   if (
-    D.pieces.some((p) => story(p) === n + 1) &&
-    !confirm('The next floor already contains objects. Add copies there too?')
+    !confirm(
+      'Move all ' +
+        name +
+        ' pieces ' +
+        (delta > 0 ? 'up ' : 'down ') +
+        lengthText(Math.abs(delta), 3) +
+        '? Other levels stay in place.' +
+        ($('cleanSlabs').checked ? ' Slab cleanup applies to this level.' : ''),
+    )
   )
     return
   remember()
-  for (let p of a) {
-    let q = structuredClone(p)
-    q.at[2] += 3.1
-    D.pieces.push(q)
+  D.pieces = D.pieces.filter((p) => story(p) !== n)
+  for (const p of items) shiftPiece(p, delta, bottom)
+  D.pieces.push(...items)
+  sel = -1
+  $('level').value = n
+  rebuild()
+  msg(name + ' aligned · Ctrl+Z to undo')
+}
+function copyPlan(n) {
+  const source = D.pieces.filter((p) => story(p) === n)
+  const mode = $('copyMode').value
+  let items = source.filter(
+    (p) =>
+      mode === 'exact' ||
+      mode === 'all' ||
+      (mode === 'tiles' ? darkSlab(p) : PIECES.get(p.m)?.d === 'Building'),
+  )
+  if ($('fitWalls').checked) {
+    const top = supportTop(source)
+    if (top != null && items.some(darkSlab)) {
+      if (Math.abs(top - (n + 1) * 3.1) > 1.1)
+        return { items: [], rise: 0, error: 'Wall top outside destination level' }
+      if (mode !== 'exact') items = prepareDeck(items)
+      const plane = deckBottom(items)
+      return { items, rise: top - plane, plane }
+    }
   }
+  return { items, rise: 3.1 }
+}
+function copySummary() {
+  $('replaceLabel').style.display = $('copyMode').value === 'exact' ? 'none' : ''
+  const plans = [copyPlan(0), copyPlan(1)]
+  $('clone').disabled = !plans[0].items.length
+  $('toRoof').disabled = !plans[1].items.length
+  $('copyNote').textContent = plans
+    .map(
+      ({ items, rise, error }, n) =>
+        error ||
+        (n ? 'Upper' : 'Ground') +
+          ' · ' +
+          items.length +
+          ' pieces' +
+          (items.length ? ' up ' + lengthText(rise, 2) : ''),
+    )
+    .join(' / ')
+}
+$('copyMode').onchange = $('fitWalls').onchange = copySummary
+function cloneFloor(n) {
+  const { items, rise, plane } = copyPlan(n)
+  const levels = [...bases]
+  const bottom = deckBottom(items)
+  if (bottom != null) levels[n + 1] = bottom + rise
+  const dest = n ? 'Roof' : 'Upper'
+  const existing = D.pieces.filter((p) => story(p) === n + 1)
+  if ($('copyMode').value === 'exact') {
+    if (!items.length) return
+    if (D.pieces.length - existing.length + items.length + D.rest.length > 3500)
+      return msg('Copy exceeds the 3,500 piece limit.')
+    const copies = structuredClone(items)
+    for (const p of copies) p.at[2] += rise
+    const warning = existing.length
+      ? 'Replace ALL ' +
+        existing.length +
+        ' pieces on ' +
+        dest +
+        ' (including furniture) with ' +
+        copies.length +
+        ' copies?'
+      : 'Copy ' + copies.length + ' pieces to ' + dest + '?'
+    const roof = n === 0 && D.pieces.some((p) => story(p) >= 2)
+    if (
+      (existing.length || roof) &&
+      !confirm(
+        warning +
+          (roof ? ' The roof stays in place. Check its height after copying.' : '') +
+          ' Ctrl+Z undoes this copy.',
+      )
+    )
+      return
+    remember()
+    const remove = new Set(existing)
+    D.pieces = D.pieces.filter((p) => !remove.has(p))
+    D.pieces.push(...copies)
+    $('level').value = n + 1
+    sel = -1
+    rebuild()
+    msg('Copied all ' + copies.length + ' pieces to ' + dest + ' · Ctrl+Z to undo')
+    return
+  }
+  const replaced = new Set($('replaceDeck').checked && items.some(darkSlab) ? existing.filter(darkSlab) : [])
+  const keep = existing.filter((p) => !replaced.has(p))
+  const decks = keep.filter(darkSlab).map((p) => ({ ...wallBody(p), z: 0, h: 1 }))
+  const queue = []
+  const key = (p) => [p.m, ...p.at.map((v) => v.toFixed(3)), p.h.toFixed(4), p.size].join('|')
+  const seen = new Set(keep.map(key))
+  for (const p of items) {
+    const q = structuredClone(p)
+    shiftPiece(q, rise, plane)
+    if (story(q, levels) !== n + 1 || seen.has(key(q))) continue
+    if (darkSlab(q)) {
+      const box = { ...wallBody(q), z: 0, h: 1 }
+      if (decks.some((t) => crosses(box, t, 0.002))) continue
+      decks.push(box)
+    }
+    seen.add(key(q))
+    queue.push(q)
+  }
+  const skipped = items.length - queue.length
+  if (!queue.length) return msg('No new pieces. ' + dest + ' already covers these positions.')
+  const warning =
+    (replaced.size ? ' Replace ' + replaced.size + ' existing dark slabs.' : ' Existing pieces will stay.') +
+    (skipped
+      ? ' Skip ' +
+        skipped +
+        ' conflicting or out-of-level pieces. Overlapping slabs are skipped whole, which can leave gaps.'
+      : '')
+  const roof = D.pieces.filter((p) => darkSlab(p) && story(p) === 2)
+  const roofConflict =
+    n === 0 &&
+    roof.length &&
+    queue.some((p) => wall(p) && mid(p)[2] + dims(p)[2] > Math.min(...roof.map((r) => mid(r)[2])) + 0.01)
+  const note = roofConflict
+    ? ' Some copied walls extend above the current roof base. The roof will not move.'
+    : ''
+  if (
+    (existing.length || skipped || roofConflict) &&
+    !confirm('Add ' + queue.length + ' pieces to ' + dest + '?' + warning + note)
+  )
+    return
+  remember()
+  D.pieces = D.pieces.filter((p) => !replaced.has(p))
+  $('replaceDeck').checked = false
+  D.pieces.push(...queue)
   $('level').value = n + 1
   sel = -1
   rebuild()
-  msg(a.length + ' pieces copied up ' + lengthText(3.1))
+  msg('Added ' + queue.length + ' pieces to ' + dest + ' · Ctrl+Z to undo')
 }
 const byID = new Map(rows.map((o) => [o.m.toLowerCase(), o]))
 async function parseModels(records) {
@@ -2301,7 +2508,10 @@ function exportPlan() {
   $('cleanInfo').textContent = notes.join(' · ')
   return plan
 }
-$('cleanSlabs').onchange = exportPlan
+$('cleanSlabs').onchange = () => {
+  exportPlan()
+  copySummary()
+}
 async function saveAs(body, suggested, copy = false) {
   const source = D,
     original = designText(),
@@ -2435,7 +2645,11 @@ let actions = {
   turn: () => turn(90),
   del,
   room,
-  clone: cloneFloor,
+  clone: () => cloneFloor(0),
+  toRoof: () => cloneFloor(1),
+  alignUpper: () => alignDeck(1),
+  alignRoof: () => alignDeck(2),
+  removeUpper,
   guide: () => ($('help').hidden = false),
   close: () => ($('help').hidden = true),
   demo: () => {

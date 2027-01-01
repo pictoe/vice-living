@@ -74,6 +74,51 @@ def check(browser):
     assert export().count("piece|") == 3
     page.check("#cleanSlabs")
     assert export() == cleaned
+    # A 3.15 m panel on a raised deck needs a 3.25 m rise, even with a lower edge tile.
+    tall = (
+        "name = Tall walls\nplan = lot24\nclear = 0\n"
+        "piece|prop_am_code_block_5x5|Floor|0|0|0.100|0|0|1\n"
+        "piece|prop_am_code_block_1x1|Edge|3|0|0.095|0|0|1\n"
+        "piece|mint_bk04_penthouse_sliding_door_04|Glass|0|0|0.200|0|0|1.071465\n"
+    )
+    page.set_input_files("#file", {"name": "Tall.txt", "mimeType": "text/plain", "buffer": tall.encode()})
+    page.wait_for_function("document.querySelector('#items').length === 3")
+    page.click("#clone")
+    exact = export()
+    assert "|3.350|" in exact and "|3.345|" in exact and "|3.450|" in exact
+    page.click("#undo")
+    page.select_option("#copyMode", "all")
+    page.click("#clone")
+    fitted = export()
+    assert fitted.count("|3.350|") == 2 and "|3.450|" in fitted
+    page.click("#undo")
+    page.uncheck("#fitWalls")
+    page.click("#clone")
+    low = export()
+    assert "|3.200|" in low
+    page.click("#alignUpper")
+    assert export() == fitted
+    page.click("#undo")
+    assert export() == low
+    # A partial destination and recessed supports must not suppress source pieces.
+    layout = tall + (
+        "piece|mint_rt_pillar_low_01a|Post|1|0|-0.330|0|0|1.02\n"
+        "piece|prefab_sqr_concretewall_half|Wall|2|1|-0.306|1.5708|0|1\n"
+        "piece|prop_am_code_block_5x5|Platform|1|1|3.334|0|0|1.36\n"
+    )
+    page.set_input_files("#file", {"name": "Partial.txt", "mimeType": "text/plain", "buffer": layout.encode()})
+    page.wait_for_function("document.querySelector('#items').length === 6")
+    page.select_option("#copyMode", "exact")
+    page.check("#fitWalls")
+    original = export()
+    page.click("#clone")
+    result = export()
+    assert result.count("piece|") == 10 and "|2.920|" in result and "|2.944|" in result
+    page.click("#clone")
+    assert export() == result
+    page.click("#undo")
+    page.click("#undo")
+    assert export() == original
     assert not errors, errors
     assert not requests, requests
 

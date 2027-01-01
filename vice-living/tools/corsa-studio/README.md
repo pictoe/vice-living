@@ -21,6 +21,27 @@ is required to edit a layout.
    closing. Place the file in `ViceLiving/designs` and use
    **Rearrange House → Home Designs** on a matching empty lot.
 
+Exact copy replaces the entire destination level after confirmation
+when occupied. Save a backup first. Ground → Upper leaves the roof
+alone. Every piece moves vertically by the same amount. For an existing
+roof, check its clearance and use Align Roof to walls if needed.
+Ctrl+Z undoes a copy. Merge modes keep existing pieces and can skip
+overlaps. Export cleanup can still change slab layouts. Turn it off
+if you need the original slab records.
+
+With Match wall tops enabled, Ground → Upper uses the highest wall,
+panel or door at least 2 m tall and the dark slab height covering the
+most area. In merge modes, slabs within 1 cm of that height are leveled together.
+Other platforms keep their offsets. Without supports or dark slabs,
+copies use 3.1 m spacing. Check split levels and unusually tall walls.
+
+For an existing second story use Align Upper to walls, then Align Roof
+to walls if needed. Each moves a whole level, including furniture.
+Ctrl+Z undoes one operation. Slab cleanup applies to matched merges
+and aligned levels when enabled. Replace destination dark slabs removes
+all dark slabs on the target level. Leave it off to keep existing slabs
+and skip overlapping copies. Check for gaps before exporting.
+
 Measurements can be displayed in US or metric units. The file stores meters
 and a single uniform scale per object. Verify clearances, stairs and door
 movement in game. The support check uses catalog bounds.
