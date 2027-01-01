@@ -1,0 +1,221 @@
+# Vice Living home design
+name = Villa Corsa by Proper
+plan = lot24
+clear = 0
+floor = -10.01,-7.50,10.01,7.50
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|-7.500|-5.000|0.000|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|-7.500|-5.000|3.100|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|-7.500|0.000|0.000|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|-7.500|0.000|3.100|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|-7.500|0.000|6.200|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|-7.500|5.000|0.000|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|-7.500|5.000|3.100|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|-7.500|5.000|6.200|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|-2.500|-5.000|0.000|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|-2.500|-5.000|3.100|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|-2.500|0.000|0.000|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|-2.500|0.000|6.200|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|-2.500|5.000|0.000|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|-2.500|5.000|3.100|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|-2.500|5.000|6.200|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|2.500|-5.000|0.000|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|2.500|-5.000|3.100|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|2.500|0.000|0.000|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|2.500|0.000|3.100|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|2.500|0.000|6.200|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|2.500|5.000|0.000|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|2.500|5.000|3.100|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|2.500|5.000|6.200|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|7.500|-5.000|0.000|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|7.500|-5.000|3.100|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|7.500|0.000|0.000|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|7.500|0.000|3.100|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|7.500|0.000|6.200|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|7.500|5.000|0.000|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|7.500|5.000|3.100|0.0000|0
+piece|prop_am_code_block_5x5|Dark Floor Slab, 5 x 5 m|7.500|5.000|6.200|0.0000|0
+piece|td_resi_wall_windows_c_3f|Stucco Wall with Three Wide Windows, 9 m|-2.500|7.315|0.100|3.1416|0
+piece|td_resi_wall_windows_c_3f|Stucco Wall with Three Wide Windows, 9 m|8.500|7.315|0.100|3.1416|0
+piece|mint_doorframe_2m_02a|Dark Wood Doorframe, 2 m|0.000|7.400|0.100|0.0000|0
+piece|prop_am_door_glass_01a_l|Glass Door, Left|-0.970|7.395|0.100|0.0000|0
+piece|prop_am_door_glass_01a_r|Glass Door, Right|0.970|7.395|0.100|0.0000|0
+piece|mint_wall_slats_01f|Slatted Panel, 2 x 0.5 m|0.000|7.415|2.610|0.0000|0
+piece|prop_am_tilable_wood_01a|Wide Wood Trim, 3 m|-0.003|7.387|2.860|1.5708|0|0.66500
+piece|prop_am_tilable_wood_02a|Wood Trim, 3 m|0.000|7.413|3.026|1.5708|0|0.66500
+piece|td_resi_wall_windows_a_0f|Stucco Wall, 3 m|-9.235|5.830|0.100|-1.5708|0
+piece|td_resi_wall_windows_b_2f|Stucco Wall with Three Windows, 6 m|-9.210|2.830|0.100|-1.5708|0
+piece|mint_bk04_penthouse_sliding_door_03|Tall Glass Panel, 0.9 m|-9.920|-1.671|0.100|-1.5708|0|0.91000
+piece|td_resi_wall_windows_a_0f|Stucco Wall, 3 m|9.235|5.830|0.100|1.5708|0
+piece|td_resi_wall_windows_b_2f|Stucco Wall with Three Windows, 6 m|9.210|-0.170|0.100|1.5708|0
+piece|mint_bk04_penthouse_sliding_door_03|Tall Glass Panel, 0.9 m|9.920|-2.490|0.100|1.5708|0|0.91000
+piece|td_resi_wall_windows_a_0f|Stucco Wall, 3 m|9.235|-4.000|0.100|1.5708|0
+piece|mint_bk04_penthouse_sliding_door_02|Tall Glass Panel, 1 m|9.920|-7.430|0.100|1.5708|0
+piece|mint_bk04_penthouse_sliding_door_02|Tall Glass Panel, 1 m|9.920|-6.460|0.100|1.5708|0
+piece|mint_bk04_penthouse_sliding_door_01|Tall Glass Panel, 1.25 m|6.250|-7.440|0.100|0.0000|0
+piece|mint_bk04_penthouse_sliding_door_01|Tall Glass Panel, 1.25 m|7.500|-7.440|0.100|0.0000|0
+piece|mint_bk04_penthouse_sliding_door_01|Tall Glass Panel, 1.25 m|8.750|-7.440|0.100|0.0000|0
+piece|mint_bk04_penthouse_sliding_door_01|Tall Glass Panel, 1.25 m|10.000|-7.440|0.100|0.0000|0
+piece|td_resi_wall_windows_a_0f|Stucco Wall, 3 m|2.500|-6.735|0.100|0.0000|0
+piece|td_resi_wall_windows_a_0f|Stucco Wall, 3 m|-2.500|-6.735|0.100|0.0000|0
+piece|prop_am_bk04_marble_08a_0m972x3m01|Marble Panel, 0.97 m|-4.015|-7.430|0.100|1.5708|0
+piece|mint_doorframe_2m_02a|Dark Wood Doorframe, 2 m|0.000|-7.420|0.100|0.0000|0
+piece|prop_am_door_glass_01a_l|Glass Door, Left|-0.970|-7.425|0.100|0.0000|0
+piece|prop_am_door_glass_01a_r|Glass Door, Right|0.970|-7.425|0.100|0.0000|0
+piece|mint_wall_slats_01f|Slatted Panel, 2 x 0.5 m|0.000|-7.405|2.610|0.0000|0
+piece|prop_am_tilable_wood_01a|Wide Wood Trim, 3 m|-0.003|-7.433|2.860|1.5708|0|0.66500
+piece|prop_am_tilable_wood_02a|Wood Trim, 3 m|0.000|-7.407|3.026|1.5708|0|0.66500
+piece|mint_bk04_penthouse_sliding_door_01|Tall Glass Panel, 1.25 m|-8.750|-2.500|0.100|0.0000|0
+piece|mint_bk04_penthouse_sliding_door_01|Tall Glass Panel, 1.25 m|-7.500|-2.500|0.100|0.0000|0
+piece|mint_bk04_penthouse_sliding_door_01|Tall Glass Panel, 1.25 m|-6.250|-2.500|0.100|0.0000|0
+piece|mint_bk04_penthouse_sliding_door_01|Tall Glass Panel, 1.25 m|-5.000|-2.500|0.100|0.0000|0
+piece|td_resi_wall_windows_a_0f|Stucco Wall, 3 m|-5.685|-5.950|0.100|1.5708|0
+piece|mint_bk04_penthouse_sliding_door_02|Tall Glass Panel, 1 m|-5.000|-4.440|0.100|1.5708|0
+piece|mint_bk04_penthouse_sliding_door_02|Tall Glass Panel, 1 m|-5.000|-3.470|0.100|1.5708|0
+piece|mint_column_plaster_01a|Plaster Column|-9.550|-7.000|0.100|0.0000|0|1.07000
+piece|mint_column_plaster_01a|Plaster Column|-9.550|-3.000|0.100|0.0000|0|1.07000
+piece|td_resi_wall_windows_a_0f|Stucco Wall, 3 m|4.315|-5.850|0.100|1.5708|0
+piece|prop_am_tv_11a|Wisteria TV|5.075|-5.850|1.840|1.5708|0
+piece|prop_am_sofa_38e|Windward Sofa, White|8.700|-4.750|0.100|-1.5708|0
+piece|prop_am_table_coffee_27a|Amberjack Coffee Table, Cream and Charcoal|7.000|-5.120|0.100|0.0000|0
+piece|prop_am_light_floor_torchiere_04a|Conch Torchiere Floor Lamp, White|9.450|-2.095|0.100|0.0000|0
+piece|prop_am_art_sculpture_01a|Art sculpture, Black|3.665|-6.850|0.100|0.0000|0
+piece|mint_wall_slats_01b|Slatted Panel, 2 x 2.9 m|2.600|-7.320|1.540|0.0000|0
+piece|prop_am_pool_table_01a|Pool table|-7.250|1.150|0.100|1.5708|0
+piece|prop_am_pooltable_light_02a|Pool table light|-7.250|1.155|3.100|1.5708|0
+piece|mint_counter_tattoo_01a|Grouper Counter|-7.350|5.060|0.100|3.1416|0
+piece|prop_am_chair_stool_02a|Indigo Stool, Charcoal and Beige|-8.250|4.550|0.100|0.0000|0
+piece|prop_am_chair_stool_02a|Indigo Stool, Charcoal and Beige|-7.350|4.550|0.100|0.0000|0
+piece|prop_am_chair_stool_02a|Indigo Stool, Charcoal and Beige|-6.450|4.550|0.100|0.0000|0
+piece|prop_am_fridge_half_01b|Bonefish Fridge, Charcoal (2)|-9.205|7.190|0.100|0.0000|0
+piece|mint_bk04_tree_01|Tree|-4.046|5.874|0.100|0.0000|0|0.80000
+piece|prop_am_table_dining_08a|Cardinal Dining Table|1.700|3.920|0.100|1.5708|0
+piece|prop_am_chair_wicker_01b|Cocoplum Wicker Patio Chair, White|1.090|2.920|0.100|-1.5708|0
+piece|prop_am_chair_wicker_01b|Cocoplum Wicker Patio Chair, White|2.310|2.920|0.100|1.5708|0
+piece|prop_am_chair_wicker_01b|Cocoplum Wicker Patio Chair, White|1.090|3.920|0.100|-1.5708|0
+piece|prop_am_chair_wicker_01b|Cocoplum Wicker Patio Chair, White|2.310|3.920|0.100|1.5708|0
+piece|prop_am_chair_wicker_01b|Cocoplum Wicker Patio Chair, White|1.090|4.920|0.100|-1.5708|0
+piece|prop_am_chair_wicker_01b|Cocoplum Wicker Patio Chair, White|2.310|4.920|0.100|1.5708|0
+piece|prop_am_light_chandelier_01a|Grouper Chandelier Ceiling Light, White|1.700|3.920|3.100|0.0000|0
+piece|prop_am_fridge_finalchapter_01a|Amberjack Fridge|9.260|7.175|0.100|0.0000|0
+piece|prop_am_cooker_01a|Cattail Stove, Gray|8.280|7.235|0.100|0.0000|0
+piece|mint_counter_surf_01a|Fern Counter|6.560|6.935|0.100|0.0000|0
+piece|mint_sink_unit_06a|Causeway Sink|4.800|7.180|0.100|0.0000|0
+piece|mint_counter_drinks_marbles_01a|Azalea Counter|6.900|4.620|0.100|0.0000|0
+piece|prop_am_chair_stool_02a|Indigo Stool, Charcoal and Beige|6.100|3.220|0.100|0.0000|0
+piece|prop_am_chair_stool_02a|Indigo Stool, Charcoal and Beige|6.900|3.220|0.100|0.0000|0
+piece|prop_am_chair_stool_02a|Indigo Stool, Charcoal and Beige|7.700|3.220|0.100|0.0000|0
+piece|prefab_am_int_stairs_01|Metal Stairs, 2.8 m|-2.500|2.417|3.202|1.5708|0|1.10000
+piece|mint_bk04_tree_01|Tree|-3.523|-5.884|0.100|0.0000|0|0.77000
+piece|prop_am_art_sculpture_01d|Art sculpture, Charcoal|-4.500|-3.520|0.100|0.0000|0
+piece|mint_bk04_tree_01|Tree|-3.095|-9.620|0.000|0.0000|0
+piece|mint_bk04_tree_01|Tree|2.905|-9.620|0.000|0.0000|0
+piece|prop_am_lounger_01b|Bromeliad Sun Lounger, White and Charcoal|-8.000|9.600|0.000|3.1416|0
+piece|prop_am_lounger_01b|Bromeliad Sun Lounger, White and Charcoal|-6.000|9.600|0.000|3.1416|0
+piece|prop_am_lounger_01b|Bromeliad Sun Lounger, White and Charcoal|6.000|9.600|0.000|3.1416|0
+piece|prop_am_lounger_01b|Bromeliad Sun Lounger, White and Charcoal|8.000|9.600|0.000|3.1416|0
+piece|prop_am_firepit_03a|Fire pit 2|3.000|9.700|0.000|0.0000|0
+piece|prop_am_chair_wicker_08a|Calypso Wicker Patio Chair, White and Black|1.495|9.700|0.000|-1.5708|0
+piece|prop_am_chair_wicker_08a|Calypso Wicker Patio Chair, White and Black|4.505|9.700|0.000|1.5708|0
+piece|td_resi_wall_windows_c_3f|Stucco Wall with Three Wide Windows, 9 m|-2.500|7.315|3.200|3.1416|0
+piece|td_resi_wall_windows_c_3f|Stucco Wall with Three Wide Windows, 9 m|8.500|7.315|3.200|3.1416|0
+piece|mint_bk04_penthouse_sliding_door_02|Tall Glass Panel, 1 m|-0.975|7.400|3.200|0.0000|0
+piece|mint_bk04_penthouse_sliding_door_02|Tall Glass Panel, 1 m|0.005|7.400|3.200|0.0000|0
+piece|td_resi_wall_windows_a_0f|Stucco Wall, 3 m|-9.235|5.830|3.200|-1.5708|0
+piece|td_resi_wall_windows_b_2f|Stucco Wall with Three Windows, 6 m|-9.210|2.830|3.200|-1.5708|0
+piece|mint_bk04_penthouse_sliding_door_03|Tall Glass Panel, 0.9 m|-9.920|-1.671|3.200|-1.5708|0|0.91000
+piece|td_resi_wall_windows_a_0f|Stucco Wall, 3 m|9.235|5.830|3.200|1.5708|0
+piece|td_resi_wall_windows_b_2f|Stucco Wall with Three Windows, 6 m|9.210|-0.170|3.200|1.5708|0
+piece|mint_bk04_penthouse_sliding_door_03|Tall Glass Panel, 0.9 m|9.920|-2.490|3.200|1.5708|0|0.91000
+piece|mint_bk04_penthouse_sliding_door_01|Tall Glass Panel, 1.25 m|-8.750|-2.500|3.200|0.0000|0
+piece|mint_bk04_penthouse_sliding_door_01|Tall Glass Panel, 1.25 m|-7.500|-2.500|3.200|0.0000|0
+piece|mint_bk04_penthouse_sliding_door_01|Tall Glass Panel, 1.25 m|-6.250|-2.500|3.200|0.0000|0
+piece|mint_bk04_penthouse_sliding_door_01|Tall Glass Panel, 1.25 m|-5.000|-2.500|3.200|0.0000|0
+piece|td_resi_wall_windows_a_0f|Stucco Wall, 3 m|-6.185|5.820|3.200|1.5708|0
+piece|td_resi_wall_windows_a_0f|Stucco Wall, 3 m|-6.185|-0.980|3.200|1.5708|0
+piece|mint_bk04_penthouse_sliding_door_02|Tall Glass Panel, 1 m|-5.500|0.545|3.200|1.5708|0
+piece|mint_bk04_penthouse_sliding_door_02|Tall Glass Panel, 1 m|-5.500|1.525|3.200|1.5708|0
+piece|td_resi_wall_windows_a_0f|Stucco Wall, 3 m|-8.330|4.995|3.200|0.0000|0
+piece|prop_am_bathtub_nm16_apt1b_01a|Bathtub|-8.690|6.140|3.200|0.0000|0
+piece|prop_am_toilet_01c|Kumquat Toilet|-6.260|7.180|3.200|0.0000|0
+piece|mint_sink_unit_06a|Causeway Sink|-7.180|7.200|3.200|0.0000|0
+piece|prop_am_bed_king_02a|Gardenia King Size Bed|-7.925|4.110|3.200|0.0000|0
+piece|prop_am_table_side_11a|Buttonwood Side Table|-9.590|3.650|3.200|0.0000|0
+piece|prop_am_light_globe_lamp_01a|Mimosa Table Lamp, White|-9.595|3.650|3.800|0.0000|0
+piece|prop_am_wardrobe_01a|Buttonwood Wardrobe|-9.720|-1.390|3.200|1.5708|0
+piece|prop_am_light_floor_torchiere_04a|Conch Torchiere Floor Lamp, White|-5.990|-1.905|3.200|0.0000|0
+piece|prop_am_chair_wicker_08a|Calypso Wicker Patio Chair, White and Black|-7.009|-1.188|3.200|-2.5307|0
+piece|mint_wall_slats_01b|Slatted Panel, 2 x 2.9 m|-7.800|4.235|4.640|0.0000|0
+piece|mint_stairs_panel_01|Black Glass Panel|-9.950|-6.660|3.200|1.5708|0|0.93000
+piece|mint_stairs_panel_01|Black Glass Panel|-9.950|-5.000|3.200|1.5708|0|0.93000
+piece|mint_stairs_panel_01|Black Glass Panel|-9.950|-3.340|3.200|1.5708|0|0.93000
+piece|prop_am_lounger_30b|Vanilla Sun Lounger, White and Charcoal|-6.300|-4.615|3.200|0.0000|0
+piece|prop_am_lounger_30b|Vanilla Sun Lounger, White and Charcoal|-8.050|-4.615|3.200|0.0000|0
+piece|prop_am_table_coffee_27b|Amberjack Coffee Table, Charcoal and Cream|-7.175|-4.820|3.200|0.0000|0
+piece|mint_bk04_penthouse_sliding_door_01|Tall Glass Panel, 1.25 m|6.250|-2.500|3.200|0.0000|0
+piece|mint_bk04_penthouse_sliding_door_01|Tall Glass Panel, 1.25 m|7.500|-2.500|3.200|0.0000|0
+piece|mint_bk04_penthouse_sliding_door_01|Tall Glass Panel, 1.25 m|8.750|-2.500|3.200|0.0000|0
+piece|mint_bk04_penthouse_sliding_door_01|Tall Glass Panel, 1.25 m|10.000|-2.500|3.200|0.0000|0
+piece|td_resi_wall_windows_a_0f|Stucco Wall, 3 m|4.815|5.820|3.200|1.5708|0
+piece|td_resi_wall_windows_a_0f|Stucco Wall, 3 m|4.815|-0.980|3.200|1.5708|0
+piece|mint_bk04_penthouse_sliding_door_02|Tall Glass Panel, 1 m|5.500|0.545|3.200|1.5708|0
+piece|mint_bk04_penthouse_sliding_door_02|Tall Glass Panel, 1 m|5.500|1.525|3.200|1.5708|0
+piece|td_resi_wall_windows_a_0f|Stucco Wall, 3 m|8.330|4.995|3.200|0.0000|0
+piece|prop_am_bathtub_nm16_apt1b_01a|Bathtub|8.690|6.140|3.200|0.0000|0
+piece|prop_am_toilet_01c|Kumquat Toilet|6.260|7.180|3.200|0.0000|0
+piece|mint_sink_unit_06a|Causeway Sink|7.180|7.200|3.200|0.0000|0
+piece|prop_am_bed_king_02a|Gardenia King Size Bed|8.015|4.110|3.200|0.0000|0
+piece|prop_am_table_side_11a|Buttonwood Side Table|9.590|3.650|3.200|0.0000|0
+piece|prop_am_light_globe_lamp_01a|Mimosa Table Lamp, White|9.585|3.650|3.800|0.0000|0
+piece|prop_am_wardrobe_01a|Buttonwood Wardrobe|9.720|-1.390|3.200|-1.5708|0
+piece|prop_am_light_floor_torchiere_04a|Conch Torchiere Floor Lamp, White|5.930|-1.905|3.200|0.0000|0
+piece|prop_am_chair_wicker_08a|Calypso Wicker Patio Chair, White and Black|7.009|-1.188|3.200|2.5307|0
+piece|mint_wall_slats_01b|Slatted Panel, 2 x 2.9 m|7.800|4.235|4.640|0.0000|0
+piece|mint_stairs_panel_01|Black Glass Panel|9.950|-6.660|3.200|1.5708|0|0.93000
+piece|mint_stairs_panel_01|Black Glass Panel|9.950|-5.000|3.200|1.5708|0|0.93000
+piece|mint_stairs_panel_01|Black Glass Panel|9.950|-3.340|3.200|1.5708|0|0.93000
+piece|prop_am_lounger_30b|Vanilla Sun Lounger, White and Charcoal|6.300|-4.615|3.200|0.0000|0
+piece|prop_am_lounger_30b|Vanilla Sun Lounger, White and Charcoal|8.050|-4.615|3.200|0.0000|0
+piece|prop_am_table_coffee_27b|Amberjack Coffee Table, Charcoal and Cream|7.175|-4.820|3.200|0.0000|0
+piece|mint_bk04_penthouse_sliding_door_01|Tall Glass Panel, 1.25 m|-3.750|-2.500|3.200|0.0000|0
+piece|mint_bk04_penthouse_sliding_door_01|Tall Glass Panel, 1.25 m|-2.500|-2.500|3.200|0.0000|0
+piece|mint_bk04_penthouse_sliding_door_01|Tall Glass Panel, 1.25 m|-1.250|-2.500|3.200|0.0000|0
+piece|mint_bk04_penthouse_sliding_door_01|Tall Glass Panel, 1.25 m|0.000|-2.500|3.200|0.0000|0
+piece|prop_am_bk04_wood_04a|Dark Wood Panel, 0.5 m|-5.245|-2.250|3.200|1.5708|0
+piece|mint_doorframe_2m_02a|Dark Wood Doorframe, 2 m|1.000|-2.500|3.200|0.0000|0
+piece|prop_am_door_glass_01a_l|Glass Door, Left|0.030|-2.505|3.200|0.0000|0
+piece|prop_am_door_glass_01a_r|Glass Door, Right|1.970|-2.505|3.200|0.0000|0
+piece|mint_wall_slats_01f|Slatted Panel, 2 x 0.5 m|1.000|-2.485|5.710|0.0000|0
+piece|prop_am_tilable_wood_01a|Wide Wood Trim, 3 m|0.997|-2.513|5.960|1.5708|0|0.66500
+piece|prop_am_tilable_wood_02a|Wood Trim, 3 m|1.000|-2.487|6.126|1.5708|0|0.66500
+piece|td_resi_wall_windows_a_0f|Stucco Wall, 3 m|3.500|-1.815|3.200|0.0000|0
+piece|prop_am_bk04_wood_04a|Dark Wood Panel, 0.5 m|5.255|-2.250|3.200|1.5708|0
+piece|mint_stairs_panel_01|Black Glass Panel|-9.000|-7.430|3.200|0.0000|0|1.01000
+piece|mint_stairs_panel_01|Black Glass Panel|-7.200|-7.430|3.200|0.0000|0|1.01000
+piece|mint_stairs_panel_01|Black Glass Panel|-5.400|-7.430|3.200|0.0000|0|1.01000
+piece|mint_stairs_panel_01|Black Glass Panel|-3.600|-7.430|3.200|0.0000|0|1.01000
+piece|mint_stairs_panel_01|Black Glass Panel|-1.800|-7.430|3.200|0.0000|0|1.01000
+piece|mint_stairs_panel_01|Black Glass Panel|0.000|-7.430|3.200|0.0000|0|1.01000
+piece|mint_stairs_panel_01|Black Glass Panel|1.800|-7.430|3.200|0.0000|0|1.01000
+piece|mint_stairs_panel_01|Black Glass Panel|3.600|-7.430|3.200|0.0000|0|1.01000
+piece|mint_stairs_panel_01|Black Glass Panel|5.400|-7.430|3.200|0.0000|0|1.01000
+piece|mint_stairs_panel_01|Black Glass Panel|7.200|-7.430|3.200|0.0000|0|1.01000
+piece|mint_stairs_panel_01|Black Glass Panel|9.000|-7.430|3.200|0.0000|0|1.01000
+piece|mint_stairs_panel_01|Black Glass Panel|0.030|-1.480|3.200|1.5708|0|0.89000
+piece|mint_stairs_panel_01|Black Glass Panel|0.030|0.110|3.200|1.5708|0|0.89000
+piece|mint_stairs_panel_01|Black Glass Panel|0.030|1.700|3.200|1.5708|0|0.89000
+piece|mint_stairs_panel_01|Black Glass Panel|-5.030|-1.660|3.200|1.5708|0|0.93000
+piece|mint_stairs_panel_01|Black Glass Panel|-5.030|0.000|3.200|1.5708|0|0.93000
+piece|mint_stairs_panel_01|Black Glass Panel|-5.030|1.660|3.200|1.5708|0|0.93000
+piece|mint_stairs_panel_01|Black Glass Panel|-4.120|2.540|3.200|0.0000|0
+piece|mint_stairs_panel_01|Black Glass Panel|-0.880|2.540|3.200|0.0000|0
+piece|prop_am_desk_office_10e|Marlin Desk, Black and Beige|2.800|5.860|3.200|0.0000|0
+piece|prop_am_laptop_02a|Laptop 2, Black|2.800|5.405|3.950|3.1416|0
+piece|prop_am_chair_office_sn42_01b|Jellyfish Office Chair, Black|2.800|6.285|3.200|0.0000|0
+piece|prop_am_sofa_11a_3s|Everglow Sofa, three seats|-2.000|6.635|3.200|0.0000|0
+piece|prop_am_table_coffee_27a|Amberjack Coffee Table, Cream and Charcoal|-2.000|5.070|3.200|0.0000|0
+piece|prop_am_light_floor_torchiere_04a|Conch Torchiere Floor Lamp, White|-3.880|6.725|3.200|0.0000|0
+piece|mint_bk04_tree_01|Tree|4.169|1.387|3.200|0.0000|0|0.75000
+piece|prop_am_art_sculpture_01a|Art sculpture, Black|3.765|-1.940|3.200|0.0000|0
+piece|prop_am_firepit_05a|Fire pit 3|-2.500|-5.230|3.200|0.0000|0
+piece|prop_am_chair_wicker_08a|Calypso Wicker Patio Chair, White and Black|-4.035|-5.230|3.200|1.5708|0
+piece|prop_am_chair_wicker_08a|Calypso Wicker Patio Chair, White and Black|-0.965|-5.230|3.200|-1.5708|0
