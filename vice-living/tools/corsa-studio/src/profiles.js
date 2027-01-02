@@ -1,3 +1,6 @@
+import { structure } from './structures.js'
+import { furnishing } from './furnishings.js'
+import { railing } from './railings.js'
 import { decor } from './decor.js'
 import { kitchen } from './kitchen.js'
 import { bathroom } from './bathroom.js'
@@ -149,6 +152,7 @@ function relief({ w, h, cell, colors }, flat, thin) {
 }
 export function photoShape(o, b, soft, tube, ball, tone, trim, w, l, h, showColors, allowOutline = false) {
   const ref = profiles[o.m]
+  if (railing(o, b, w, l, h)) return true
   if (decor(o, b, soft, ball, tone, trim)) return true
   if (
     ['Kitchen', 'Bar & Pantry', 'Appliances'].includes(o.d) &&
@@ -310,6 +314,8 @@ export function photoShape(o, b, soft, tube, ball, tone, trim, w, l, h, showColo
     if (result === 'parts') return true
     if (result === 'block' && !allowOutline) return 'block'
   }
+  if (o.d === 'Building' && structure(o, b, w, l, h, tone)) return true
+  if (furnishing(o, b, w, l, h, tone, trim)) return true
   let geo = geometryCache.get(id)
   if (!geo) {
     const flat = h < Math.min(w, l) * 0.37

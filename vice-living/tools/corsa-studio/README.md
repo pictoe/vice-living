@@ -29,6 +29,21 @@ Shift-drag a single wall to repeat it. Use I for item arrows, O for door
 guides and L for lights. Rotate, duplicate and delete work on one piece.
 Selection groups are temporary and do not change the TXT format.
 
+## Catalog previews in v0.42
+
+Rebuilt the remaining 316 previews that used extruded photo outlines.
+The 4,569-entry catalog now uses modeled previews throughout. Open frames
+and mesh have gaps, and left and right gate variants follow their own profiles.
+These previews estimate the shapes from furniture references. Neon lettering,
+ornamental patterns, fabric and small details are simplified.
+
+## Railing previews in v0.41
+
+All 16 Railings entries and 47 related building pieces now use open 3D geometry.
+Stone balusters, stair rails, mesh, lattice and fence bars are approximations
+based on reference photos. Catalog thumbnails show long rails broadside.
+Placement and TXT exports use the original catalog dimensions and pivots.
+
 ## Export changes in v0.40
 
 **Export raised copy** keeps the height suffix in custom Home Designs names.
@@ -41,23 +56,18 @@ cannot open an over-limit file. Exactly 3,500 records are allowed.
 
 ## Furniture previews
 
-In v0.32, 633 catalog entries use models assembled from separate parts.
-Photo outlines now vary in depth to preserve thin details.
-VIsion v0.39 revises 411 previews, including 238 Decor pieces.
-All 145 former automatic size blocks have modeled previews.
-377 items, mostly building pieces, still use photo outlines.
 The editor fits these approximations to the original catalog bounds.
 Saved size block preferences still apply. Uncheck Show as size block
 to see the new model if you previously enabled that override.
 
 Select an item and use Show as size block in the Inspector to see its
 catalog dimensions at the current scale. Uncheck to restore the model
-or photo outline. The browser remembers this preference for all copies
+or a fallback preview. The browser remembers this preference for all copies
 of that model when local storage is available. Imported models take
 priority. This display setting never changes the exported TXT.
 
-Photo previews use sampled colors, silhouettes and custom geometry.
-The 2,247 former fallback items now use photo profiles or shaped parts.
+Previews use sampled colors and custom geometry. A photo outline fallback
+remains available for catalog variations.
 Hidden sides and depth are estimates. No original photos or game meshes
 are bundled. Link furniture photos for thumbnails and hover previews.
 Local GLB and OBJ files take priority.

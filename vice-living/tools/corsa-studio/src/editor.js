@@ -1285,12 +1285,15 @@ function thumb(o) {
     let a = shape(o).clone(),
       [w, l, h] = dims(o)
     a.scale.set(w, h, l)
+    // Show long rails broadside in catalog thumbnails only.
+    const rail = o.k === 'Railings' || (o.d === 'Building' && /rail/i.test(o.n))
+    if (rail && l > w * 1.5) a.rotation.y = Math.PI / 2
     a.position.y = -h / 2
     ts.add(a)
     let r = Math.hypot(w, l, h) * 0.51
     tc.zoom = 1.08 / r
     tc.position
-      .set(0.63, 0.55, 1)
+      .set(rail ? 0.37 : 0.63, rail ? 0.28 : 0.55, 1)
       .normalize()
       .multiplyScalar(r * 2 + 1)
     tc.lookAt(0, 0, 0)
