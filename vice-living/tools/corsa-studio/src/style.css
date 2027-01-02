@@ -32,12 +32,6 @@ aside {
 b {
   font-weight: 620;
 }
-h1 {
-  font-size: 16px;
-  letter-spacing: 2px;
-  margin: 0 22px 0 0;
-  white-space: nowrap;
-}
 i {
   font-style: normal;
   color: #9ef1cc;
@@ -288,26 +282,37 @@ hr {
   }
 }
 h1 {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  line-height: 1.1;
-  font-weight: 750;
-  text-transform: uppercase;
-  letter-spacing: 1.6px;
-  margin-right: 12px;
+  margin: 0 12px 0 0;
+  flex: none;
+  display: grid;
+  grid-template-columns: 118px auto;
+  align-items: end;
+  gap: 5px 9px;
+  white-space: nowrap;
+  font: 12px/1.15 Arial, sans-serif;
 }
-h1 small {
+h1 svg {
   display: block;
-  text-transform: none;
-  font-weight: 400;
-  font-size: 12px;
-  letter-spacing: 0.45px;
-  margin-top: 3px;
+  width: 118px;
+  height: 28px;
+}
+h1 .credit {
+  color: #c6cfd4;
+  font-size: 13px;
 }
 h1 strong {
-  color: #eaf0ef;
-  font-weight: 620;
+  color: #3EB489;
+}
+h1 .subtitle {
+  grid-column: 1 / -1;
+  color: #e1e6e9;
+  text-transform: uppercase;
+  letter-spacing: 0.68px;
+  font-weight: 600;
+}
+h1 i {
+  color: #3EB489;
+  margin: 0 2px;
 }
 header {
   padding: 0 16px;
@@ -325,8 +330,7 @@ header {
     width: 16%;
   }
   h1 {
-    margin-right: 0;
-    font-size: 14px;
+    margin-right: 10px;
   }
 }
 #moreMods {
@@ -684,3 +688,5 @@ header #new span {
     display: none;
   }
 }
+#lampToggle, #doorToggle, #slabGrid { margin-right: 5px; }
+label:has(#lampToggle), label:has(#doorToggle), label:has(#slabGrid) { display: block; margin: 5px 0; }

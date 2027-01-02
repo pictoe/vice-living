@@ -1,3 +1,6 @@
+import { photoShape } from './profiles.js'
+import palette from './finishes.json'
+import { detailedShape } from './details.js'
 import { cleanSlabs } from './slabs.js'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
@@ -208,6 +211,124 @@ const cube = new T.BoxGeometry(),
   ball = new T.SphereGeometry(0.5, 14, 10),
   tube = new T.CylinderGeometry(0.46, 0.5, 1, 18),
   soft = new RoundedBoxGeometry(1, 1, 1, 2, 0.105)
+const finishes = new Map(),
+  pendingPhotos = new Set()
+// Per-model display preferences stay outside the design and its undo history.
+const blockPrefs = new Map()
+try {
+  for (const [id, value] of JSON.parse(localStorage.getItem('vision-size-blocks') || '[]'))
+    if (typeof value === 'boolean') blockPrefs.set(id, value)
+} catch {}
+$('sizeBlock').onchange = () => {
+  const p = active()
+  if (!p || models.has(p.m)) return
+  blockPrefs.set(p.m, $('sizeBlock').checked)
+  try {
+    localStorage.setItem('vision-size-blocks', JSON.stringify([...blockPrefs]))
+  } catch {}
+  shapes.delete(p.m)
+  thumbs.delete(p.m)
+  rebuild()
+  list(false)
+}
+const photoFit = $('photoFit')
+try {
+  photoFit.checked = localStorage.getItem('corsa-photo-fit') !== 'off'
+} catch {}
+photoFit.onchange = () => {
+  try {
+    localStorage.setItem('corsa-photo-fit', photoFit.checked ? 'on' : 'off')
+  } catch {}
+  shapes.clear()
+  thumbs.clear()
+  rebuild()
+  list(false)
+}
+const eligible = (o) => ['Chairs', 'Sofas', 'Tables', 'Lighting'].includes(o?.d) || o?.k === 'Beds'
+function sampleFurniture(img) {
+  const c = document.createElement('canvas')
+  c.width = c.height = 48
+  const ctx = c.getContext('2d')
+  ctx.drawImage(img, 0, 0, 48, 48)
+  const data = ctx.getImageData(0, 0, 48, 48).data
+  const pixel = (x, y) => Array.from(data.slice((y * 48 + x) * 4, (y * 48 + x) * 4 + 4))
+  const edges = [pixel(1, 1), pixel(46, 1), pixel(1, 46), pixel(46, 46)]
+  const bins = new Map(),
+    widths = []
+  for (let y = 2; y < 46; y++) {
+    let left = 48,
+      right = -1
+    for (let x = 2; x < 46; x++) {
+      const [r, g, b, a] = pixel(x, y)
+      if (a < 140 || edges.some(([u, v, w, t]) => t > 140 && Math.hypot(u - r, v - g, w - b) < 38)) continue
+      const key = (r >> 5) * 64 + (g >> 5) * 8 + (b >> 5),
+        bin = bins.get(key) || [0, 0, 0, 0]
+      const weight = x > 9 && x < 39 && y > 10 && y < 36 ? 3 : 1
+      bin[0] += weight
+      bin[1] += r * weight
+      bin[2] += g * weight
+      bin[3] += b * weight
+      bins.set(key, bin)
+      left = Math.min(left, x)
+      right = Math.max(right, x)
+    }
+    if (right - left > 3) widths.push(right - left)
+  }
+  const colors = [...bins.values()]
+    .sort((a, b) => b[0] - a[0])
+    .map(([n, ...rgb]) => rgb.map((x) => Math.round(x / n)))
+  if (!colors.length || widths.length < 6) return null
+  const main = colors[0],
+    accent = colors.find((c) => Math.hypot(...c.map((v, i) => v - main[i])) > 85)
+  const pack = (rgb) => rgb.reduce((a, b) => a * 256 + b, 0)
+  const band = widths.slice(0, Math.ceil(widths.length * 0.3))
+  return {
+    main: pack(main),
+    accent: accent ? pack(accent) : null,
+    top: Math.max(0.4, Math.min(1, Math.max(...band) / Math.max(...widths))),
+  }
+}
+let refreshTimer
+function refreshFinishes() {
+  clearTimeout(refreshTimer)
+  refreshTimer = setTimeout(() => {
+    if (
+      drag ||
+      ghost ||
+      resizing ||
+      document.activeElement?.matches('#props input:focus:not([type=checkbox])')
+    )
+      return refreshFinishes()
+    if (photoFit.checked) rebuild()
+  }, 150)
+}
+async function matchScene() {
+  if (!photoFit.checked || !photos.size) return
+  for (const id of new Set(D.pieces.map((p) => p.m))) {
+    const url = photos.get(id)
+    if (!url || models.has(id) || !eligible(PIECES.get(id)) || finishes.has(id) || pendingPhotos.has(url))
+      continue
+    pendingPhotos.add(url)
+    let finish = null
+    try {
+      const img = new Image()
+      img.src = url
+      await img.decode()
+      finish = sampleFurniture(img)
+    } catch {
+    } finally {
+      pendingPhotos.delete(url)
+    }
+    if (photos.get(id) !== url) continue
+    finishes.set(id, finish)
+    if (finish) {
+      shapes.delete(id)
+      thumbs.delete(id)
+      refreshFinishes()
+    }
+  }
+}
+
 function shape(o) {
   if (models.has(o.m)) return models.get(o.m)
   if (shapes.has(o.m)) return shapes.get(o.m)
@@ -234,7 +355,40 @@ function shape(o) {
         ? white
         : fabric
   g.userData.kind = 'Shape'
-  if (o.m === 'prefab_sqr_concretewall_wall_08') {
+  const swatch = palette[o.m]
+  const finish = photoFit.checked
+    ? (finishes.get(o.m) ??
+      (swatch ? { main: swatch[0], accent: swatch[1], top: Math.max(0.4, swatch[2] / 100) } : null))
+    : null
+  if (finish) {
+    tone = finish.main
+    g.userData.kind = finishes.get(o.m) ? 'Photo estimate' : 'Catalog colors'
+  }
+  const trim = finish?.accent ?? (/black|charcoal|office/.test(n) ? dark : wood)
+  const accent = finish?.accent ?? (/white/.test(n) ? fabric : white)
+  const forced = blockPrefs.get(o.m)
+  const traced =
+    forced === true
+      ? 'block'
+      : photoShape(o, b, soft, tube, ball, tone, trim, w, l, h, photoFit.checked, forced === false)
+  if (traced === 'block') {
+    b(0, 0.5, 0, 1, 1, 1, tone)
+    g.userData.kind = 'Size block'
+    shapes.set(o.m, g)
+    return g
+  }
+  if (traced || detailedShape(o.m, k, b, soft, tube, ball, tone, trim, w, l)) {
+    // Normalize every variant once, without moving any placement or export pivots.
+    const box = new T.Box3().setFromObject(g),
+      size = box.getSize(new T.Vector3()),
+      center = box.getCenter(new T.Vector3())
+    const parts = new T.Group()
+    parts.add(...g.children.slice())
+    parts.scale.set(1 / size.x, 1 / size.y, 1 / size.z)
+    parts.position.set(-center.x / size.x, -box.min.y / size.y, -center.z / size.z)
+    g.add(parts)
+    g.userData.kind = traced ? 'Photo shape' : 'Detailed shape'
+  } else if (o.m === 'prefab_sqr_concretewall_wall_08') {
     b(0, 0.93, 0, 1, 0.14, 1, 0xc2bfba)
     for (let zz of [-0.46, 0, 0.46]) b(0, 0.43, zz, 1, 0.86, 0.08, 0xbdbab5)
   } else if (/doorframe|doorway/.test(n)) {
@@ -265,7 +419,9 @@ function shape(o) {
     }
     for (let s of [-1, 1]) b(0, 0.63, 0.47 * s, 1.2, 0.02, 0.05, metal).rotation.z = 0.63
   } else if (k === 'Slats') {
-    for (let j = 0; j < 15; j++) b((j - 7) / 15, 0.5, 0, 0.044, 1, 1, wood)
+    const count = Math.max(3, Math.min(30, Math.round(h / 0.11)))
+    for (let j = 0; j < count; j++) b(0, (j + 0.5) / count, 0, 1, 0.72 / count, 1, finish?.main ?? wood)
+    for (const s of [-1, 1]) b(s * 0.493, 0.5, 0, 0.014, 1, 1, trim)
   } else if (d === 'Building' && /Walls|Panels|Floors|Columns|Doors/.test(k))
     b(
       0,
@@ -274,7 +430,7 @@ function shape(o) {
       1,
       1,
       1,
-      k === 'Floors' ? 0x857e76 : /wood|door/.test(n) ? wood : white,
+      k === 'Floors' ? 0x857e76 : (finish?.main ?? (/wood|door/.test(n) ? wood : white)),
       /column/i.test(n) ? tube : cube,
     )
   else if (/pool table$|pool table 2$/.test(n)) {
@@ -283,33 +439,97 @@ function shape(o) {
     b(0, 0.96, 0, 0.88, 0.04, 0.93, 0x267968)
     for (let x of [-0.43, 0.43]) for (let z of [-0.45, 0, 0.45]) b(x, 0.98, z, 0.07, 0.04, 0.04, dark, tube)
   } else if (k === 'Beds' || /double bed|king size bed/.test(n)) {
-    b(0, 0.2, 0, 1, 0.34, 1, wood)
-    b(0, 0.49, 0, 0.99, 0.26, 0.98, white, soft)
-    b(0, 0.5, -0.46, 1, 1, 0.08, tone, soft)
-    b(0, 0.64, 0.17, 1, 0.15, 0.66, 0x729299, soft)
-    for (let s of [-1, 1]) b(s * 0.228, 0.71, -0.28, 0.41, 0.16, 0.23, white, soft)
-  } else if (/lounger/.test(n)) {
-    legs(0.27)
-    b(0, 0.32, 0.1, 1, 0.15, 0.8, tone, soft)
-    b(0, 0.66, -0.3, 1, 0.78, 0.14, tone, soft).rotation.x = -0.48
-  } else if (d === 'Sofas' || /sofa|armchair/.test(n)) {
-    legs(0.2)
-    b(0, 0.27, 0, 1, 0.33, 1, tone, soft)
-    for (let s of [-1, 1]) b(0.445 * s, 0.47, 0, 0.11, 0.55, 1, tone, soft)
-    let jmax = w > 2 ? 3 : w > 1.3 ? 2 : 1
-    for (let j = 0; j < jmax; j++) {
-      let x = 0.77 * ((j + 0.5) / jmax - 0.5)
-      b(x, 0.7, -0.35, 0.76 / jmax, 0.6, 0.28, tone, soft)
-      b(x, 0.45, 0.12, 0.76 / jmax, 0.19, 0.75, tone, soft)
+    const cover = finish?.main ?? 0x69828b,
+      linen = finish?.accent ?? 0xeee7da
+    legs(0.13)
+    b(0, 0.215, 0.01, 0.96, 0.21, 0.96, trim, soft)
+    b(0, 0.414, 0.036, 0.955, 0.21, 0.91, white, soft)
+    b(0, 0.55, -0.458, 1, 0.9, 0.084, trim, soft)
+    const panels = finish?.top < 0.7 ? 4 : 6
+    for (let i = 0; i < panels; i++)
+      b((i + 0.5) / panels - 0.5, 0.694, -0.404, 0.98 / panels, 0.59, 0.06, tone, soft)
+    b(0, 0.535, 0.174, 0.996, 0.143, 0.65, cover, soft)
+    b(0, 0.619, -0.087, 0.99, 0.055, 0.139, linen, soft)
+    b(0, 0.615, 0.32, 1, 0.037, 0.143, trim, soft)
+    for (let s of [-1, 1]) {
+      b(0.224 * s, 0.62, -0.272, 0.417, 0.16, 0.222, white, soft).rotation.x = 0.25
+      b(0.185 * s, 0.71, -0.204, 0.245, 0.176, 0.132, linen, soft).rotation.x = 0.34
     }
+  } else if (/lounger/.test(n)) {
+    legs(0.19)
+    b(0, 0.2, 0, 1, 0.08, 1, trim, soft)
+    b(0, 0.284, 0.16, 0.95, 0.12, 0.662, tone, soft)
+    b(0, 0.633, -0.309, 0.95, 0.79, 0.102, tone, soft).rotation.x = -0.36
+    b(0, 0.834, -0.314, 0.78, 0.158, 0.096, accent, soft).rotation.x = -0.36
+  } else if (d === 'Sofas' || /sofa|armchair/.test(n)) {
+    legs(0.14)
+    b(0, 0.232, 0, 0.985, 0.24, 0.96, trim, soft)
+    const arms = k === 'Armchairs' ? 0.136 : 0.076
+    const seats = /two seat|2s$/.test(n + ' ' + o.m)
+      ? 2
+      : /three seat/.test(n)
+        ? 3
+        : Math.max(1, Math.min(5, Math.round(w / 0.84)))
+    const span = (1 - 2 * arms) / seats
+    const rise = finish?.top < 0.68 ? 0.37 : 0.5
+    for (const s of [-1, 1]) b(s * (0.5 - arms / 2), 0.33 + rise / 2, 0, arms, rise, 0.969, tone, soft)
+    b(0, 0.596, -0.427, 0.982, 0.666, 0.146, tone, soft)
+    for (let i = 0; i < seats; i++) {
+      const x = (i + 0.5 - seats / 2) * span
+      b(x, 0.725, -0.274, span * 0.983, 0.532, 0.227, tone, soft).rotation.x = -0.116
+      b(x, 0.427, 0.132, span * 0.982, 0.201, 0.724, tone, soft)
+    }
+    if (seats > 1)
+      for (const s of [-1, 1]) {
+        const pillow = b(
+          s * (0.482 - arms - Math.min(0.098, 0.19 / w)),
+          0.67,
+          -0.044,
+          Math.min(0.21, 0.401 / w),
+          0.396,
+          0.163,
+          accent,
+          soft,
+        )
+        pillow.rotation.z = -s * 0.18
+        pillow.rotation.x = -0.22
+      }
   } else if (d === 'Chairs' || /stool/.test(n)) {
-    let high = /stool/.test(n) ? 0.88 : 0.47
-    legs(high)
-    b(0, high, 0, 1, 0.12, 1, tone, soft)
-    if (high < 0.8) b(0, 0.73, -0.41, 1, 0.54, 0.15, tone, soft)
+    if (k === 'Office Chairs') {
+      b(0, 0.262, 0, 0.126, 0.38, 0.126, metal, tube)
+      for (let i = 0; i < 5; i++) {
+        const a = i * Math.PI * 0.4
+        b(0.205 * Math.sin(a), 0.105, 0.205 * Math.cos(a), 0.067, 0.058, 0.432, metal, soft).rotation.y = a
+        b(0.401 * Math.sin(a), 0.052, 0.401 * Math.cos(a), 0.104, 0.104, 0.104, dark, ball)
+      }
+      for (const s of [-1, 1]) {
+        b(0.451 * s, 0.54, 0.002, 0.055, 0.207, 0.064, metal)
+        b(0.451 * s, 0.653, 0.002, 0.09, 0.055, 0.454, tone, soft)
+      }
+    } else legs(k === 'Stools' ? 0.863 : 0.427)
+    if (k === 'Stools') {
+      b(0, 0.918, 0, 1, 0.164, 1, tone, tube)
+      for (const s of [-1, 1]) b(0, 0.327, 0.4 * s, 0.86, 0.036, 0.04, trim)
+    } else {
+      b(0, 0.46, 0.017, k === 'Office Chairs' ? 0.874 : 1, 0.125, 0.957, tone, soft)
+      if (k !== 'Benches' || /back/.test(n)) {
+        b(0, 0.733, -0.413, finish?.top ?? 0.918, 0.51, 0.126, accent, soft).rotation.x = -0.128
+        if (k === 'Patio Chairs')
+          for (let s of [-1, 1]) b(0.449 * s, 0.676, 0, 0.063, 0.059, 0.84, trim, soft)
+      }
+    }
   } else if (d === 'Tables' || /desk|side table/.test(n)) {
-    legs(0.85)
-    b(0, 0.92, 0, 1, 0.16, 1, /black/.test(n) ? metal : wood)
+    const round = /round|circular/.test(n + ' ' + o.m) || (Math.abs(w - l) < 0.02 && finish?.top > 0.85)
+    if (round) {
+      b(0, 0.055, 0, 0.646, 0.11, 0.646, trim, tube)
+      b(0, 0.506, 0, 0.142, 0.82, 0.142, trim, tube)
+    } else legs(0.9)
+    b(0, 0.935, 0, 1, 0.13, 1, finish?.main ?? (/black/.test(n) ? metal : wood), round ? tube : soft)
+    if (k === 'Desks')
+      for (let i = 0; i < 3; i++) {
+        b(-0.294, 0.201 + 0.24 * i, -0.014, 0.32, 0.23, 0.872, tone, soft)
+        b(-0.294, 0.206 + 0.24 * i, 0.434, 0.114, 0.024, 0.032, metal)
+      }
   } else if (/laptop/.test(n)) {
     b(0, 0.04, 0, 1, 0.08, 1, metal)
     b(0, 0.53, -0.45, 1, 0.94, 0.065, dark)
@@ -330,17 +550,30 @@ function shape(o) {
         [0x578362, 0x75a477, 0x386650][i % 3],
         ball,
       )
-  } else if (/lamp|chandelier|pendant/.test(n)) {
+  } else if (d === 'Lighting' && /chandelier/.test(n)) {
+    b(0, 0.65, 0, 0.038, 0.7, 0.038, trim, tube)
+    b(0, 0.16, 0, 0.23, 0.32, 0.23, tone, ball)
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3,
+        x = Math.sin(a) * 0.41,
+        z = Math.cos(a) * 0.41
+      b(x / 2, 0.28, z / 2, 0.026, 0.032, 0.42, trim).rotation.y = a
+      b(x, 0.382, z, 0.18, 0.193, 0.18, finish?.main ?? 0xffe8bd, tube)
+    }
+  } else if (d === 'Lighting' && /globe/.test(o.m)) {
+    b(0, 0.094, 0, 0.65, 0.188, 0.65, trim, tube)
+    b(0, 0.59, 0, 1, 0.82, 1, finish?.main ?? 0xfff1d0, ball)
+  } else if (/lamp|chandelier|pendant/.test(n) || (d === 'Lighting' && k !== 'Neon Signs')) {
     let up = /ceiling|pendant|chandelier/.test(n)
     b(0, 0.5, 0, 0.06, 1, 0.06, metal, tube)
-    b(0, up ? 0.18 : 0.82, 0, 1, 0.36, 1, 0xffdfa3, tube)
+    b(0, up ? 0.18 : 0.82, 0, 1, 0.36, 1, finish?.main ?? 0xffdfa3, tube)
     b(0, up ? 0.98 : 0.02, 0, 0.68, 0.04, 0.68, metal, tube)
   } else if (/fire pit|bathtub|sink|toilet/.test(n)) {
     b(0, 0.42, 0, 1, 0.84, 1, /fire/.test(n) ? metal : white, soft)
     b(0, 0.84, 0, 0.82, 0.04, 0.78, /fire/.test(n) ? 0xfe9658 : 0x99c4cb, soft)
     b(0, 0.91, -0.43, 0.4, 0.18, 0.1, metal)
   } else if (/wardrobe|cabinet|fridge|counter|stove|dresser/.test(n)) {
-    b(0, 0.47, 0, 1, 0.94, 0.91, /fridge|stove/.test(n) ? metal : wood)
+    b(0, 0.47, 0, 1, 0.94, 0.91, finish?.main ?? (/fridge|stove/.test(n) ? metal : wood))
     b(0, 0.97, 0, 1, 0.06, 1, white)
     for (let s of [-1, 1]) {
       b(s * 0.25, 0.48, 0.46, 0.48, 0.87, 0.04, tone)
@@ -348,12 +581,12 @@ function shape(o) {
     }
   } else if (d === 'Wall Art') {
     b(0, 0.5, 0, 1, 1, 1, wood)
-    b(0, 0.5, 0.49, 0.9, 0.91, 0.02, 0x809e9e)
+    b(0, 0.5, 0.49, 0.9, 0.91, 0.02, finish?.main ?? 0x809e9e)
   } else if (/sculpture/.test(n)) {
     b(0, 0.07, 0, 1, 0.14, 1, metal)
     b(0, 0.56, 0, 1, 0.88, 1, tone, new T.TorusGeometry(0.35, 0.085, 12, 32))
   } else {
-    b(0, 0.5, 0, 1, 1, 1, 0x998ba7)
+    b(0, 0.5, 0, 1, 1, 1, finish?.main ?? 0x998ba7)
     g.userData.kind = 'Bounds'
   }
   if (d === 'Building' && l > w * 1.4 && /wall with.*window|doorway/.test(n)) {
@@ -407,7 +640,45 @@ new ResizeObserver(() => {
   cam.updateProjectionMatrix()
   draw()
 }).observe($('view'))
-function loop() {
+const walkKeys = new Set()
+let lastWalk = 0,
+  fastWalk = false
+function stopWalk() {
+  fastWalk = false
+  walkKeys.clear()
+  lastWalk = 0
+}
+window.addEventListener('keyup', (e) => {
+  fastWalk = e.shiftKey
+  walkKeys.delete(e.key.toLowerCase())
+})
+window.addEventListener('blur', stopWalk)
+document.addEventListener('visibilitychange', stopWalk)
+document.addEventListener('focusin', (e) => {
+  if (e.target.matches('input,textarea,[contenteditable]')) stopWalk()
+})
+function walk(dt) {
+  const f = Number(walkKeys.has('w')) - Number(walkKeys.has('s'))
+  const r = Number(walkKeys.has('d')) - Number(walkKeys.has('a'))
+  if (!f && !r) return
+  const right = new T.Vector3().setFromMatrixColumn(cam.matrixWorld, 0)
+  right.y = 0
+  right.normalize()
+  const delta = new T.Vector3(right.z, 0, -right.x).multiplyScalar(f).addScaledVector(right, r).normalize()
+  const speed = fastWalk ? 3 : 1
+  delta.multiplyScalar(dt * speed * Math.max(2, Math.min(15, cam.position.distanceTo(ctl.target) * 0.42)))
+  cam.position.add(delta)
+  ctl.target.add(delta)
+  ctl.update()
+  draw()
+}
+function loop(now = 0) {
+  if (walkKeys.size) {
+    if (drag || swapDialog.open || !$('help').hidden) stopWalk()
+    else if (lastWalk) walk(Math.min(0.075, (now - lastWalk) / 1000))
+  }
+  lastWalk = now
+
   requestAnimationFrame(loop)
   if (dirty) {
     rend.render(scene, cam)
@@ -637,11 +908,11 @@ function syncDoor(obj, p) {
   arcs.scale.setScalar(Math.max(Math.hypot(px + w / 2, pz), Math.hypot(px - w / 2, pz)))
   arcs.visible = p === active() || obj === ghost
 }
-const lampGuide = new T.Group(),
+const headingGuide = new T.Group(),
   lampInk = inkDoor(0xffcf62),
   lampEdge = inkDoor(0x412403)
-lampGuide.visible = false
-scene.add(lampGuide)
+headingGuide.visible = false
+scene.add(headingGuide)
 for (const [mat, scale, order] of [
   [lampEdge, 1.15, 20],
   [lampInk, 1, 21],
@@ -651,10 +922,10 @@ for (const [mat, scale, order] of [
   arrow.renderOrder = order
   arrow.scale.setScalar(scale)
   arrow.position.z = scale > 1 ? -0.045 : 0
-  lampGuide.add(arrow)
+  headingGuide.add(arrow)
 }
 const isLamp = (p) => p && PIECES.get(p.m)?.d === 'Lighting'
-function lampAngle(p) {
+function headingAngle(p) {
   if (kind(p) !== 'Wall Lamps') return p.h
   // The center relative to the mount gives the outward axis of a sconce.
   const dx = p.b[0] + p.b[3],
@@ -662,49 +933,112 @@ function lampAngle(p) {
   if (Math.max(Math.abs(dx), Math.abs(dy)) < 0.025) return p.h
   return p.h + (Math.abs(dx) > Math.abs(dy) ? (Math.sign(dx) * Math.PI) / 2 : dy > 0 ? Math.PI : 0)
 }
-function pointLamp(p, obj) {
-  lampGuide.visible = !!(isLamp(p) && obj?.visible && $('lampToggle').checked)
-  if (!lampGuide.visible) return
+const arrowMode = $('itemArrows')
+try {
+  const saved = localStorage.getItem('corsa-item-arrows')
+  if (['all', 'selected', 'off'].includes(saved)) arrowMode.value = saved
+} catch {}
+const itemColor = 0x71ceff
+function guideEnabled(p) {
+  return p && !isDoor(p) && (isLamp(p) ? $('lampToggle').checked : arrowMode.value !== 'off')
+}
+function placeArrow(marker, p) {
   const [x, y, z] = mid(p),
     [w, d, h] = dims(p),
-    angle = lampAngle(p)
+    angle = headingAngle(p)
   const offset = (Math.abs(Math.sin(angle - p.h)) * w + Math.abs(Math.cos(angle - p.h)) * d) / 2 + 0.04
-  lampGuide.position.set(x + Math.sin(angle) * offset, z + h + 0.055, -y + Math.cos(angle) * offset)
-  lampGuide.rotation.y = angle
-  lampGuide.scale.setScalar(
-    Math.min(1.25, Math.max(0.35, cam.position.distanceTo(lampGuide.position) * 0.033)),
+  marker.position.set(x + Math.sin(angle) * offset, z + h + 0.055, -y + Math.cos(angle) * offset)
+  marker.rotation.y = angle
+}
+// Share one draw call across the unselected items. Guides stay outside the pickable design.
+let manyArrows
+const marker = new T.Object3D(),
+  manyInk = inkDoor(0xffffff),
+  blueArrow = new T.Color(itemColor),
+  goldArrow = new T.Color(0xffcf62)
+function refreshArrows() {
+  if (manyArrows) manyArrows.visible = false
+  if (arrowMode.value !== 'all' || !D.pieces.length) return
+  if (!manyArrows || manyArrows.instanceMatrix.count < D.pieces.length) {
+    if (manyArrows) {
+      scene.remove(manyArrows)
+      manyArrows.dispose()
+    }
+    manyArrows = new T.InstancedMesh(arrowGeo, manyInk, Math.max(256, D.pieces.length * 2))
+    manyArrows.frustumCulled = false
+    manyArrows.renderOrder = 17
+    scene.add(manyArrows)
+  }
+  let count = 0
+  D.pieces.forEach((p, i) => {
+    if (i === sel || !root.children[i]?.visible || !guideEnabled(p)) return
+    placeArrow(marker, p)
+    marker.scale.setScalar(Math.min(1, Math.max(0.48, dims(p)[0] * 0.55)))
+    marker.updateMatrix()
+    manyArrows.setMatrixAt(count, marker.matrix)
+    manyArrows.setColorAt(count++, isLamp(p) ? goldArrow : blueArrow)
+  })
+  manyArrows.count = count
+  manyArrows.visible = count > 0
+  manyArrows.instanceMatrix.needsUpdate = true
+  if (manyArrows.instanceColor) manyArrows.instanceColor.needsUpdate = true
+}
+function pointHeading(p, obj) {
+  headingGuide.visible = !!(guideEnabled(p) && obj?.visible)
+  if (!headingGuide.visible) return
+  lampInk.color.setHex(isLamp(p) ? 0xffcf62 : itemColor)
+  lampEdge.color.setHex(isLamp(p) ? 0x412403 : 0x092a43)
+  placeArrow(headingGuide, p)
+  headingGuide.scale.setScalar(
+    Math.min(1.25, Math.max(0.35, cam.position.distanceTo(headingGuide.position) * 0.033)),
   )
 }
-function lampInfo() {
+function headingInfo() {
   const p = active()
-  pointLamp(p, root.children[sel])
-  $('lampPanel').hidden = !isLamp(p)
-  if (!isLamp(p)) return
-  const a = lampAngle(p)
+  refreshArrows()
+  pointHeading(p, root.children[sel])
+  $('lampPanel').hidden = !p || isDoor(p)
+  if (!p || isDoor(p)) return
+  const a = headingAngle(p),
+    light = isLamp(p),
+    color = light ? '#ffcf62' : '#71ceff'
+  $('lampCompass').setAttribute('fill', color)
+  $('lampDirection').style.color = color
+  $('lampPanel').style.background = light ? '#29261f' : '#152734'
+  $('lampFlip').textContent = light ? 'Flip light 180°' : 'Flip item 180°'
   $('lampCompass').setAttribute('transform', 'rotate(' + (-a * 180) / Math.PI + ' 24 24)')
   $('lampDirection').textContent =
     doorName(a) + ' · ' + (((Math.round((a * 180) / Math.PI) % 360) + 360) % 360) + '°'
   $('lampNote').textContent =
     kind(p) === 'Wall Lamps'
       ? 'Estimated outward direction from wall mount'
-      : 'Fixture heading relative to lot front'
+      : light
+        ? 'Fixture heading relative to lot front'
+        : 'Model heading from lot front'
+}
+arrowMode.onchange = () => {
+  headingInfo()
+  draw()
+  try {
+    localStorage.setItem('corsa-item-arrows', arrowMode.value)
+  } catch {}
 }
 try {
   $('lampToggle').checked = localStorage.getItem('corsa-lamp-guide') !== 'hide'
 } catch {}
 $('lampToggle').onchange = () => {
-  lampInfo()
+  headingInfo()
   draw()
   try {
     localStorage.setItem('corsa-lamp-guide', $('lampToggle').checked ? 'show' : 'hide')
   } catch {}
 }
 $('lampFlip').onclick = () => {
-  if (isLamp(active())) turn(180)
+  if (active() && !isDoor(active())) turn(180)
 }
 
 function selectedDoor() {
-  lampInfo()
+  headingInfo()
   doorInfo(active())
   root.children.forEach((a, i) => {
     let mark = doorMap.get(a)
@@ -736,12 +1070,66 @@ function pose(a, p) {
   a.visible = lvl() < 0 || story(p) <= lvl()
   if (tileMap.has(a)) syncTile(a, tileMap.get(a))
   if (doorMap.has(a)) syncDoor(a, p)
-  if (p === active()) pointLamp(p, a)
+  if (p === active() || a === root.children[sel]) pointHeading(p, a)
+}
+const selected = new Set(),
+  outlines = []
+function togglePiece(i) {
+  const p = D.pieces[i]
+  if (!p) return
+  if (selected.has(p)) selected.delete(p)
+  else selected.add(p)
+  const last = Array.from(selected).pop()
+  select(last ? D.pieces.indexOf(last) : -1, true)
 }
 function outline() {
   line.visible = !!active() && root.children[sel]?.visible
   if (line.visible) line.box.setFromObject(root.children[sel]).expandByScalar(0.018)
+  let count = 0
+  if (selected.size > 1)
+    root.children.forEach((obj, i) => {
+      if (i === sel || !obj.visible || !selected.has(D.pieces[i])) return
+      if (!outlines[count]) {
+        const box = new T.Box3Helper(new T.Box3(), 0x70ffb3)
+        box.material.depthTest = false
+        box.renderOrder = 24
+        scene.add(box)
+        outlines.push(box)
+      }
+      const box = outlines[count++]
+      box.visible = true
+      box.box.setFromObject(obj).expandByScalar(0.018)
+    })
+  for (let i = count; i < outlines.length; i++) outlines[i].visible = false
   draw()
+}
+function groupMove(d, x, y, z) {
+  for (const { p, i, start } of d.members) {
+    p.at[0] = start[0] + x
+    p.at[1] = start[1] + y
+    p.at[2] = start[2] + z
+    pose(root.children[i], p)
+  }
+  if (arrowMode.value === 'all') refreshArrows()
+  outline()
+  showGuide({
+    label: selected.size + ' pieces · ' + (d.vertical ? lengthText(z, 2) + ' vertical' : 'Move together'),
+  })
+}
+function cancelMove() {
+  if (!drag) return
+  if (drag.run) return endRun(true)
+  const d = drag
+  drag = null
+  ctl.enabled = true
+  showGuide(null)
+  if (d.go && d.moved) {
+    for (const { p, start, h } of d.members) {
+      p.at = start
+      p.h = h
+    }
+    rebuild()
+  }
 }
 function rebuild() {
   const slabs = D.pieces.filter(darkSlab)
@@ -883,11 +1271,12 @@ function rebuild() {
   $('coverage').textContent =
     ids.filter((m) => models.has(m)).length + ' of ' + ids.length + ' unique scene models linked'
   syncScene()
-  select(sel)
+  select(sel, selected.has(active()))
+  matchScene()
 }
 const tr = new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }),
   ts = new T.Scene(),
-  tc = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 150)
+  tc = new T.OrthographicCamera(-208 / 154, 208 / 154, 1, -1, 0.01, 150)
 tr.setSize(208, 154)
 light(ts)
 function thumb(o) {
@@ -899,7 +1288,7 @@ function thumb(o) {
     a.position.y = -h / 2
     ts.add(a)
     let r = Math.hypot(w, l, h) * 0.51
-    tc.zoom = 1 / r
+    tc.zoom = 1.08 / r
     tc.position
       .set(0.63, 0.55, 1)
       .normalize()
@@ -971,19 +1360,27 @@ function list(reset = true) {
     $('cards').append(a)
   }
 }
-function select(i) {
+function select(i, keep = false) {
+  if (!keep || !D.pieces[i]) selected.clear()
+  if (D.pieces[i]) selected.add(D.pieces[i])
+  const group = selected.size > 1
+  $('groupPanel').hidden = !group
+  $('hint').textContent = group
+    ? selected.size + ' selected · Drag to move · Alt-drag height · Esc clears'
+    : 'WASD move · Shift 3× speed · Shift-click to group'
+
   sel = D.pieces[i] ? i : -1
   for (let b of $('strip').children) b.classList.toggle('current', b.dataset.model === active()?.m)
   $('items').selectedIndex = sel
   let p = active()
   $('elev').hidden = !p
-  $('props').hidden = !p
+  $('props').hidden = !p || group
   $('asset').replaceChildren()
-  $('title').textContent = p ? p.n : 'Select a piece'
+  $('title').textContent = group ? selected.size + ' items selected' : p ? p.n : 'Select a piece'
   $('focus').disabled = !p
   selectedDoor()
   outline()
-  if (!p) return
+  if (!p || group) return
   let o = PIECES.get(p.m) || p,
     s = document.createElement('small')
   s.textContent =
@@ -995,6 +1392,8 @@ function select(i) {
       .map((x) => lengthText(x))
       .join(' × ')
   $('asset').append(pic(o), s)
+  $('sizeBlock').checked = shape(o).userData.kind === 'Size block'
+  $('sizeBlock').disabled = models.has(o.m)
   if (repeatable(p)) {
     let tip = document.createElement('p')
     tip.style.color = '#a0f4ce'
@@ -1006,8 +1405,9 @@ function select(i) {
     (x, j) => ($('v' + j).value = us && j < 3 ? lengthText(x, 2) : +x.toFixed(4)),
   )
 }
-function remember() {
-  history.push(JSON.stringify([D, lvl()]))
+$('clearGroup').onclick = () => select(-1)
+function remember(snapshot = JSON.stringify([D, lvl()])) {
+  history.push(snapshot)
   if (history.length > 50) history.shift()
   future = []
   changed = true
@@ -1098,7 +1498,7 @@ function align(p, x, y, z, free = false, prior = null, placing = false) {
     L = LOTS[D.plan],
     isSlab = slab(p)
   function candidate(q, X, Y, label, score, h = p.h, Z = z) {
-    if (score >= best) return
+    if (score >= best || (drag?.grouped && Math.abs(h - p.h) > 0.0001)) return
     const c = Math.abs(Math.cos(h)),
       s = Math.abs(Math.sin(h))
     if (
@@ -1110,7 +1510,7 @@ function align(p, x, y, z, free = false, prior = null, placing = false) {
     result = { x: X, y: Y, z: Z, h, label, q }
   }
   for (let q of D.pieces) {
-    if (p === q) continue
+    if (p === q || (drag?.grouped && selected.has(q))) continue
     let [a, b, c] = mid(q),
       qm = dims(q),
       sticky = q === prior,
@@ -1432,6 +1832,16 @@ function showRaised(p) {
   if (lvl() >= 0 && story(p) > lvl()) $('level').value = story(p) <= 2 ? story(p) : -1
 }
 function lift(sign, fine = false) {
+  if (selected.size > 1 && !drag) {
+    if ($('lock').checked && [...selected].some(slab)) return msg('Unlock slabs to move this group')
+    remember()
+    for (const p of selected) {
+      p.at[2] += sign * (fine ? (us ? 0.00635 : 0.01) : increment())
+      showRaised(p)
+    }
+    rebuild()
+    return
+  }
   const p = active()
   if (!p || drag) return
   update((o) => {
@@ -1458,7 +1868,7 @@ function moveCamera(s) {
 $('camUp').onclick = () => moveCamera(1)
 $('camDown').onclick = () => moveCamera(-1)
 function wheelLift(e) {
-  if (!active() || !e.shiftKey || !e.deltaY || drag) return
+  if (!active() || !(e.ctrlKey || e.shiftKey) || !e.deltaY || drag) return
   e.preventDefault()
   e.stopImmediatePropagation()
   lift(-Math.sign(e.deltaY), e.altKey)
@@ -1719,27 +2129,30 @@ function endRun(cancel = false) {
     msg('Added ' + batch.length + ' wall' + (batch.length === 1 ? '' : 's') + ' · Ctrl+Z to undo')
   }
 }
-window.addEventListener('blur', () => endRun(true))
-canvas.addEventListener('lostpointercapture', () => endRun(true))
-
+window.addEventListener('blur', cancelMove)
+canvas.addEventListener('lostpointercapture', cancelMove)
 canvas.addEventListener(
   'pointerdown',
   (e) => {
-    if (e.button !== 0 || drag?.run) return
-    let { i, point } = hit(e)
-    let go = i >= 0 && (i === sel || e.shiftKey || e.altKey) && (!slab(D.pieces[i]) || !$('lock').checked)
-    drag = { i, x: e.clientX, y: e.clientY, point, go, vertical: e.altKey && go }
-    if (go) {
+    if (e.button !== 0 || drag) return
+    stopWalk()
+    if (document.activeElement?.matches('input,select,textarea')) document.activeElement.blur()
+    const { i, point } = hit(e),
+      p = D.pieces[i]
+    const toggle = !!p && e.shiftKey && !e.altKey
+    const grouped = selected.size > 1 && selected.has(p)
+    const locked = $('lock').checked && (grouped ? [...selected].some(slab) : p && slab(p))
+    const go = !!p && (selected.has(p) || toggle || e.altKey) && !locked
+    drag = { i, x: e.clientX, y: e.clientY, point, go, toggle, vertical: e.altKey && go, grouped }
+    if (go || toggle) {
       ctl.enabled = false
       canvas.setPointerCapture(e.pointerId)
-      drag.start = mid(D.pieces[i])
-      drag.startH = D.pieces[i].h
-      drag.level = levelBase(story(D.pieces[i]))
-      drag.grounded =
-        Math.abs(drag.start[2] - height(drag.start[0], drag.start[1], drag.level, D.pieces[i])) < 0.025
-      select(i)
-      if (e.shiftKey && !e.altKey && repeatable(D.pieces[i])) beginRun(drag, D.pieces[i])
     }
+    if (!go) return
+    drag.start = mid(p)
+    drag.startH = p.h
+    drag.level = levelBase(story(p))
+    drag.grounded = Math.abs(drag.start[2] - height(drag.start[0], drag.start[1], drag.level, p)) < 0.025
   },
   true,
 )
@@ -1747,12 +2160,18 @@ canvas.addEventListener('pointermove', (e) => {
   if (!drag) return
   let d = drag
   if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) return
+  if (!d.moved && d.go) {
+    select(d.i, d.grouped)
+    if (d.toggle && !d.grouped && repeatable(active())) beginRun(d, active())
+    else
+      d.members = D.pieces.flatMap((p, i) => (selected.has(p) ? [{ p, i, start: p.at.slice(), h: p.h }] : []))
+  }
   if (d.run) {
     d.moved = true
     previewRun(e, d)
     return
   }
-  if (!d.moved && d.go) remember()
+  if (!d.moved && d.go) d.before = JSON.stringify([D, lvl()])
   d.moved = true
   if (!d.go) return
   if (d.vertical) {
@@ -1762,6 +2181,7 @@ canvas.addEventListener('pointermove', (e) => {
         ((d.y - e.clientY) * cam.position.distanceTo(d.point) * 2 * Math.tan((cam.fov * Math.PI) / 360)) /
         canvas.clientHeight
     let z = d.start[2] + (e.ctrlKey ? dy : Math.round(dy / step) * step)
+    if (d.grouped) return groupMove(d, 0, 0, z - d.start[2])
     move(p, d.start[0], d.start[1], z)
     pose(root.children[sel], p)
     root.children[sel].visible = true
@@ -1779,6 +2199,18 @@ canvas.addEventListener('pointermove', (e) => {
   let v = plane(d.point.y)
   if (!v) return
   let p = active()
+  if (d.grouped) {
+    const t = align(
+      p,
+      d.start[0] + v.x - d.point.x,
+      d.start[1] - v.z + d.point.z,
+      d.start[2],
+      e.ctrlKey || e.metaKey,
+      d.last,
+    )
+    d.last = t.q
+    return groupMove(d, t.x - d.start[0], t.y - d.start[1], 0)
+  }
   p.h = d.startH
   let t = align(
     p,
@@ -1804,14 +2236,18 @@ function finish(e) {
   }
   ctl.enabled = true
   showGuide(null)
-  if (!drag.moved) select(drag.i)
-  else if (drag.go) {
-    if (drag.vertical) showRaised(active())
+  if (!drag.moved) {
+    if (drag.toggle) togglePiece(drag.i)
+    else select(drag.i, drag.grouped)
+  } else if (drag.go) {
+    remember(drag.before)
+    if (drag.vertical) for (const p of selected) showRaised(p)
     rebuild()
   }
   drag = null
 }
-canvas.onpointerup = canvas.onpointercancel = finish
+canvas.onpointerup = finish
+canvas.onpointercancel = cancelMove
 let ghost = null,
   dropID = ''
 function clearGhost() {
@@ -1821,7 +2257,7 @@ function clearGhost() {
   }
   ghost = null
   dropID = ''
-  lampInfo()
+  headingInfo()
   showGuide(null)
 }
 function dropPosition(o, e) {
@@ -1857,8 +2293,8 @@ canvas.ondragover = (e) => {
   pose(ghost, p)
   ghost.visible = true
   if (doorMap.has(ghost)) syncDoor(ghost, p)
-  pointLamp(p, ghost)
-  if (isLamp(p)) t.label += ' · ' + doorName(lampAngle(p))
+  pointHeading(p, ghost)
+  if (guideEnabled(p)) t.label += ' · ' + doorName(headingAngle(p))
   showGuide(t)
 }
 canvas.ondragleave = () => {
@@ -1866,7 +2302,7 @@ canvas.ondragleave = () => {
     ghost.visible = false
     if (doorMap.has(ghost)) doorMap.get(ghost).g.visible = false
   }
-  lampInfo()
+  headingInfo()
   showGuide(null)
 }
 canvas.ondrop = (e) => {
@@ -2299,6 +2735,9 @@ ctl.addEventListener('change', hidePeek)
 function showPhotos(entries) {
   for (let u of photos.values()) URL.revokeObjectURL(u)
   photos.clear()
+  finishes.clear()
+  shapes.clear()
+  thumbs.clear()
   for (let { id, blob } of entries) if (PIECES.has(id)) photos.set(id, URL.createObjectURL(blob))
   list(false)
   rebuild()
@@ -2673,14 +3112,36 @@ window.addEventListener('keydown', (e) => {
     }
     return
   }
+  if (drag) {
+    if (k === 'escape') cancelMove()
+    return
+  }
+  if (e.target.isContentEditable || e.target.tagName === 'TEXTAREA') return
   if (e.target.tagName === 'INPUT' && !['checkbox', 'range'].includes(e.target.type)) return
   if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+    fastWalk = e.shiftKey
+    if (['w', 'a', 's', 'd'].includes(k)) {
+      e.preventDefault()
+      if (!walkKeys.has(k) && !e.repeat) {
+        walkKeys.add(k)
+        walk(0.025)
+      }
+      return
+    }
+    if (k === 'i') {
+      e.preventDefault()
+      if (!e.repeat) {
+        arrowMode.selectedIndex = (arrowMode.selectedIndex + 1) % arrowMode.length
+        arrowMode.onchange()
+      }
+      return
+    }
     if (k === 'l') {
       e.preventDefault()
       if (!e.repeat) $('lampToggle').click()
       return
     }
-    if (k === 'd') {
+    if (k === 'o') {
       e.preventDefault()
       if (!e.repeat) $('doorToggle').click()
       return
@@ -2700,6 +3161,15 @@ window.addEventListener('keydown', (e) => {
       moveCamera(k === 'r' ? 1 : -1)
       return
     }
+  }
+  if (k === 'escape') {
+    select(-1)
+    return
+  }
+  if (selected.size > 1 && (['q', 'e', 'delete'].includes(k) || (e.ctrlKey && k === 'd'))) {
+    e.preventDefault()
+    msg('Select one piece to rotate, duplicate or delete')
+    return
   }
   if (e.target.tagName === 'SELECT' && !e.ctrlKey) return
   let fn = e.ctrlKey

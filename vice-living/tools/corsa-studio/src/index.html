@@ -2,18 +2,23 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Corsa Studio by Proper • Vice Living</title>
+    <title>VIsion — Vice Living / Home Editor by Proper</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 168 168'%3E%3Crect width='168' height='168' rx='24' fill='%23121619'/%3E%3Cpath transform='translate(5 28)' fill='%233EB489' d='M0 1H36L60 77 85 1H120L79 111H41ZM124 1H158V111H124Z'/%3E%3C/svg%3E">
     <!-- STYLES -->
   </head>
   <body>
     <header>
-      <h1 aria-label="Corsa Studio by Proper">
-        <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
-          <path fill="#a0f4ce" d="M2 10 18 1l16 9-6 3.5-10-5.6L8 13.5v10L18 29l10-5.6 6 3.4-16 9L2 27z" />
-          <path fill="#eaf0ef" d="M12 16l6-3.5 6 3.5-6 3.5v6L12 22z" /></svg
-        ><span
-          >Corsa <i>Studio</i><small>by <strong>Proper</strong></small></span
-        >
+      <h1 aria-label="VIsion by Proper — Vice Living / Home Editor">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 114" aria-hidden="true">
+  <path fill="#3EB489" d="M0 1H36L60 77 85 1H120L79 111H41ZM124 1H158V111H124Z"/>
+  <g fill="#f6f7fa">
+    <path d="M249 51L220 53Q218 45 207 45C194 45 193 54 203 56L229 62C263 69 258 113 208 113Q170 113 165 88L195 85Q198 96 209 96C224 96 225 85 213 83L190 78C152 69 165 28 208 28Q243 28 249 51Z"/>
+    <path d="M258 1H289V22H258ZM258 30H289V111H258ZM394 30H423V43Q434 28 452 28Q479 28 479 59V111H448V66Q448 53 438 53Q425 53 425 70V111H394Z"/>
+    <path fill-rule="evenodd" d="M342 28C404 28 404 113 342 113S280 28 342 28M342 50C321 50 321 91 342 91S363 50 342 50"/>
+  </g>
+        </svg>
+        <span class="credit">by <strong>Proper</strong></span>
+        <span class="subtitle">Vice Living <i>/</i> Home Editor</span>
       </h1>
       <label class="designTitle">File name<input id="name" aria-label="File name" /></label
       ><label class="designTitle" title="Shown in Vice Living. Clear to use the filename."
@@ -64,11 +69,11 @@
       </div>
       <div hidden id="elev">Base · <span id="elevValue"></span></div>
       <div id="feedback"></div>
-      <div id="hint">Shift-drag walls to repeat · Alt-drag for height</div>
+      <div id="hint">WASD move · Shift 3× speed · Shift-click to group</div>
       <div id="msg"></div>
       <section hidden id="help">
         <button id="close">Close</button>
-        <h2>Corsa Studio by Proper</h2>
+        <h2>VIsion by Proper</h2>
         <p>
           Villa Corsa opens as an example. Choose New to start with an empty lot. Export your work before
           closing.
@@ -81,12 +86,14 @@
           <span id="spacing">3.1 m</span> floor spacing. The first room starts at the center of an empty lot.
         </p>
         <p>
-          Press L to toggle the gold arrow when dragging or selecting lighting. For wall lamps it estimates
-          the outward side from the mounting point. For other fixtures it shows model heading. Beam direction
-          and spread can vary in game. Flip light turns the fixture around its center.
+          Press I to cycle blue item arrows between selected, all and off. Arrows show rotation from the lot
+          front. The usable front varies by model. Doors and lights have separate switches. Press L to toggle
+          the gold arrow when dragging or selecting lighting. For wall lamps it estimates the outward side
+          from the mounting point. For other fixtures it shows model heading. Beam direction and spread can
+          vary in game. Flip light turns the fixture around its center.
         </p>
         <p>
-          Press D for door guides. Mint arrows show the facing convention used by the editor, toward the lot
+          Press O for door guides. Mint arrows show the facing convention used by the editor, toward the lot
           front at 0°. Amber dots mark model pivots. Select a door for the two possible swing paths. Vice
           Living opens it away from you. Flip door rotates the selected leaf around its center, including its
           pivot. For paired doors check both pivots after flipping.
@@ -97,7 +104,7 @@
           add at the view center, or drag a tile onto a surface. Select a piece and choose Replace with to
           compare alternatives. The swap keeps the center, base height and scale. Walls automatically align
           their long sides. To hold one end or face fixed, choose it in the footprint preview. A and B follow
-          the original piece, independent of the camera. Use Page Up / Page Down or Shift + wheel to raise and
+          the original piece, independent of the camera. Use Page Up / Page Down or Ctrl + wheel (Shift also works) to raise and
           lower the selected piece. Alt-drag it vertically and hold Ctrl for continuous movement. R and F move
           the camera. Drag either size slider for a live preview. Release to apply. You can also type an exact
           width or height and press Apply size. Resize proportionally keeps the center and base fixed. The
@@ -105,17 +112,20 @@
           right with separate matching pieces. Each copy adds to the price and object count.
         </p>
         <p>
-          Select an object, then drag to move it on its horizontal plane. Hold Shift and drag a wall along its
-          length to preview a continuous row of matching walls. For a corner, start near the end you want to
-          extend and drag perpendicular to the wall. Release the mouse to place the preview. Escape cancels
-          and Ctrl+Z undoes the entire row. The last wall is selected so you can continue. The preview stops
-          at another wall or the lot boundary. Shift-drag still moves unselected furniture. The preview
-          follows the cursor when dragging from the library. Nearby objects take priority over the grid. Hold
-          Ctrl for free placement. Turn off edge snapping and set the grid to Free for manual placement.
-          Select a floor before adding pieces inside a roofed house. Q/E rotate 15°, Delete removes, Ctrl+D
-          duplicates. Walls extend along their length and try the other end if blocked. Ctrl+Z undoes. Escape
-          deselects. The position fields use object centers and bottom height. In US mode a plain number means
-          feet. Exports always use meters.
+          Hold W/A/S/D to move the camera relative to the view. Hold Shift to move 3× faster and release it to
+          return to normal speed. R/F move vertically. Shift-click pieces to add or remove them. Release Shift
+          and drag any selected piece to move the group. Ctrl + wheel, Alt-drag or Page Up/Down changes the group height.
+          Ctrl+Z undoes the whole move. Select an object, then drag to move it on its horizontal plane. Hold
+          Shift and drag a wall along its length to preview a continuous row of matching walls. For a corner,
+          start near the end you want to extend and drag perpendicular to the wall. Release the mouse to place
+          the preview. Escape cancels and Ctrl+Z undoes the entire row. The last wall is selected so you can
+          continue. The preview stops at another wall or the lot boundary. Shift-drag still moves unselected
+          furniture. The preview follows the cursor when dragging from the library. Nearby objects take
+          priority over the grid. Hold Ctrl for free placement. Turn off edge snapping and set the grid to
+          Free for manual placement. Select a floor before adding pieces inside a roofed house. Q/E rotate
+          15°, Delete removes, Ctrl+D duplicates. Walls extend along their length and try the other end if
+          blocked. Ctrl+Z undoes. Escape deselects. The position fields use object centers and bottom height.
+          In US mode a plain number means feet. Exports always use meters.
         </p>
         <p>
           Link photos by choosing the installed ViceLiving/phone/furniture folder. Matching photos refresh the
@@ -124,7 +134,7 @@
           scans subfolders for matching files. List missing models gives you a checklist of names used by this
           home. For true mesh previews, select OBJ or self-contained GLB files named by model ID, e.g.
           prop_am_bed_king_02a.glb. Use Y-up, front toward +Z. Meshes fit the measured bounds. OBJ uses a
-          neutral material. Only use models you have permission to use. Files stay local. Corsa Studio caches
+          neutral material. Only use models you have permission to use. Files stay local. VIsion caches
           matched photos and models locally. Wait for “Saved in this browser” before closing. Open this HTML
           in the same browser profile to restore them. Relink to update changed files. Forget photos or Forget
           models clears the corresponding browser copies. Clearing site data or leaving private browsing can
@@ -147,7 +157,15 @@
       <h3>Inspector</h3>
       <div id="title">Select a piece</div>
       <div id="asset"></div>
+      <div hidden id="groupPanel">
+        <p>
+          Drag any selected piece to move the group. Alt-drag to change height. Shift-click to add or remove
+          pieces.
+        </p>
+        <button class="wide" id="clearGroup">Clear selection · Esc</button>
+      </div>
       <div hidden id="props">
+        <label title="Affects every copy of this model in the editor only"><input type="checkbox" id="sizeBlock" /> Show as size block</label>
         <div
           id="lampPanel"
           hidden
@@ -159,7 +177,7 @@
               height="48"
               style="flex: none"
               viewBox="0 0 48 48"
-              aria-label="Lamp orientation with lot front at bottom"
+              aria-label="Item orientation with lot front at bottom"
             >
               <circle cx="24" cy="24" r="23" fill="#161819" stroke="#78613a" />
               <path id="lampCompass" fill="#ffcf62" d="M21 8H27V26H35L24 41L13 26H21Z" />
@@ -203,7 +221,7 @@
           </select>
         </div>
         <button id="floorDrop" class="wide">Set on floor</button>
-        <small style="display: block; margin: 6px 0">Page Up / Down or Shift + wheel</small>
+        <small style="display: block; margin: 6px 0">Page Up / Down or Ctrl + wheel (Shift also works)</small>
         <details open>
           <summary>Resize proportionally</summary>
           <div class="sizePair">
@@ -229,6 +247,12 @@
         <label><input type="checkbox" id="previews" checked />Hover for photo previews</label>
       </div>
       <h3>Build settings</h3>
+      <label><input type="checkbox" id="photoFit" checked /> Use photo-based colors</label>
+      <small
+        >Includes catalog color estimates. Linked photos refine selected pieces. Linked models take
+        priority.</small
+      >
+
       <select id="units" aria-label="Measurements">
         <option value="us">US · Feet &amp; inches</option>
         <option value="metric">Metric · Meters</option>
@@ -251,8 +275,16 @@
           <option value="0">Free</option>
         </select>
       </div>
+      <div class="row">
+        <label for="itemArrows">Item arrows (I)</label>
+        <select id="itemArrows" style="width: 105px">
+          <option value="selected">Selected</option>
+          <option value="all">All</option>
+          <option value="off">Off</option>
+        </select>
+      </div>
       <label><input type="checkbox" checked id="lampToggle" /> Light direction (L)</label
-      ><label><input type="checkbox" checked id="doorToggle" /> Door direction (D)</label
+      ><label><input type="checkbox" checked id="doorToggle" /> Door direction (O)</label
       ><label><input type="checkbox" checked id="slabGrid" /> Floor slab grid (G)</label
       ><small id="gridLegend" style="display: block; margin-bottom: 6px"></small
       ><label><input type="checkbox" checked id="magnet" /> Snap to nearby edges</label>
@@ -328,7 +360,7 @@
       <button id="missing" class="wide">List missing models ↓</button
       ><button id="forgetModels" hidden>Forget models</button>
       <p id="linked">Uses built-in preview shapes</p>
-      <small>VICE LIVING &nbsp; / &nbsp; V0.15</small>
+      <small>VICE LIVING &nbsp; / &nbsp; V0.39</small>
     </aside>
     <input hidden type="file" id="file" accept=".txt" /><input
       hidden

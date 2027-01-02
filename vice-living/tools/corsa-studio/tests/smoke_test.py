@@ -15,13 +15,8 @@ def check(browser):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("request", lambda r: requests.append(r.url) if r.url.startswith(("http:", "https:")) else None)
     page.on("dialog", lambda dialog: dialog.accept())
-    page.goto((ROOT / "build/index.html").as_uri())
-    page.wait_for_function("document.querySelector('#items').length === 216")
-    assert page.input_value("#lot") == "lot24"
-    assert page.locator("#new").evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(255, 218, 85)"
-
     # Exercise the file picker path without granting filesystem access.
-    page.evaluate("""() => {
+    page.add_init_script("""{
         window.showSaveFilePicker = async options => ({
             name: options.suggestedName,
             createWritable: async () => ({
@@ -30,6 +25,11 @@ def check(browser):
             })
         })
     }""")
+
+    page.goto((ROOT / "build/index.html").as_uri())
+    page.wait_for_function("document.querySelector('#items').length === 216")
+    assert page.input_value("#lot") == "lot24"
+    assert page.locator("#new").evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(255, 218, 85)"
 
     def export():
         page.evaluate("window.saved = null")
@@ -40,6 +40,32 @@ def check(browser):
     assert export() == (ROOT / "Villa-Corsa.txt").read_text(encoding="utf8")
     page.click("#new")
     assert page.locator("#items option").count() == 0
+    page.fill("#q", "prop_am_bed_king_02a")
+    page.locator("#cards button").first.click()
+    assert "Detailed shape" in page.inner_text("#asset")
+    bed = export()
+    page.check('#sizeBlock')
+    assert 'Size block' in page.inner_text('#asset') and export()==bed
+    page.uncheck('#sizeBlock')
+    assert 'Detailed shape' in page.inner_text('#asset') and export()==bed
+    page.uncheck("#photoFit")
+    assert export() == bed
+    page.check("#photoFit")
+    page.click("#new")
+    page.fill("#q", "prop_am_sofa_corner_02a")
+    page.locator("#cards button").first.click()
+    assert page.inner_text("#lampDirection") == "Front · 0°"
+    page.click("#turn")
+    page.keyboard.press("Control+d")
+    assert page.inner_text("#lampDirection") == "Right · 90°"
+    before = export()
+    for mode in ["all", "off", "selected"]:
+        page.keyboard.press("i")
+        assert page.input_value("#itemArrows") == mode
+        assert export() == before
+    page.click("#lampFlip")
+    assert page.inner_text("#lampDirection") == "Left · 270°"
+    page.click("#new")
     page.fill("#gameTitle", "Test house")
     page.fill("#q", "prop_am_code_block_5x5")
     page.locator("#cards button").first.click()
@@ -119,6 +145,81 @@ def check(browser):
     page.click("#undo")
     page.click("#undo")
     assert export() == original
+    # Shift-click twice to toggle one piece, then drag the remaining pair.
+    import math
+    def positions():
+        return [[float(v) for v in line.split("|")[3:]] for line in export().splitlines() if line.startswith("piece|")]
+    layout="name = Multi\nplan = lot24\nclear = 0\n"+''.join(f"piece|prop_am_code_block_1x1|Slab|{x}|0|0|0|0|1\n" for x in [-2,0,2])
+    page.set_input_files('#file',{'name':'test.txt','mimeType':'text/plain','buffer':layout.encode()})
+    page.wait_for_function("document.querySelector('#items').length===3")
+    page.click('#plan')
+    bb=page.locator('#c').bounding_box()
+    x=bb['x']+bb['width']/2;y=bb['y']+bb['height']/2
+    unit=bb['height']/(2*math.tan(math.radians(21))*(12*3.55-.1)*max(1,bb['height']/bb['width']))
+    page.mouse.click(x-2*unit,y)
+    page.keyboard.down('Shift');page.mouse.click(x,y);page.mouse.click(x+2*unit,y);page.mouse.click(x+2*unit,y);page.keyboard.up('Shift')
+    assert '2 items' in page.inner_text('#title')
+    before=positions()
+    def move():
+     page.mouse.move(x-2*unit,y);page.mouse.down();page.mouse.move(x-2*unit,y+3*unit,steps=4);page.mouse.up()
+    move()
+    after=positions()
+    assert after[0][1]==after[1][1]!=0 and after[2]==before[2] and '2 items' in page.inner_text('#title')
+    def scroll_height(dy):
+        return page.locator('#c').evaluate("""(el,dy)=>!el.dispatchEvent(new WheelEvent(
+            'wheel',{deltaY:dy,ctrlKey:true,cancelable:true,bubbles:true}))""",dy)
+    assert scroll_height(-100)
+    up=positions()
+    assert up[0][2]==up[1][2]>0 and up[2]==after[2]
+    assert scroll_height(100) and positions()==after
+    page.keyboard.press('PageUp')
+    raised=positions()
+    assert raised[0][2]==raised[1][2]>0 and raised[2]==before[2]
+    page.keyboard.press('Control+z');assert positions()==after
+    page.keyboard.press('Control+z');assert positions()==up
+    page.keyboard.press('Control+z');assert positions()==after
+    page.keyboard.press('Control+z');assert positions()==before
+    page.click('#plan')
+    page.keyboard.down('w');page.wait_for_timeout(400);page.keyboard.up('w')
+    page.fill('#q','prop_am_code_block_1x1')
+    page.locator('#cards button').first.click()
+    assert positions()[-1][1]>0
+    # Dispatch each tap within one frame and measure the camera target via placement.
+    page.click("#new")
+    page.click("#plan")
+    page.select_option("#snap", "0")
+    page.uncheck("#magnet")
+    page.fill("#q", "prop_am_code_block_1x1")
+    page.evaluate("""() => {
+        const send = (type, key, shiftKey) =>
+            window.dispatchEvent(new KeyboardEvent(type, {key, shiftKey}))
+        for (const fast of [false, true, false]) {
+            if (fast) send('keydown', 'Shift', true)
+            send('keydown', 'w', fast)
+            send('keyup', 'w', fast)
+            if (fast) send('keyup', 'Shift', false)
+            document.querySelector('#cards button').click()
+        }
+    }""")
+    a, b, c = [row[1] for row in positions()]
+    assert a > 0 and abs((b-a) - 3*a) < .003 and abs((c-b) - a) < .003
+    page.click('#new')
+    page.fill('#q','prop_am_orn_cat_01a')
+    page.locator('#cards button').first.click()
+    assert not page.is_checked('#sizeBlock')
+    assert 'Photo shape' in page.inner_text('#asset')
+    cat=export()
+    page.check('#sizeBlock')
+    assert 'Size block' in page.inner_text('#asset') and export()==cat
+    page.reload()
+    page.wait_for_function("document.querySelector('#items').length === 216")
+    page.click('#new')
+    page.fill('#q','prop_am_orn_cat_01a')
+    page.locator('#cards button').first.click()
+    assert page.is_checked('#sizeBlock')
+    blocked=export()
+    page.uncheck('#sizeBlock')
+    assert 'Photo shape' in page.inner_text('#asset') and export()==blocked
     assert not errors, errors
     assert not requests, requests
 
@@ -128,6 +229,6 @@ if __name__ == "__main__":
         browser = api.chromium.launch(executable_path=os.getenv("CHROMIUM"), args=["--enable-unsafe-swiftshader"])
         try:
             check(browser)
-            print("Corsa Studio smoke test passed")
+            print("VIsion smoke test passed")
         finally:
             browser.close()

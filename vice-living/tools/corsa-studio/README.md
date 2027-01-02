@@ -1,4 +1,4 @@
-# Corsa Studio by Proper
+# VIsion by Proper — Vice Living / Home Editor
 
 An optional offline 3D editor for Vice Living's 10, 16 and 24 meter empty lots.
 It opens with **Villa Corsa**, a furnished example on a 24 m lot. Select **Ground**
@@ -13,13 +13,42 @@ is required to edit a layout.
 
 1. Pick a lot size and floor. Drag an object from the library, or use **Add room**.
 2. Select a piece and drag to move. Hold Ctrl for free placement. Use Q/E to
-   rotate, Page Up/Down to change height, and Ctrl+D to duplicate. Shift-drag
+   rotate, Ctrl + wheel or Page Up/Down to change height, and Ctrl+D to duplicate. Shift-drag
    a wall to repeat it. Ctrl+Z undoes the last edit.
-3. Use G for the slab grid, D for doors and L for lighting. These guides are
+3. Use G for the slab grid, O for doors and L for lighting. These guides are
    editor overlays. Lamp arrows estimate fixture orientation.
 4. Enter a filename and an optional in-game name. **Export .txt** before
    closing. Place the file in `ViceLiving/designs` and use
    **Rearrange House → Home Designs** on a matching empty lot.
+
+WASD moves the camera relative to the view. Hold Shift for 3× speed. R and F change its height.
+Shift-click to add or remove a piece. Release Shift and drag a selected
+piece to move the group. Ctrl + wheel, Alt-drag or Page Up/Down adjusts group height.
+Esc cancels an active drag or clears the selection. Ctrl+Z undoes one move.
+Shift-drag a single wall to repeat it. Use I for item arrows, O for door
+guides and L for lights. Rotate, duplicate and delete work on one piece.
+Selection groups are temporary and do not change the TXT format.
+
+In v0.32, 633 catalog entries use models assembled from separate parts.
+Photo outlines now vary in depth to preserve thin details.
+VIsion v0.39 revises 411 previews, including 238 Decor pieces.
+All 145 former automatic size blocks have modeled previews.
+377 items, mostly building pieces, still use photo outlines.
+The editor fits these approximations to the original catalog bounds.
+Saved size block preferences still apply. Uncheck Show as size block
+to see the new model if you previously enabled that override.
+
+Select an item and use Show as size block in the Inspector to see its
+catalog dimensions at the current scale. Uncheck to restore the model
+or photo outline. The browser remembers this preference for all copies
+of that model when local storage is available. Imported models take
+priority. This display setting never changes the exported TXT.
+
+Photo previews use sampled colors, silhouettes and custom geometry.
+The 2,247 former fallback items now use photo profiles or shaped parts.
+Hidden sides and depth are estimates. No original photos or game meshes
+are bundled. Link furniture photos for thumbnails and hover previews.
+Local GLB and OBJ files take priority.
 
 Exact copy replaces the entire destination level after confirmation
 when occupied. Save a backup first. Ground → Upper leaves the roof
@@ -96,7 +125,7 @@ local Chromium executable. This test does not launch Vice Living.
 
 ## Credits
 
-Corsa Studio and Villa Corsa by [Proper](https://github.com/properrrr).
+VIsion and Villa Corsa by [Proper](https://github.com/properrrr).
 Based on pictoe's Vice Living Room Viewer, including the catalog format,
 design reader and writer, footprint and lot checks. Three.js and its add-ons
 are distributed under MIT. The build includes the license in the page.
