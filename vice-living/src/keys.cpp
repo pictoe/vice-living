@@ -10,6 +10,7 @@
 // A stub another copy put there (Kerosene's) is used as it is. The keys come back by themselves 0.4 s after the last
 // frame that asked (keys::blockAll), so nothing sticks if Vice Living stops.
 #include "kerosene.h"
+#include "config.h"
 #include "keys.h"
 #include <tlhelp32.h>
 #include <cstddef>
@@ -378,6 +379,7 @@ int giHookKeysGuarded() { return giHookKeys(); }
 
 // Every 3 s until the layer's imports and the game's reading have the stubs (the game image comes a little later).
 void install() {
+    if (config::console()) return;
     const ULONGLONG now = GetTickCount64();
     if (now < g_next || (g_imports > 0 && g_giDone) || g_tries >= 20) return;
     g_next = now + 3000;

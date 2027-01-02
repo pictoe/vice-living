@@ -18,9 +18,18 @@ enum What {
     BreakIns,   // breaking into houses nobody of ours owns
     Weather,    // storms, showers and fog of ours now and then
     Cars,       // the last owner's vehicles taken off your land
+    Greetings,  // strangers wave or step back, by your name in the area (v1.30)
     kWhats
 };
+// Whole parts of the mod (v1.30, a player's wish): off, they aren't there from the next start of the game, for another mod to do that part. What
+// you own of it is kept as it is and comes back with it.
+enum Part { Homes, Garages, CarsPart, Businesses, Underworld, Boutique, Pets, kParts };
+unsigned phoneKeys();    // the phone's buttons held down with keys of the player's own (key_up ...), as a pad's
+bool part(Part p);       // as it was when the game started
+const char* partOff(const std::string& what);  // a phone request's first word ("homes"): the name of its part when that's off; nullptr
 bool serverMode();
+bool console();         // on a PS5, under VIModLoader: what reads or changes the game's own code and lists by address stays off, and the phone draws itself
+bool simpleMay();       // the phone's pages may be drawn by the game ([phone] simple isn't no)
 bool may(What w);
 void clockOn(int hours, int minutes);      // the clock moves on, when it may
 bool person(uint64_t key, Vector3 at, float heading, Ped* out, std::string* why);  // somebody new in the world (or a pet), when that may be. Jobs only

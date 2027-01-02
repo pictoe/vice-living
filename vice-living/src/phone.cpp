@@ -10,6 +10,8 @@
 // furniture is made in front of a scripted camera, every home is seen from a drone's height, every business from the
 // street out front. Pictures go to Kerosene\phone\<cars|furniture|homes|biz>\ as JPEGs (the middle of the game window).
 
+#include "backroom.h"
+#include "standing.h"
 #include "addons.h"
 #include <deque>
 #include <fstream>
@@ -24,6 +26,7 @@ namespace garage { int mine(); }
 #include "prompts.h"
 #include "getlook.h"
 #include "cards.h"
+#include "config.h"
 #include "feelings.h"
 
 #include <algorithm>
@@ -1346,13 +1349,34 @@ double g_nextCatalog = 3.0, g_nextRequests = 0;
 std::string g_lastCatalog;
 long long g_lastSeq = 0;
 
+// (v1.30) One empty or impossible number in here ("made":, or nan) and no app opens at all: such a value becomes 0, and the log says which one.
+std::string sound(std::string s) {
+    bool in = false;
+    size_t key = 0;
+    for (size_t i = 0; i < s.size(); ++i) {
+        const char c = s[i];
+        if (in) { if (c == '\\') ++i; else if (c == '"') in = false; continue; }
+        if (c == '"') { in = true, key = i; continue; }
+        if (c != ':' && c != ',' && c != '[') continue;
+        size_t e = i + 1;
+        const char n = e < s.size() ? s[e] : '}';
+        const bool empty = c == ':' ? n == ',' || n == '}' || n == ']' : n == ',' || (c == ',' && n == ']');
+        bool odd = n == 'i' || (n == 'n' && s.compare(e, 4, "null")) || (n == '-' && e + 1 < s.size() && (s[e + 1] == 'n' || s[e + 1] == 'i'));
+        if (!empty && !odd) continue;
+        if (odd) while (e < s.size() && s[e] != ',' && s[e] != '}' && s[e] != ']') ++e;
+        static int s_told = 0;
+        if (++s_told <= 5) util::log("the phone's list: no value after %s: 0 written", s.substr(key, std::min<size_t>(i - key + 1, 60)).c_str());
+        s.replace(i + 1, e - i - 1, "0");
+    }
+    return s;
+}
 void writeCatalog() {
     int64_t b[4] = {};
     const bool money = wallet::balances(b) == wallet::Result::Ok;
-    const std::string s = "{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() + "," + getlook::json() + "," + garages::phoneJson() + "," + career::phoneJson() + "," + crime::phoneJson() + "," + dealer::phoneJson() + "," + burglary::phoneJson() + "," + cleaner::phoneJson() + ",\"sky\":" + skies::json() + ",\"config\":" + config::json() + "," + addon::phoneJson() + "," + pets::phoneJson() + "," + economy::phoneJson() + "," + needs::phoneJson() +
+    const std::string s = sound("{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() + "," + getlook::json() + "," + garages::phoneJson() + "," + career::phoneJson() + "," + standing::phoneJson() + "," + crime::phoneJson() + "," + dealer::phoneJson() + "," + burglary::phoneJson() + "," + cleaner::phoneJson() + ",\"sky\":" + skies::json() + ",\"config\":" + config::json() + "," + addon::phoneJson() + "," + pets::phoneJson() + "," + economy::phoneJson() + "," + needs::phoneJson() +
                           ",\"lang\":" + js(lang::code()) + ",\"langRow\":" + js(lang::row()) + lang::json() + ",\"world\":" + worlds::json() + (homes::mine() + biz::mine() + garage::mine() ? "" : backup::json()) + ",\"prompts\":" + prompts::json() + ",\"us\":" + feelings::json() +
                           util::fmt(",\"voices\":%s", homes::voicesOn() ? "true" : "false") + util::fmt(",\"knocks\":%s,\"fixers\":%s,\"seats\":%s,\"savings\":%lld,\"waits\":%lld,\"cash\":%lld,\"bank\":%lld,\"leonida\":%lld}", homes::visitsOn() ? "true" : "false", homes::fixersOn() ? "true" : "false", homes::worldSeatsOn() ? "true" : "false", (long long)economy::savings(), (long long)(biz::held() - economy::savings()), money ? (long long)b[0] : -1LL, money ? (long long)b[1] : -1LL,
-                                    (long long)bank::balance());  // Leonida Account's balance, -1 without it (bank.cpp)
+                                    (long long)bank::balance()));  // Leonida Account's balance, -1 without it (bank.cpp)
     static bool s_shopFile = false;  // the Mod Shop's list (v1.16) is there from the start: written when it opens
     if (!s_shopFile) {
         s_shopFile = true;
@@ -1387,10 +1411,11 @@ bool open();
 namespace phone {
 namespace {
 std::string dispatch(const std::string& what, const std::string& act, const std::string& id) {
+    if (const char* off = what == "homes" ? nullptr : config::partOff(what)) return std::string(off) + ": switched off in config.ini";  // (the settings are asked for as "homes")
     return what == "homes" ? homes::phoneAct(act, id) : what == "garage" ? garage::phoneAct(act, id)
          : what == "biz" ? biz::phoneAct(act, id) : what == "clothes" ? clothes::phoneAct(act, id)
          : what == "garages" ? garages::phoneAct(act, id) : what == "pets" ? pets::phoneAct(act, id)
-         : what == "eco" ? economy::phoneAct(act, id) : what == "shop" ? modshop::phoneAct(act, id) : what == "career" ? career::phoneAct(act, id) : what == "crime" ? crime::phoneAct(act, id) : what == "deal" ? dealer::phoneAct(act, id) : what == "burg" ? burglary::phoneAct(act, id) : what == "clean" ? cleaner::phoneAct(act, id) : what == "config" ? config::act(act) : what == "us" ? feelings::request(act, id) : what == "cards" ? cards::request(act, id) : what == "addons" ? addon::phoneAct(act, id) : what == "world" ? worlds::request(act, id) : std::string("Unknown request");
+         : what == "eco" ? economy::phoneAct(act, id) : what == "shop" ? modshop::phoneAct(act, id) : what == "career" ? career::phoneAct(act, id) : what == "crime" ? crime::phoneAct(act, id) : what == "deal" ? dealer::phoneAct(act, id) : what == "burg" ? burglary::phoneAct(act, id) : what == "clean" ? cleaner::phoneAct(act, id) : what == "config" ? config::act(act) : what == "us" ? feelings::request(act, id) : what == "cards" ? cards::request(act, id) : what == "back" ? backroom::phoneAct(act, id) : what == "addons" ? addon::phoneAct(act, id) : what == "world" ? worlds::request(act, id) : std::string("Unknown request");
 }
 bool phoneOut() { return PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(game::me(), FALSE) != FALSE; }
 void tripTick(double now) {
@@ -1551,6 +1576,7 @@ void checkSetup(double now) {
         const std::wstring runner = parentDir(parentDir(util::dataDir()));   // <runner>\mods\ViceLiving\ (or plugins\)
         if (runner.empty()) return;
         DeleteFileW((runner + L"\\plugins\\ViceLivingLink.asi.old").c_str());
+        if (config::console()) return;  // (each mod has a folder of its own there: they stay where the player copied them)
         if (CreateDirectoryW((runner + L"\\scripts").c_str(), nullptr) || GetLastError() == ERROR_ALREADY_EXISTS) {
             placeCopy(file("phone\\vl_map_homes.png"), runner + L"\\scripts\\vl_map_homes.png");  // the picture of our row in the map's list
             const std::string r = placeCopy(file("phone\\vice_living_phone.luau"), runner + L"\\scripts\\vice_living_phone.luau");
@@ -1569,6 +1595,11 @@ void checkSetup(double now) {
     const std::wstring runner = parentDir(parentDir(util::dataDir()));
     std::vector<std::string> miss;
     HMODULE link = GetModuleHandleW(L"ViceLivingLink.asi");
+    if (config::console()) {  // VIModLoader doesn't show VISE to a mod like this one, so the link is all there is to ask for
+        if (link) return util::log("phone apps: on a console, the link is there");
+        util::notify("Vice Living: the phone apps are missing ViceLiving/plugins/ViceLivingLink.asi. See its README.");
+        return util::log("phone apps: on a console, and plugins\\ViceLivingLink.asi didn't start (it needs VISE/plugins/vise-luau.asi beside it)");
+    }
     if (!GetModuleHandleW(L"vise_core.dll")) miss.push_back("VISE (the phone apps run on it: install VISE 0.6 or newer)");
     else if (s_restart) {
         util::log("phone apps: ViceLivingLink.asi was put into plugins\\ just now: they work from the next start of the game");
@@ -1577,7 +1608,7 @@ void checkSetup(double now) {
     } else if (!link) miss.push_back("plugins\\ViceLivingLink.asi");
     else if (!GetProcAddress(link, "VLL_PhoneUp")) miss.push_back("the new plugins\\ViceLivingLink.asi (an older one is there)");
     if (!runner.empty() && !util::fileExists(runner + L"\\scripts\\vice_living_phone.luau")) miss.push_back("scripts\\vice_living_phone.luau");
-    if (!util::fileExists(file("phone\\ViceLivingPhone.exe"))) miss.push_back("ViceLiving\\phone\\ViceLivingPhone.exe");
+    if (!config::simpleMay() && !util::fileExists(file("phone\\ViceLivingPhone.exe"))) miss.push_back("ViceLiving\\phone\\ViceLivingPhone.exe");
     if (!util::fileExists(file("phone\\app\\index.html"))) miss.push_back("ViceLiving\\phone\\app\\");
     if (const std::wstring twin = anotherCopy(); !twin.empty()) {
         util::log("two copies of Vice Living are in this game: this one runs, not %s (a copy older than 1.26 runs all the same)", util::toUtf8(twin).c_str());

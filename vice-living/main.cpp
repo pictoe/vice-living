@@ -1,6 +1,10 @@
 // Vice Living: homes, furniture, businesses and cars you buy, run from the phone's own apps (Vice Living's phone, v1.16).
 // A mod of its own. It is built with Kerosene's shared helpers (MIT, see LICENSE-Kerosene), not inside Kerosene.
+#include "src/backroom.h"
+#include "src/standing.h"
+#include "src/street.h"
 #include "src/addons.h"
+#include "src/config.h"
 #include "kerosene.h"
 #include "src/face.h"
 #include "src/fitting.h"
@@ -77,7 +81,7 @@ void commands() {
         for (size_t i = 2; i < w.size(); ++i) rest += (rest.empty() ? "" : " ") + w[i];
         const std::string r = at(0) == "phone" ? phone::lab(at(1), rest) : at(0) == "homes" ? homes::lab(at(1), rest)
                             : at(0) == "garage" ? garage::lab(at(1), rest) : at(0) == "biz" ? biz::lab(at(1), rest)
-                            : at(0) == "fit" ? fitting::lab(at(1), rest) : at(0) == "crew" ? crew::lab(at(1), rest) : at(0) == "trouble" ? trouble::lab(at(1), rest) : at(0) == "tenants" ? tenants::lab(at(1) + (rest.empty() ? "" : " " + rest)) : at(0) == "next" ? neighbours::lab(at(1), rest) : at(0) == "skills" ? skills::lab(at(1), rest) : at(0) == "look" ? getlook::lab(at(1), rest) : at(0) == "live" ? livein::lab(at(1), rest) : at(0) == "feel" ? feelings::lab(at(1), rest) : at(0) == "cards" ? cards::lab(at(1), rest) : at(0) == "part" ? parts::lab(at(1), rest) : at(0) == "face" ? face::lab(at(1), rest) : at(0) == "eco" ? economy::lab(at(1), rest) : at(0) == "story" ? story::lab(at(1), rest) : at(0) == "needs" ? needs::lab(at(1), rest) : at(0) == "party" ? party::lab(at(1), rest) : at(0) == "own" ? own::lab(at(1), rest) : at(0) == "clothes" ? clothes::lab(at(1), rest) : at(0) == "bank" ? bank::lab(at(1), rest) : at(0) == "garages" ? garages::lab(at(1), rest) : at(0) == "pets" ? pets::lab(at(1), rest) : at(0) == "shop" ? modshop::lab(at(1), rest) : at(0) == "doors" ? doors::lab(at(1), rest)
+                            : at(0) == "fit" ? fitting::lab(at(1), rest) : at(0) == "crew" ? crew::lab(at(1), rest) : at(0) == "trouble" ? trouble::lab(at(1), rest) : at(0) == "name" ? standing::lab(at(1), rest) : at(0) == "street" ? street::lab(at(1), rest) : at(0) == "back" ? backroom::lab(at(1), rest) : at(0) == "tenants" ? tenants::lab(at(1) + (rest.empty() ? "" : " " + rest)) : at(0) == "next" ? neighbours::lab(at(1), rest) : at(0) == "skills" ? skills::lab(at(1), rest) : at(0) == "look" ? getlook::lab(at(1), rest) : at(0) == "live" ? livein::lab(at(1), rest) : at(0) == "feel" ? feelings::lab(at(1), rest) : at(0) == "cards" ? cards::lab(at(1), rest) : at(0) == "part" ? parts::lab(at(1), rest) : at(0) == "face" ? face::lab(at(1), rest) : at(0) == "eco" ? economy::lab(at(1), rest) : at(0) == "story" ? story::lab(at(1), rest) : at(0) == "needs" ? needs::lab(at(1), rest) : at(0) == "party" ? party::lab(at(1), rest) : at(0) == "own" ? own::lab(at(1), rest) : at(0) == "clothes" ? clothes::lab(at(1), rest) : at(0) == "bank" ? bank::lab(at(1), rest) : at(0) == "garages" ? garages::lab(at(1), rest) : at(0) == "pets" ? pets::lab(at(1), rest) : at(0) == "shop" ? modshop::lab(at(1), rest) : at(0) == "doors" ? doors::lab(at(1), rest)
                             : at(0) == "lang" ? lang::lab(at(1), rest) : at(0) == "vi" ? vihomes::lab(at(1), rest) : at(0) == "burg" ? burglary::lab(at(1), rest) : at(0) == "clean" ? cleaner::lab(at(1), rest) : at(0) == "counter" ? counter::lab(at(1), rest) : at(0) == "haunt" ? haunt::lab(at(1), rest) : at(0) == "pad" ? padkeys::lab(at(1), rest) : at(0) == "sky" ? skies::lab(at(1), rest) : at(0) == "voice" ? voices::lab(at(1), rest) : at(0) == "worlds" ? worlds::lab(at(1), rest) : at(0) == "prompts" ? prompts::lab(at(1)) : at(0) == "welcome" ? welcome::lab(at(1), rest) : at(0) == "career" ? career::lab(at(1), rest) : at(0) == "crime" ? crime::lab(at(1), rest) : at(0) == "deal" ? dealer::lab(at(1), rest) : at(0) == "config" ? config::lab(at(1), rest) : at(0) == "addons" ? addon::command(at(1) + (rest.empty() ? "" : " " + rest)) : "unknown command";
         util::log("command %s: %s", line.c_str(), r.c_str());
     }
@@ -119,7 +123,7 @@ void mainScript() {
     {
         util::Ini ini;
         ini.load(util::dataDir() + L"homes.ini");
-        uiguard::start(ini.geti("ui_guard", 1) == 1);
+        uiguard::start(ini.geti("ui_guard", 1) == 1 && !config::console());
     }
     addon::load();  // before the lists it adds to
     lang::begin();
@@ -168,6 +172,7 @@ void mainScript() {
         parts::run("partner at home", livein::tick, now);
         parts::run("feelings", feelings::tick, now);
         parts::run("card night", cards::tick, now);
+        parts::run("people who know you", street::tick, now);
         parts::run("voices", voices::tick, now);
         parts::run("phone apps", phone::tick, now);
         parts::run("pets", pets::tick, now);

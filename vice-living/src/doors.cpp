@@ -7,6 +7,7 @@
 // (bit 0: locked; 0x01000001: never opens). Door natives are only ever called on ids read here, one door at a time:
 // _GET_DOOR_FROM_HASH in bulk faulted the game's scripts, and _GET_DOOR_FROM_ENTITY faults on a non-door.
 #include "doors.h"
+#include "config.h"
 #include "engine.h"
 #include "story.h"
 #include <algorithm>
@@ -33,7 +34,7 @@ bool readAt(uint64_t p, void* out, size_t n) {
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 template <class T> bool rd(uint64_t p, T* out) { return readAt(p, out, sizeof(T)); }
-uint64_t base() { return reinterpret_cast<uint64_t>(getGameBase()); }
+uint64_t base() { return config::console() ? 0 : reinterpret_cast<uint64_t>(getGameBase()); }  // (0: the game keeps them elsewhere)
 
 float half(uint16_t h) {  // IEEE binary16
     const uint32_t s = (h >> 15) & 1, e = (h >> 10) & 0x1F, m = h & 0x3FF;
@@ -94,7 +95,7 @@ bool callToHandle(uint64_t fn, uint64_t obj, Entity* out) {
 }
 static Entity handleIn(uint64_t where, const PoolVeh& o) {
     static int usable = -1;  // 1: the game's code there is the one we know
-    if (!getGameBase() || !o.addr) return {};
+    if (!base() || !o.addr) return {};
     if (usable < 0) {
         uint8_t code[sizeof kToHandleCode] = {};
         usable = peek(base() + kToHandle, code, sizeof code) && !memcmp(code, kToHandleCode, sizeof code) ? 1 : 0;
@@ -119,13 +120,13 @@ Entity handleOfPed(const PoolVeh& o) { return handleIn(kPedPool, o); }
 std::string handleRoom() {
     uint64_t pool = 0;
     uint32_t cap = 0, used = 0;
-    if (!getGameBase() || !rd(base() + kHandlePool, &pool) || !rd(pool + 12, &cap) || !rd(pool + 16, &used)) return "?";
+    if (!base() || !rd(base() + kHandlePool, &pool) || !rd(pool + 12, &cap) || !rd(pool + 16, &used)) return "?";
     return util::fmt("%u of %u handles in use", used, cap);
 }
 std::vector<PoolVeh> poolOf(uint64_t at, uint32_t from, uint32_t n, uint32_t* next) {
     std::vector<PoolVeh> out;
     if (next) *next = 0;
-    if (!getGameBase()) return out;
+    if (!base()) return out;
     uint64_t pool = 0, items = 0, flagsPtr = 0;
     uint32_t size = 0, cap = 0, mask = 0;
     if (!rd(base() + at, &pool) || !rd(pool, &items) || !rd(pool + 8, &size) || !rd(pool + 12, &cap) || !rd(pool + 40, &flagsPtr) ||
@@ -179,7 +180,7 @@ void readPart(std::vector<Door>& out, bool loadedOnly, uint32_t n, uint32_t* nex
     *next = 0;
     uint32_t groups = 0;
     uint64_t g = 0;
-    if (!getGameBase() || !rd(base() + kTable, &groups) || !rd(base() + kTable + 8, &g) || groups == 0 || groups > 4096 || (groups & (groups - 1))) return;
+    if (!base() || !rd(base() + kTable, &groups) || !rd(base() + kTable + 8, &g) || groups == 0 || groups > 4096 || (groups & (groups - 1))) return;
     const uint32_t to = n < groups - std::min(from, groups) ? from + n : groups;
     for (uint32_t i = from; i < to; ++i) {
         uint8_t ctrl[16];
@@ -287,7 +288,7 @@ void driveUp(double now) {
 }
 }  // namespace
 void tick(double now) {
-    if (!getGameBase() || !game::exists(game::me())) return;
+    if (!base() || !game::exists(game::me())) return;
     driveUp(now);
     static uint32_t part = 0;
     static std::vector<Door> reading;

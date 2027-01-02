@@ -2,6 +2,35 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.30: people know your name
+
+### New
+
+- **Your name around town.** Every area remembers what you do there. Orders on time, a good shift at the counter, full shelves, jobs for people from there and a home of your own make them like you: your businesses there make up to 10% more, and homes and businesses cost up to 5% less. Hideouts, protection and dealing make them fear you: fewer break-ins and troublemakers, shops pay more for protection, but tips get smaller. Each area has its own page with what people remember, and a little is forgotten every night.
+- **People on the street know you.** Where you're liked, somebody waves now and then. Where you're feared, they take a step back.
+- **Your staff are people.** Everybody who works for you has a page: how they feel, what they're like, how good they are. They ask for a raise, they quit when they're unhappy, and now and then one has a hand in the till. Pay a bonus, send them on a course, give a second chance or let them go.
+- **A manager of your own.** Somebody who has learned everything can run the place, for less than a manager from outside.
+- **Chains.** Own several places of the same kind and they buy together: lower running costs.
+- **A back room** for your restaurants, bars and clubs (Underworld): cards after hours, dirty money every night, and the police at the door when you're too hot. Go there at night and **sit down to play** with four regulars, for $1,000, $2,500 or $5,000.
+- **Tenants ask you things:** a cat, a party, a friend who moves in, half the rent for a few days, a long lease. Yes or no, and each has its price.
+- **Parts of the Mod** in Real Estate > Settings: switch off homes, garages, cars, businesses, Underworld, Boutique or pets, for when another mod does one of these. What you own is kept and waits. ([#59](https://github.com/pictoe/vice-living/issues/59))
+- **The phone's pages without the phone program.** The game can draw them itself now, without WebView2. That happens by itself where the phone program can't run (Linux, for one), shows only black or takes too long, and you can choose it: Real Estate > Settings > **The Phone's Pages**. It takes less memory. Homes shared by other players still need the phone program. ([#41](https://github.com/pictoe/vice-living/issues/41), [#45](https://github.com/pictoe/vice-living/issues/45))
+- **Keys of your own for the phone apps,** beside the arrows, Enter and R: `key_up`, `key_down` and so on in `config.ini`. ([#63](https://github.com/pictoe/vice-living/issues/63))
+- **VIsion,** a 3D home editor for empty lots, by [Proper](https://github.com/properrrr): thousands of pieces in recognizable shapes, walls that snap together, several pieces moved at once, whole floors copied upstairs, and a furnished example house, Villa Corsa. It runs in your browser and saves design files for the game. Get `VIsion.zip` from the release, unpack it and open `index.html`. ([#65](https://github.com/pictoe/vice-living/pull/65))
+
+### Changed
+
+- **Cars really stand in your garages.** Drive in and park, or just get out: the car stays where you left it, and you can walk up to it, get in and drive off. The last owner's things and car make room, and so does the big rack in the middle of the cheapest garage in Southside. If you want the old things back, there's a button on the garage's page. ([#60](https://github.com/pictoe/vice-living/issues/60))
+
+### Fixed
+
+- **Map icons:** the ones for burglary, Clean-Up and hideouts were dark or couldn't be seen at all.
+- **Waking up at home after you die** works with a policeman on the street nearby too. Before, you could wake up where you fell.
+- **Greet, Taunt and robbing a clerk** work again near homes for sale. ([#58](https://github.com/pictoe/vice-living/issues/58))
+- **Arrow keys:** if you walk or drive with them, you no longer do while you scroll in an app. ([#63](https://github.com/pictoe/vice-living/issues/63))
+- One wrong number in your files could keep all the apps from opening. They open now, and the log says which one it was.
+- **Furnishings that came and went:** if something keeps putting a home's old furniture back, it stays as it is after a few tries instead of flickering, and the log says which part it was. ([#62](https://github.com/pictoe/vice-living/issues/62))
+
 ## v1.29: the people around you
 
 ### New

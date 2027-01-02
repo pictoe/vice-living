@@ -10,8 +10,9 @@ struct Mark {
         if (!engine::blips::available()) return;
         const engine::Vec3 v{p.x, p.y, p.z};
         if (blip && engine::blips::exists(blip)) { engine::blips::moveTo(blip, v); return; }
-        blip = engine::blips::addAt(v, util::joaat("blip_style_objective"));
-        engine::blips::setIcon(blip, util::joaat(icon));
+        const uint32_t i = labels::icon(icon);
+        blip = engine::blips::addAt(v, labels::goThere(i));
+        engine::blips::setIcon(blip, i);
         engine::blips::setPriority(blip, 10);
         labels::nameBlip(blip, std::string(key) + icon, name);
     }

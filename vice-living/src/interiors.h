@@ -112,21 +112,41 @@ std::map<uint32_t, bool> wanted(const Home& h, const Layout& l) {
 bool held(const Layout& l, const std::map<uint32_t, bool>& want, int in = interiorHere()) {
     return in && std::any_of(want.begin(), want.end(), [&](const auto& w) { return !w.second && l.safes.count(w.first) && setOn(in, w.first); });
 }
+// (v1.30, issue 62) Something else may keep putting a set back, or the game's answer about it may never change: then the furniture came and went
+// before the player's eyes, four times a second, for as long as they were at home. Four times within half a minute and it stays as it is, until
+// the rooms are made anew or the player chooses again.
+struct Tries { int n = 0; bool on = false, told = false; double first = 0; };
+std::map<std::pair<int, uint32_t>, Tries> g_tries;
+bool g_stubborn = false;  // (for the player: said once a session)
+void freshTries(int in) { for (auto it = g_tries.begin(); it != g_tries.end();) it = !in || it->first.first == in ? g_tries.erase(it) : std::next(it); }
+bool mayTry(int in, uint32_t s, bool on) {
+    Tries& t = g_tries[{in, s}];
+    const double now = util::now();
+    if (t.n && t.on == on && t.n >= 4) {
+        if (!t.told) t.told = true, util::log("homes: interiors: set %08X of %d doesn't stay %s: left as it is", s, in, on ? "on" : "off");
+        if (!g_stubborn) g_stubborn = true, util::notify("Something keeps changing the furnishing of this home back: it stays as it is for now");
+        return false;
+    }
+    if (!t.n || t.on != on || now - t.first > 30.0) t = Tries{0, on, false, now};
+    ++t.n;
+    return true;
+}
 int switchTo(const std::map<uint32_t, bool>& want) {
     const int in = interiorHere();
     int n = 0;
     if (!in) return 0;
     // What comes first, what goes after it: no moment without a floor or walls.
     for (const bool on : {true, false})
-        for (const auto& w : want) if (w.second == on && setValid(in, w.first) && setOn(in, w.first) != on) setSwitch(in, w.first, on), ++n;
+        for (const auto& w : want) if (w.second == on && setValid(in, w.first) && setOn(in, w.first) != on && mayTry(in, w.first, on)) setSwitch(in, w.first, on), ++n;
     return n;
 }
 // The same for rooms that don't stand (what sets they have the game doesn't know then: not asked).
 int switchAhead(int in, const std::map<uint32_t, bool>& want, bool stands = false) {  // stands: they do, and only what they have is asked for
     int n = 0;
+    if (!stands) freshTries(in);
     const auto isOn = [in](uint32_t s) { return vh::invoke<BOOL>(0xEDA0A7BDCD7EF35Dull, in, s) != FALSE; };
     for (const bool on : {true, false})
-        for (const auto& w : want) if (w.second == on && (!stands || setValid(in, w.first)) && isOn(w.first) != on) setSwitch(in, w.first, on), n += isOn(w.first) == on;
+        for (const auto& w : want) if (w.second == on && (!stands || setValid(in, w.first)) && isOn(w.first) != on && (!stands || mayTry(in, w.first, on))) setSwitch(in, w.first, on), n += isOn(w.first) == on;
     return n;
 }
 bool built(int in) { return vh::invoke<BOOL>(0x2BA240376BEA9F2Dull, in) != FALSE; }  // IS_INTERIOR_READY
@@ -285,6 +305,7 @@ bool wear(const Home& h, const std::string& look, const std::string& parts, bool
         util::log("homes: interiors: %s wears %s %s from your next visit on", h.id.c_str(), look.c_str(), parts.c_str());
         return false;
     }
+    freshTries(0);
     const auto want = wanted(h, *l);
     const bool later = held(*l, want);
     const int n = later ? 0 : switchTo(want);

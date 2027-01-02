@@ -51,11 +51,24 @@ inline bool nameBlip(int blip, const std::string& key, const std::string& text, 
 constexpr uint32_t kBasket = 0x48B01986, kPump = 0x6A226E4E, kCutlery = 0x881D1193, kCocktail = 0x7602FCD1, kCarKey = 0x9FB3E473;
 inline uint32_t house() { return util::joaat("blip_house"); }
 inline uint32_t garage() { return util::joaat("blip_garage"); }
+// (v1.30: "the icon of the burglary house can't be seen, the one of the drugs is dark") All of this was looked at on the map.
+// There are two kinds of icon: pins (a symbol cut into a filled shape: the house, the garage and these four) and symbols that
+// stand alone (the van, the lock, the dollar). blip_style_objective paints both parts of a pin in the same pink, a blank
+// shape; blip_style_mission paints its symbol black, and a symbol alone black too. blip_bag_drug is dark in every style,
+// and a name the game has no icon for shows nothing (blip_contact_mission).
+constexpr uint32_t kPill = 0x46D5D7EC, kSkull = 0x944E8C34, kBottle = 0xD78F60F5, kStar = 0xD244B25D;
+inline uint32_t icon(const std::string& name) {
+    return name == "pill" ? kPill : name == "skull" ? kSkull : name == "bottle" ? kBottle : name == "star" ? kStar : util::joaat(name.c_str());
+}
+inline uint32_t goThere(uint32_t icon) {  // the style of a place to go to, so that its icon can be seen
+    static const std::set<uint32_t> kAlone{util::joaat("blip_van"), util::joaat("blip_car"), util::joaat("blip_lock"), util::joaat("blip_cash"), util::joaat("blip_weapon_pistol"), util::joaat("blip_npc"), util::joaat("blip_objective")};
+    return util::joaat(kAlone.count(icon) ? "blip_style_objective" : "blip_style_mission");
+}
 // One marker for our script: which, its icon in the "Vice Living" section of the map's own list (0: not in there, only
-// named), its name (VISE 0.9.8; vl-phone\vice_living_phone.luau does it)
-inline std::string mark(int blip, uint32_t icon) {
+// named), its name (VISE 0.9.8; vl-phone\vice_living_phone.luau does it); a '-' behind the icon: not yours, so it's pink there
+inline std::string mark(int blip, uint32_t icon, bool yours = true) {
     const auto it = names().find(blip);
-    return std::to_string(blip) + ":" + std::to_string(icon) + ":" + (it == names().end() ? "" : it->second) + ";";
+    return std::to_string(blip) + ":" + std::to_string(icon) + (yours ? ":" : "-:") + (it == names().end() ? "" : it->second) + ";";
 }
 // Our markers outlive the mod when it's loaded again in a running game (VISE's reload key): the new copy doesn't know them,
 // and everything stood on the map twice. Their numbers are kept in the program's own environment, which does outlive it.

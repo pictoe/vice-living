@@ -14,6 +14,7 @@
 // The handing over is the game's own movement for giving somebody a small thing (his scene with Tyrone has a buyer on a couch).
 // dealer.ini: step, n.<what>, bag.<goods>, own.<n> (a corner of yours), shipped, held (paid for or in the bag, until the meeting is over) and held.from, dirty, push, owed; "fresh.<key>": the same for a career from nothing, forgotten when it ends
 #include "dealer.h"
+#include "standing.h"
 
 #include "burglary.h"
 #include "clips.h"
@@ -339,7 +340,7 @@ void sell() {
             ++spentHere(g_corner.on ? g_corner.at : game::coords(game::me())).sold;
             g_corner.sold += 1, g_corner.made += c.pays;
             earn("a bag", c.pays, [c, left](const std::string&) { util::notify("%s. %s.", homes::moneyText(c.pays).c_str(), left.c_str()); });
-            did("sold");
+            did("sold"), standing::didHere("corner");
             if (num("n.sold") % 3 == 0) crime::warmUp(1);
         } else if (ran) util::notify("They ran off without paying! %s.", left.c_str());
         else if (bust) crime::warmUp(6), crime::callPolice(crime::heatNow() > 60 ? 2 : 1), util::notify("That was a cop!");
@@ -446,7 +447,7 @@ void runOver(const char* why) {
 }
 double legTime(float way) { return 55 + way / 9.0; }
 void nextStop() {
-    if (!meetAt('d', 500.f, 1500.f, "blip_bag_drug", util::fmt("Stop %d of %d", g_run.stop + 1, kStops))) return runOver("no place near enough");
+    if (!meetAt('d', 500.f, 1500.f, "pill", util::fmt("Stop %d of %d", g_run.stop + 1, kStops))) return runOver("no place near enough");
     g_m.trap = g_run.stop > 0 && chance(16);
     g_run.left += legTime(g_m.way), g_run.seen = util::now();
 }
@@ -470,7 +471,7 @@ void meetTick(double now) {
     }
     if (g_m.kind == 'b' && !ok(me)) { util::notify("The bag is gone"), g_big = Big{}, holding(0); return meetOver(); }
     if (g_m.mark.blip && !engine::blips::exists(g_m.mark.blip)) g_m.mark.blip = 0;
-    if (!g_m.mark.blip) g_m.mark.at(g_m.to, "blip_bag_drug", meetName(g_m.kind), "deal_");
+    if (!g_m.mark.blip) g_m.mark.at(g_m.to, g_m.kind == 'f' ? "blip_cash" : "pill", meetName(g_m.kind), "deal_");
     if (g_m.p.valid() && !game::exists(g_m.p)) g_m.p = Ped{};
     const float d = flat(game::coords(me), g_m.to);
     static double again = 0;
@@ -602,7 +603,7 @@ std::string order(const std::string& id) {  // GOODS:N
         const int64_t price = rate(kGoods[g].buy) * n;
         if (const std::string no = cantAfford(price); !no.empty()) return no;
         g_order = {g, n, price};
-        if (!meetAt('s', 250.f, 900.f, "blip_bag_drug", "Your order")) return "Nobody can meet you here";
+        if (!meetAt('s', 250.f, 900.f, "pill", "Your order")) return "Nobody can meet you here";
         voices::call(voices::Call::Goods);
         return util::fmt("Tyrone's man waits at a garage in %s: it's on the map", g_m.area.c_str());
     }
@@ -614,7 +615,7 @@ std::string startRun() {
     if (g_m.kind == 'b' || g_m.kind == 'k') return "One thing at a time";
     if (story::on()) return "Not during a mission";
     if (police()) return "Lose the police first";
-    if (!meetAt('p', 300.f, 1100.f, "blip_bag_drug", "The package")) return "Nobody can meet you here";
+    if (!meetAt('p', 300.f, 1100.f, "pill", "The package")) return "Nobody can meet you here";
     g_run = Run{}, g_run.on = true, g_order = Order{};
     voices::call(voices::Call::Work);
     return util::fmt("The package waits at a garage in %s: it's on the map", g_m.area.c_str());
@@ -797,7 +798,7 @@ void ownTick(double now) {
         const int look = o.gang ? 2 : o.shown ? 1 : 0;  // on the map: when you want it there, and always when somebody leans on it
         static int was[8] = {};
         if (look != was[i] || (o.mark.blip && !engine::blips::exists(o.mark.blip))) o.mark.off(), was[i] = look;
-        if (look && !o.mark.blip) o.mark.at(o.at, "blip_bag_drug", look == 2 ? "They want your corner" : "Your corner", look == 2 ? "corner2_" : "corner1_");
+        if (look && !o.mark.blip) o.mark.at(o.at, look == 2 ? "skull" : "pill", look == 2 ? "They want your corner" : "Your corner", look == 2 ? "corner2_" : "corner1_");
         if (o.p.valid() && !game::exists(o.p)) o.p = Ped{};
         if (o.p.valid() && !ok(o.p)) o.away = std::max(1, today), sellerGone(o), util::notify("Your seller in %s got hurt: they'll be back tomorrow", o.area.c_str());
         if (o.p.valid() && d > 140.f) sellerGone(o);
@@ -900,7 +901,7 @@ std::string startBig(const std::string& id) {
         if (const std::string no = cantAfford(b.goods); !no.empty()) return no;
     }
     giveBack();  // (whatever is still held from a sale before)
-    if (!meetAt('b', 700.f, 2200.f, "blip_bag_drug", meetName('b'))) return "Nobody can meet you here";
+    if (!meetAt('b', 700.f, 2200.f, "pill", meetName('b'))) return "Nobody can meet you here";
     g_m.trap = chance(26);
     if (!jobs::post("a duffel bag", [b, own = id == "own", nr = g_meetNr] {
         if (nr != g_meetNr) return;  // called off, or a save loaded, before the bag was packed
@@ -932,7 +933,7 @@ std::string startShip() {
     if (!price) return "Your corners are full";
     if (const std::string no = cantAfford(price); !no.empty()) return no;
     giveBack();
-    if (!meetAt('k', 1200.f, 3500.f, "blip_bag_drug", meetName('k'))) return "Nobody can meet you here";
+    if (!meetAt('k', 1200.f, 3500.f, "pill", meetName('k'))) return "Nobody can meet you here";
     if (!jobs::post("a shipment", [price, nr = g_meetNr] {
         if (nr != g_meetNr) return;
         std::string how;
@@ -989,7 +990,7 @@ std::string fence() {
     if (v <= 0) return "";
     if (g_m.kind == 'f') return "The fence waits in " + g_m.area;
     if (g_m.kind || g_run.on) return "Finish what you have going first: then call the fence from the Burglary page";
-    if (!meetAt('f', 350.f, 1400.f, "blip_bag_drug", "The fence")) return "No fence near here: call one from the Burglary page later";
+    if (!meetAt('f', 350.f, 1400.f, "blip_cash", "The fence")) return "No fence near here: call one from the Burglary page later";
     return util::fmt("%s for what's in the bag: the fence waits in %s", homes::moneyText(v).c_str(), g_m.area.c_str());
 }
 bool found(int g) {
@@ -1010,6 +1011,7 @@ int seized(int percent, int64_t* dirty) {
     return n;
 }
 void midnight(std::vector<std::string>*) {
+    if (!config::part(config::Underworld)) return;  // (v1.30) switched off: it all waits, as you left it
     load();
     if (config::may(config::Deals)) nightOnCorners();
     int places = 0;
@@ -1064,6 +1066,7 @@ void use(bool hold) {
     if (!hold) meet();
 }
 void tick(double now) {
+    if (!config::part(config::Underworld)) return;
     static double next = 0, look = 0;
     if (now < next) return;
     next = now + 0.2;

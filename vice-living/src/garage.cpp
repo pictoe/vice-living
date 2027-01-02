@@ -25,13 +25,25 @@
 #include "kerosene.h"
 #include "lang.h"
 #include "doors.h"
+#include "config.h"
 #include "parts.h"
 #include "story.h"
 #include "labels.h"
 #include "rv.h"
 #include "carprices.h"
 
-namespace garages { std::string labelOf(const std::string& id); }  // garages.cpp
+namespace garages {  // garages.cpp
+std::string labelOf(const std::string& id);
+bool inRoom(const std::string& id, const Vector3& p);       // in that garage's room
+std::string roomAt(const Vector3& p, int* spaces);          // the garage of yours whose room that is, "" for none
+std::vector<std::pair<Vector3, float>> slots(const std::string& id, float len, float wide);  // where cars can stand, the best first (on the floor, facing the door)
+bool slotFree(const std::string& id, Vector3 at, float heading, float len, float wide);      // nothing solid in the way there. Jobs only
+bool floorAt(const Vector3& p, float* z);                   // the floor under p, 2.5 m down at most
+bool roomReady(const std::string& id);                      // the last owner's things are out of the cars' way
+bool closeTo(const std::string& id, const Vector3& me, float r);  // you're that near its door, and its floor is there
+}
+namespace story { bool on(); }
+namespace crime { bool wantsCar(const Vehicle& v); }  // crime.cpp: the car of an order you're bringing
 namespace phone { void touch(); }  // phone.cpp: write the app's list again soon
 namespace vehicles {  // vehspot.cpp
 bool lastOnRoad();  // the last spot was a road slot
@@ -57,6 +69,7 @@ bool workHere(const char* name, const uint32_t (&scenarios)[3], float heading, d
 
 namespace skills { void did(const std::string& kind); int worth(const char* key); }  // skills.cpp (v1.26)
 namespace garage {
+int keptIn(const std::string& gid, std::vector<int>* list);  // below
 namespace {
 
 struct Car {
@@ -79,6 +92,10 @@ struct Car {
     int fix = 0;            // a project car (v1.23): what is still broken on it, bits of kFaults
     int64_t flip = 0;       // and what it sells for once nothing is; 0: an ordinary car
     bool isHome = false;    // of your Journeys the one that's your home now (this session)
+    bool held = false;      // stands in a garage of yours, held in place till you get in (this session)
+    bool noRoom = false;    // kept in one, but there's no room to stand: it's only in the list, as before 1.30 (this session)
+    int tries = 0;          // how often that was looked for since you came
+    bool taken = false;     // a car of the street that's yours now: ours to take away too (this session)
 };
 struct Tune { const char* id; const char* name; int most; int64_t cost[3]; const char* what[3]; };
 const Tune kTunes[] = {
@@ -109,7 +126,7 @@ std::wstring path() { return worlds::dir() + L"garage.txt"; }
 void load() {
     g_loaded = true;
     g_cars.clear();
-    for (const std::string& raw : util::readLines(path())) {
+    for (const std::string& raw : config::part(config::CarsPart) ? util::readLines(path()) : std::vector<std::string>()) {
         const std::string l = util::trim(raw);
         if (l.empty() || l[0] == '#') continue;
         const std::vector<std::string> f = util::split(l, '|');
@@ -145,6 +162,7 @@ void load() {
     }
 }
 void save() {
+    if (!config::part(config::CarsPart)) return;  // (not read, so not written either)
     std::string out = "# Vice Living garage: name|model key|parts|placed|x|y|z|heading|price paid|kept in|wrecked|workshop\n";
     for (const Car& c : g_cars) {
         std::string items;
@@ -558,7 +576,217 @@ void unmake(int i) {
     Vehicle v = g_cars[size_t(i)].v;
     g_cars[size_t(i)].v = Vehicle{};
     if (!v.valid() || !game::exists(v) || same(game::vehicle(), v)) return;
-    if (game::spawnedByKerosene(v)) letGo(v);
+    if (game::spawnedByKerosene(v) || g_cars[size_t(i)].taken) letGo(v);
+    g_cars[size_t(i)].held = false;
+}
+
+// ---- cars that stand in your garages (v1.30, issue #60) ----
+// A kept car stood in a list only. Now it stands in the room, where you left it or in the next free place, and comes back
+// there; get in and drive off, and it's out. Where there is no room (shelves, scaffolding), it stays in the list as before.
+void bodyOf(uint64_t key, float* len, float* wide) {
+    alignas(16) float mn[8] = {}, mx[8] = {};
+    vh::invoke<void>(0x2FAB58182347222Aull, key, reinterpret_cast<Any>(mn), reinterpret_cast<Any>(mx));  // GET_MODEL_DIMENSIONS
+    *len = mx[1] - mn[1], *wide = mx[0] - mn[0];
+    if (!std::isfinite(*len) || *len < 1.f || *len > 20.f) *len = 4.8f;
+    if (!std::isfinite(*wide) || *wide < 0.5f || *wide > 6.f) *wide = 2.0f;
+}
+bool inGarage(const Car& c) { return !c.in.empty() && garages::inRoom(c.in, c.at); }  // it has its place there
+void hold(Car& c, bool on) {
+    c.held = on;
+    if (c.v.valid() && game::exists(c.v)) ENTITY::FREEZE_ENTITY_POSITION(c.v, on ? TRUE : FALSE);
+}
+// Worker fiber: the next free place in its garage for car `i`. false: none
+bool findPlace(int i, Vector3* at, float* heading) {
+    const Car& c = g_cars[size_t(i)];
+    float len, wide;
+    bodyOf(c.key, &len, &wide);
+    const auto meets = [&](const Vector3& p, float hd, const Vector3& q, float l2, float w2) {  // two cars side by side or one behind the other
+        const float dx = q.x - p.x, dy = q.y - p.y, al = std::fabs(-std::sin(hd) * dx + std::cos(hd) * dy), si = std::fabs(std::cos(hd) * dx + std::sin(hd) * dy);
+        return std::fabs(q.z - p.z) < 2.5f && al < (len + l2) / 2 && si < (wide + w2) / 2 + 0.15f;
+    };
+    for (const auto& s : garages::slots(c.in, len, wide)) {
+        const Vector3 me = game::coords(game::me());
+        bool free = !meets(s.first, s.second, me, 0.9f, 0.9f);  // not onto you
+        for (size_t k = 0; free && k < g_cars.size(); ++k) {
+            if (int(k) == i || g_cars[k].in != c.in || !inGarage(g_cars[k])) continue;
+            float l2, w2;
+            bodyOf(g_cars[k].key, &l2, &w2);
+            free = !meets(s.first, s.second, g_cars[k].at, l2, w2);
+        }
+        for (const Vehicle& o : game::nearbyVehicles(40.f, 24)) {
+            if (!free) break;
+            if (!game::exists(o) || (c.v.valid() && same(o, c.v))) continue;
+            float l2, w2;
+            bodyOf(game::modelOf(o), &l2, &w2);
+            free = !meets(s.first, s.second, game::coords(o), l2, w2);
+        }
+        if (!free || !garages::slotFree(c.in, s.first, s.second, len, wide)) continue;
+        *at = s.first, *heading = s.second;
+        return true;
+    }
+    return false;
+}
+// Worker fiber: our copy of it put there, standing still. false: something pushed it away again (then it's in the list only)
+bool stand(int i, Vector3 at, float heading) {
+    Car& c = g_cars[size_t(i)];
+    if (!c.v.valid() || !game::exists(c.v)) return false;
+    hold(c, false);
+    ENTITY::SET_ENTITY_COORDS_NO_OFFSET(c.v, game::vec(at.x, at.y, at.z + 0.6f), FALSE, FALSE, FALSE, 0.f);
+    ENTITY::SET_ENTITY_ROTATION(c.v, game::vec(0.f, 0.f, 0.f), 2, TRUE);
+    ENTITY::SET_ENTITY_HEADING(c.v, heading);
+    VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY(c.v, TRUE, 0, TRUE);
+    hold(c, true);  // at once: left to settle, something loose on the floor sent it a metre to the side
+    WAIT(300);
+    if (i >= int(g_cars.size()) || !game::exists(g_cars[size_t(i)].v)) return false;
+    Car& d = g_cars[size_t(i)];
+    const Vector3 q = game::coords(d.v), r = ENTITY::GET_ENTITY_ROTATION(d.v, 2);
+    if (std::hypot(q.x - at.x, q.y - at.y) > 0.5f || q.z - at.z > 1.6f || q.z < at.z - 0.5f || std::fabs(r.x) > 10.f || std::fabs(r.y) > 10.f) {
+        hold(d, false);
+        util::log("garage: %s doesn't stay there (moved %.1f m, %.1f up, pitch %.0f roll %.0f)", d.name.c_str(), std::hypot(q.x - at.x, q.y - at.y), q.z - at.z, r.x, r.y);
+        return false;
+    }
+    d.at = q, d.heading = heading, hold(d, true);
+    return true;
+}
+// The car you just got out of in a garage of yours: it's kept there now, where it stands. What's said about it.
+std::string keep(const Vehicle& v, const std::string& gid) {
+    int i = indexOf(v);
+    if (i < 0) {  // a car off the street: it becomes one of yours, as it is
+        Car c;
+        c.key = game::modelOf(v), c.name = freshName(modelName(c.key)), c.taken = !game::spawnedByKerosene(v);
+        g_cars.push_back(c);
+        i = int(g_cars.size()) - 1;
+    }
+    Car& c = g_cars[size_t(i)];
+    c.taken = c.taken || !game::spawnedByKerosene(v);  // (one you'd saved before, too: let go when you go away, or there are two of it)
+    c.items = myshop::parts(v);  // what the Mod Shop put on it since
+    papers(c, v);
+    c.in = gid, c.placed = false, c.v = v, c.noRoom = false, c.driven = false;
+    c.at = game::coords(v), c.heading = game::heading(v);
+    save(), phone::touch();
+    return c.name;
+}
+// UI fiber, as often as tick(): the car you've left standing in a garage of yours.
+void leftInside(const Vehicle& mine) {
+    static Vehicle last;
+    static std::string told;  // that garage is full: said once for this car
+    if (mine.valid()) { if (!same(last, mine)) last = mine, told.clear(); return; }
+    if (!last.valid() || !game::exists(last) || ENTITY::IS_ENTITY_DEAD(last)) { last = Vehicle{}; return; }
+    if (ENTITY::GET_ENTITY_SPEED(last) > 0.3f || !VEHICLE::IS_VEHICLE_SEAT_FREE(last, -1)) return;
+    int spaces = 0;
+    const std::string gid = garages::roomAt(game::coords(last), &spaces);
+    if (gid.empty()) return;
+    const int i = indexOf(last);
+    if (i >= 0 && !g_cars[size_t(i)].in.empty()) { hold(g_cars[size_t(i)], true); last = Vehicle{}; return; }  // it lived there already
+    if (!g_stay || story::on() || crime::wantsCar(last) || vehicles::kindOf(game::modelOf(last)) != 0) return;
+    const int n = keptIn(gid, nullptr);
+    if (n >= spaces) {
+        if (told != gid) told = gid, util::notify("%s is full (%d of %d): this one isn't kept", garages::labelOf(gid).c_str(), n, spaces);
+        return;
+    }
+    const std::string name = keep(last, gid);
+    if (const int k = indexOf(last); k >= 0) hold(g_cars[size_t(k)], true);
+    last = Vehicle{};
+    util::log("garage: %s left in %s: kept there", name.c_str(), gid.c_str());
+    util::notify("%s is kept in %s (%d of %d). Get in and drive off when you need it", name.c_str(), garages::labelOf(gid).c_str(), n + 1, spaces);
+}
+// UI fiber: what stands in your garages near you is there, in its place. true: a job for it was started
+bool standKept(int i, const Vector3& me) {
+    Car& c = g_cars[size_t(i)];
+    if (c.noRoom && !garages::closeTo(c.in, me, 50.f)) c.noRoom = false, c.tries = 0;  // tried again each time you come
+    if (c.noRoom || c.v.valid() || c.wrecked || !g_stay || !parts::settled()) return false;
+    if (!garages::closeTo(c.in, me, 50.f) || !garages::roomReady(c.in)) return false;
+    return jobs::post("garage", [i, in = c.in] {
+        if (i >= int(g_cars.size()) || g_cars[size_t(i)].in != in || g_cars[size_t(i)].v.valid()) return;
+        Car& c = g_cars[size_t(i)];
+        Vector3 at = c.at; float h = c.heading, z = 0.f;
+        if (!inGarage(c) && !findPlace(i, &at, &h)) {
+            if (++c.tries >= 3) c.noRoom = true, util::log("garage: %s: no free place in %s: it stays in the list", c.name.c_str(), in.c_str());
+            return;
+        }
+        const bool mineAgain = inGarage(c);
+        if (!garages::floorAt(game::vec(at.x, at.y, at.z + 0.5f), &z)) return;  // its floor isn't there yet
+        for (Vehicle o : game::nearbyVehicles(60.f, 30))  // the same car from before the mod was loaded again: nobody's now
+            if (game::modelOf(o) == c.key && indexOf(o) < 0 && !same(o, game::vehicle()) && std::hypot(game::coords(o).x - at.x, game::coords(o).y - at.y) < 1.f && VEHICLE::IS_VEHICLE_SEAT_FREE(o, -1))
+                game::deleteEntity(o), util::log("garage: %s: an old copy of it stood there", c.name.c_str());
+        if (!make(i, at, h) || i >= int(g_cars.size())) return;
+        if (!stand(i, game::vec(at.x, at.y, mineAgain ? z : at.z), h)) { g_cars[size_t(i)].noRoom = ++g_cars[size_t(i)].tries >= 3; unmake(i); return; }
+        util::log("garage: %s stands in %s at (%.1f, %.1f)", g_cars[size_t(i)].name.c_str(), in.c_str(), g_cars[size_t(i)].at.x, g_cars[size_t(i)].at.y);
+        g_dirty = true;
+    });
+}
+
+// Getting in and out in there (v1.30). Where the last owner's things stood, the game knows no floor to walk on: its F did nothing beside
+// a car, and getting out put you on the sidewalk. Its own walk to the door works when it's told to.
+struct GetIn { Vehicle v; double until = 0, warp = 0, seat = 0; } g_getIn;
+int besideCar(const Vector3& me) {  // on foot within arm's reach of a car that stands in a garage of yours. -1: none
+    int best = -1;
+    float bd = 1.3f;
+    for (size_t i = 0; i < g_cars.size(); ++i) {
+        const Car& c = g_cars[i];
+        if (!inGarage(c) || c.wrecked || !c.v.valid() || !game::exists(c.v)) continue;
+        float len, wide;
+        bodyOf(c.key, &len, &wide);
+        const Vector3 p = game::coords(c.v);
+        const float h = game::heading(c.v), dx = me.x - p.x, dy = me.y - p.y;
+        if (std::fabs(me.z - p.z) > 2.f) continue;
+        const float al = std::max(0.f, std::fabs(-std::sin(h) * dx + std::cos(h) * dy) - len / 2), si = std::max(0.f, std::fabs(std::cos(h) * dx + std::sin(h) * dy) - wide / 2);
+        if (const float d = std::hypot(al, si); d < bd) bd = d, best = int(i);
+    }
+    return best;
+}
+void enterCar(int i) {
+    if (i < 0 || i >= int(g_cars.size()) || !game::exists(g_cars[size_t(i)].v) || game::vehicle().valid() || g_getIn.until > 0) return;
+    Car& c = g_cars[size_t(i)];
+    hold(c, false);
+    TASK::TASK_ENTER_VEHICLE(game::me(), c.v, 8000, -1, 1.f, 1);
+    g_getIn = {c.v, util::now() + 7.5, util::now() + 4.5, util::now() + 6.0};
+}
+void inOutFrame(double now) {
+    static Vehicle last;
+    static double fAt = 0;
+    const Vehicle v = game::vehicle();
+    if (g_getIn.until > 0) {
+        const bool close = game::exists(g_getIn.v) && game::dist(game::coords(g_getIn.v), game::coords(game::me())) < 4.f;
+        if (v.valid() || now > g_getIn.until || !close) {
+            if (const int i = indexOf(g_getIn.v); i >= 0 && !v.valid()) hold(g_cars[size_t(i)], true), util::log("garage: you didn't get into %s, %.1f m from it", g_cars[size_t(i)].name.c_str(), game::dist(game::coords(g_getIn.v), game::coords(game::me())));
+            g_getIn = GetIn{};
+        } else if (g_getIn.warp > 0 && now > g_getIn.warp) {
+            g_getIn.warp = 0;
+            TASK::TASK_ENTER_VEHICLE(game::me(), g_getIn.v, 2000, -1, 1.f, 16);  // (the way to the door is shut: straight into the seat)
+        } else if (g_getIn.seat > 0 && now > g_getIn.seat) {
+            g_getIn.seat = 0;
+            if (VEHICLE::IS_VEHICLE_SEAT_FREE(g_getIn.v, -1)) PED::SET_PED_INTO_VEHICLE(game::me(), g_getIn.v, -1), util::log("garage: no way to its door: put in the seat");
+        }
+    }
+    if (v.valid()) { last = v, fAt = 0; return; }
+    if (last.valid()) {  // you just got out
+        const Vehicle out = last;
+        last = Vehicle{};
+        const std::string gid = game::exists(out) ? garages::roomAt(game::coords(out), nullptr) : std::string();
+        const Vector3 me = game::coords(game::me());
+        if (!gid.empty() && !garages::inRoom(gid, me) && game::dist(me, game::coords(out)) > 4.f && game::dist(me, game::coords(out)) < 60.f) {
+            float len, wide;
+            bodyOf(game::modelOf(out), &len, &wide);
+            const Vector3 p = game::coords(out);
+            const float h = game::heading(out);
+            for (const auto& o : {std::make_pair(-wide / 2 - 0.65f, 0.3f), std::make_pair(wide / 2 + 0.65f, 0.3f), std::make_pair(-wide / 2 - 0.65f, -1.2f), std::make_pair(wide / 2 + 0.65f, -1.2f), std::make_pair(0.f, len / 2 + 0.7f), std::make_pair(0.f, -len / 2 - 0.7f)}) {
+                Vector3 at = game::vec(p.x + std::cos(h) * o.first - std::sin(h) * o.second, p.y + std::sin(h) * o.first + std::cos(h) * o.second, p.z + 0.4f);
+                float z = 0.f;
+                if (!garages::inRoom(gid, at) || !garages::floorAt(at, &z) || !garages::slotFree(gid, game::vec(at.x, at.y, z), h, 0.6f, 0.6f)) continue;
+                ENTITY::SET_ENTITY_COORDS_NO_OFFSET(game::me(), game::vec(at.x, at.y, z + 1.f), FALSE, FALSE, FALSE, -1.0f);
+                ENTITY::SET_ENTITY_HEADING(game::me(), h);
+                util::log("garage: the game put you %.0f m away when you got out: back beside it", game::dist(me, p));
+                break;
+            }
+        }
+    }
+    // F (or its button): if the game doesn't do anything about it within a moment, the mod does
+    if (g_getIn.until <= 0 && fAt <= 0 && PAD::IS_CONTROL_JUST_PRESSED(0, util::joaat("INPUT_ENTER")) && besideCar(game::coords(game::me())) >= 0) fAt = now + 0.3;
+    if (fAt > 0 && now >= fAt) {
+        fAt = 0;
+        if (!PED::IS_PED_GETTING_INTO_A_VEHICLE(game::me())) enterCar(besideCar(game::coords(game::me())));
+    }
 }
 
 // Where a delivered car was put: beside you, or out on the road when you were indoors (vehspot.cpp).
@@ -936,8 +1164,11 @@ void tuneFrame(double now) {
     ENTITY::SET_ENTITY_VELOCITY(v, game::vec(vel.x * keep, vel.y * keep, vel.z));
 }
 void tick(double now) {
-    tuneFrame(now);
+    if (!config::part(config::CarsPart)) return;
+    tuneFrame(now), inOutFrame(now);
     myPrices();
+    if (const Vehicle v = game::vehicle(); v.valid())
+        for (Car& c : g_cars) if (c.held && same(c.v, v)) hold(c, false);  // (v1.30) you got in: it can go
     static double next = 0;
     if (now < next) return;
     next = now + 1.5;
@@ -947,12 +1178,13 @@ void tick(double now) {
     const Vehicle mine = game::vehicle();
     updateBlips(mine);
     if (jobs::busy()) return;
+    leftInside(mine);
     const Vector3 me = game::coords(game::me());
     for (size_t i = 0; i < g_cars.size(); ++i) {
         Car& c = g_cars[i];
         if (c.v.valid() && !game::exists(c.v)) c.v = Vehicle{};  // the game took it away: it comes back at its spot
         if (c.v.valid() && !c.wrecked && wreckedNow(c)) {
-            c.wrecked = true, g_dirty = true, g_saveAt = 0;
+            c.wrecked = true, c.in.clear(), g_dirty = true, g_saveAt = 0;
             util::log("garage: %s wrecked", c.name.c_str());
             util::notify("%s is wrecked. Claim it on insurance in the Cars app (%s)", c.name.c_str(), homes::moneyText(claimFee(c)).c_str());
         }
@@ -971,6 +1203,11 @@ void tick(double now) {
                 // Where it stays if you're gone the next moment: Go There from the driver's seat leaves it on the street, and
                 // the game may take it away before it was ever seen standing (it came back at its last parking spot).
                 const Vector3 p = game::coords(c.v);
+                if (!c.in.empty()) {  // (v1.30) out of the garage it was kept in, or still in there
+                    if (garages::inRoom(c.in, p)) continue;
+                    util::log("garage: %s driven out of %s", c.name.c_str(), c.in.c_str());
+                    c.in.clear(), c.noRoom = false, g_dirty = true, g_saveAt = 0, phone::touch();
+                }
                 if (!ENTITY::IS_ENTITY_IN_AIR(c.v) && (!c.placed || game::dist(p, c.at) > 1.0f))
                     c.placed = true, c.at = p, c.heading = game::heading(c.v), g_dirty = true;
                 if (c.paid > 0 && stolen(c.v)) {
@@ -982,6 +1219,10 @@ void tick(double now) {
             }
             if (c.driven && !mine.valid()) c.driven = false, keepParts(c);  // you got out of it
             const Vector3 p = game::coords(c.v);
+            if (!c.in.empty()) {  // standing in its garage: gone with the distance, back when you come
+                if (game::dist(p, me) > 110.f) { const int ci = int(i); jobs::post("garage", [ci] { unmake(ci); }); return; }
+                continue;
+            }
             if (!c.anchored && kindOf(c) == 1 && ENTITY::GET_ENTITY_SPEED(c.v) < 0.5f && ENTITY::IS_ENTITY_IN_WATER(c.v) &&
                 VEHICLE::IS_VEHICLE_SEAT_FREE(c.v, -1)) {
                 VEHICLE::SET_BOAT_ANCHOR(c.v, TRUE), c.anchored = true;  // left on the water: it stays (it drifted off before)
@@ -995,7 +1236,9 @@ void tick(double now) {
                 jobs::post("garage", [ci] { unmake(ci); });
                 return;
             }
-        } else if (g_stay && c.placed && c.in.empty() && !c.wrecked && parts::settled() && game::dist(c.at, me) < 150.f) {
+        } else if (!c.in.empty()) {
+            if (standKept(int(i), me)) return;  // one a tick
+        } else if (g_stay && c.placed && !c.wrecked && parts::settled() && game::dist(c.at, me) < 150.f) {
             const int ci = int(i);
             const Vector3 at = c.at;
             const float hd = c.heading;
@@ -1215,6 +1458,61 @@ std::string lab(const std::string& sub, const std::string& arg) {
         });
         return "boom";
     }
+    if (sub == "loose") {  // loose N (tests): a kept car let go where it stands
+        const int i = atoi(arg.c_str());
+        if (i < 0 || i >= int(g_cars.size()) || !game::exists(g_cars[size_t(i)].v)) return "not in the world";
+        hold(g_cars[size_t(i)], false);
+        return "let go";
+    }
+    if (sub == "sweep") {  // sweep R (tests): cars of ours from before the mod was loaded again, nobody's now, within R m: gone
+        int n = 0;
+        for (Vehicle o : game::nearbyVehicles(float(atof(arg.c_str())), 60))
+            if (indexOf(o) < 0 && !same(o, game::vehicle()) && ENTITY::IS_ENTITY_A_MISSION_ENTITY(o) && VEHICLE::IS_VEHICLE_SEAT_FREE(o, -1) && uint32_t(ENTITY::GET_ENTITY_POPULATION_TYPE(o)) == 8) n += game::deleteEntity(o);
+        return util::fmt("%d gone", n);
+    }
+    if (sub == "enter") {  // enter N [FLAG] (tests): the game's own way into car N: walking to its door
+        int i = -1, flag = 1;
+        sscanf(arg.c_str(), "%d %d", &i, &flag);
+        if (i < 0 || i >= int(g_cars.size()) || !game::exists(g_cars[size_t(i)].v)) return "not in the world";
+        TASK::TASK_ENTER_VEHICLE(game::me(), g_cars[size_t(i)].v, 8000, -1, 1.f, flag);
+        return "told to get in";
+    }
+    if (sub == "about") {  // about N (tests): what stands beside car N's driver's door, everything that can be hit
+        const int i = atoi(arg.c_str());
+        if (i < 0 || i >= int(g_cars.size()) || !game::exists(g_cars[size_t(i)].v)) return "not in the world";
+        const Vehicle v = g_cars[size_t(i)].v;
+        const Vector3 o = game::coords(v);
+        const float h = game::heading(v);
+        std::string out = util::fmt("car at %.1f %.1f %.1f; ", o.x, o.y, o.z);
+        for (const float up : {-0.3f, 0.3f, 0.9f}) for (int k = 0; k < 8; ++k) {
+            const float bx = o.x - std::cos(h) * 1.6f, by = o.y - std::sin(h) * 1.6f, a = h + 3.1416f / 4 * float(k);
+            alignas(16) uint64_t hit[2] = {}, nrm[2] = {}, ent[2] = {};
+            alignas(16) float end[4] = {};
+            const int t = SHAPETEST::START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE(game::vec(bx, by, o.z + up), game::vec(bx - std::sin(a) * 0.8f, by + std::cos(a) * 0.8f, o.z + up), -1, game::me(), 0);
+            if (vh::invoke<uint32_t>(0xAEF704E212175383ull, t, hit, end, nrm, ent, FALSE) != 2 || !(hit[0] & 0xFF)) continue;
+            Entity e;
+            std::memcpy(&e, ent, sizeof(e) < sizeof(ent) ? sizeof(e) : sizeof(ent));
+            out += util::fmt("%.1f up, way %d: %.2f m %016llX; ", up, k, std::hypot(end[0] - bx, end[1] - by), game::exists(e) ? (unsigned long long)game::modelOf(e) : 0ull);
+        }
+        return out;
+    }
+    if (sub == "rooms") {  // rooms N [1]: what the game has you and car N filed under; 1: the car under your room
+        int i = -1, put = 0;
+        sscanf(arg.c_str(), "%d %d", &i, &put);
+        if (i < 0 || i >= int(g_cars.size()) || !game::exists(g_cars[size_t(i)].v)) return "not in the world";
+        const Vehicle v = g_cars[size_t(i)].v;
+        if (put) INTERIOR::FORCE_ROOM_FOR_ENTITY(v, INTERIOR::GET_INTERIOR_FROM_ENTITY(game::me()), INTERIOR::GET_ROOM_KEY_FROM_ENTITY(game::me()));
+        return util::fmt("you %d %08X, car %d %08X, at its place %d", int(INTERIOR::GET_INTERIOR_FROM_ENTITY(game::me())), unsigned(INTERIOR::GET_ROOM_KEY_FROM_ENTITY(game::me())), int(INTERIOR::GET_INTERIOR_FROM_ENTITY(v)),
+                         unsigned(INTERIOR::GET_ROOM_KEY_FROM_ENTITY(v)), int(INTERIOR::GET_INTERIOR_AT_COORDS(game::coords(v))));
+    }
+    if (sub == "kept") {  // (v1.30) what stands in your garages, and why not
+        std::string o = util::fmt("stay %d settled %d busy %d; ", g_stay, parts::settled(), jobs::busy());
+        const Vector3 me = game::coords(game::me());
+        for (const Car& c : g_cars)
+            if (!c.in.empty()) o += util::fmt("%s in %s: there %d held %d noroom %d near %d ready %d placed %d at %.1f %.1f; ", c.name.c_str(), c.in.c_str(), c.v.valid() && game::exists(c.v), c.held, c.noRoom,
+                                              garages::closeTo(c.in, me, 50.f), garages::roomReady(c.in), inGarage(c), c.at.x, c.at.y);
+        return o;
+    }
     if (sub == "state") {
         const int i = atoi(arg.c_str());
         if (i < 0 || i >= int(g_cars.size())) return "no such car";
@@ -1265,7 +1563,10 @@ int phonePage() { return g_phone; }  // Phone: the Cars app
 int releaseFrom(const std::string& gid) {
     if (!g_loaded) load();
     int n = 0;
-    for (Car& c : g_cars) if (c.in == gid) c.in.clear(), ++n;
+    for (Car& c : g_cars) if (c.in == gid) {
+        c.in.clear(), c.noRoom = false, ++n;
+        if (c.v.valid() && !same(c.v, game::vehicle())) letGo(c.v), c.v = Vehicle{}, c.held = false;
+    }
     if (n) save();
     return n;
 }
@@ -1285,6 +1586,19 @@ int keptIn(const std::string& gid, std::vector<int>* list) {
     for (size_t i = 0; i < g_cars.size(); ++i)
         if (g_cars[i].in == gid) { ++n; if (list) list->push_back(int(i)); }
     return n;
+}
+int besideKept(const Vector3& me) { return besideCar(me); }
+void getIn(int i) { enterCar(i); }
+bool standsThere(int i) { return i >= 0 && i < int(g_cars.size()) && !g_cars[size_t(i)].in.empty() && g_cars[size_t(i)].v.valid() && game::exists(g_cars[size_t(i)].v); }  // (v1.30) you can just get in
+bool keptCar(const Vehicle& v) { const int i = indexOf(v); return i >= 0 && !g_cars[size_t(i)].in.empty(); }
+// Worker fiber: the car you're in stays where it stands, in the garage you're in, and you get out.
+std::string leaveHere(const std::string& gid) {
+    const Vehicle v = game::vehicle();
+    if (!v.valid() || !(VEHICLE::GET_PED_IN_VEHICLE_SEAT(v, -1) == game::me())) return "Get in the driver's seat";
+    if (vehicles::kindOf(game::modelOf(v)) != 0) return "Boats and aircraft don't go in a garage: they stay where you leave them";
+    const std::string name = keep(v, gid);
+    TASK::TASK_LEAVE_VEHICLE(game::me(), v, 0, Entity{}, 0, 0);
+    return name + " is in " + garages::labelOf(gid);
 }
 std::string carName(int i) { return i >= 0 && i < int(g_cars.size()) ? g_cars[size_t(i)].name : std::string(); }
 // Worker fiber: the car you're driving goes into garage `gid` and out of the world; you're left standing at standAt.
@@ -1312,16 +1626,23 @@ std::string park(const std::string& gid, Vector3 standAt, float standHeading) {
     }
     Car& c = g_cars[size_t(i)];
     papers(c, v);
-    c.in = gid, c.placed = false, c.v = Vehicle{};
+    c.in = gid, c.placed = false, c.v = Vehicle{}, c.noRoom = !g_stay, c.driven = false;
     TASK::CLEAR_PED_TASKS_IMMEDIATELY(game::me(), FALSE, FALSE);  // out of it, at once
     WAIT(0);
     ENTITY::SET_ENTITY_COORDS_NO_OFFSET(game::me(), standAt, FALSE, FALSE, FALSE, -1.0f);
     ENTITY::SET_ENTITY_HEADING(game::me(), standHeading);
     for (int k = 0; k < 10 && PED::IS_PED_IN_ANY_VEHICLE(game::me(), FALSE, FALSE, FALSE); ++k) WAIT(50);
-    // The car itself goes: left outside, it was a second copy of the one in the garage (and blocked the driveway when
-    // it came out, v1.11.2). Let go, not deleted (issue #10, see letGo).
-    letGo(v);
-    util::log("garage: park: the car outside is gone");
+    // (v1.30, issue #60) It stands inside, in the next free place. Is there none, the car itself goes: left outside, it was
+    // a second copy of the one in the garage (and blocked the driveway when it came out, v1.11.2). Let go, not deleted (#10, see letGo).
+    Vector3 at; float hd;
+    c.v = v, c.taken = c.taken || !game::spawnedByKerosene(v);
+    for (int k = 0; k < 40 && !garages::roomReady(gid); ++k) WAIT(100);
+    if (g_stay && findPlace(i, &at, &hd) && stand(i, at, hd)) util::log("garage: park: it stands in the room at (%.1f, %.1f)", at.x, at.y);
+    else {
+        g_cars[size_t(i)].v = Vehicle{}, g_cars[size_t(i)].held = false, g_cars[size_t(i)].noRoom = true;
+        letGo(v);
+        util::log("garage: park: no room to stand: the car outside is gone");
+    }
     save();
     ui::refresh();
     return c.name + " is in " + garages::labelOf(gid);
@@ -1335,7 +1656,7 @@ bool takeOut(int i, Vector3 at, float heading) {
     const std::vector<Vehicle> around = game::nearbyVehicles(25.f, 40);
     auto freeAt = [&](Vector3 p) {
         for (const Vehicle& o : around)
-            if (game::exists(o)) {
+            if (game::exists(o) && !(g_cars[size_t(i)].v.valid() && same(o, g_cars[size_t(i)].v))) {
                 const Vector3 q = game::coords(o);
                 if (std::hypot(q.x - p.x, q.y - p.y) < 4.2f && std::fabs(q.z - p.z) < 3.f) {
                     util::log("garage: take out: %s %.1f m from (%.1f, %.1f) is in the way (type %u)", modelName(game::modelOf(o)).c_str(),
@@ -1440,7 +1761,14 @@ bool takeOut(int i, Vector3 at, float heading) {
     };
     const int got = pick(0, &at, &heading);
     if (got < 0 && !vehicles::spotFor(g_cars[size_t(i)].key, &at, &heading)) return false;
-    if (!make(i, at, heading)) return false;
+    if (g_cars[size_t(i)].v.valid() && game::exists(g_cars[size_t(i)].v)) {  // (v1.30) it stands in the room: that very car
+        Car& c = g_cars[size_t(i)];
+        hold(c, false);
+        ENTITY::SET_ENTITY_COORDS_NO_OFFSET(c.v, game::vec(at.x, at.y, at.z + 0.4f), FALSE, FALSE, FALSE, 0.f);
+        ENTITY::SET_ENTITY_ROTATION(c.v, game::vec(0.f, 0.f, 0.f), 2, TRUE);
+        ENTITY::SET_ENTITY_HEADING(c.v, heading);
+        VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY(c.v, TRUE, 0, TRUE);
+    } else if (!make(i, at, heading)) return false;
     Car& c = g_cars[size_t(i)];
     // Pushed out of something the lines didn't meet (v1.18, issue #10: the scaffolding in Garage 1, Southside lifted the car a
     // metre and tipped it): the game moves a car that's made inside something. Then on to the next spot.
@@ -1463,7 +1791,7 @@ bool takeOut(int i, Vector3 at, float heading) {
             }
         }
     }
-    c.in.clear(), c.placed = true, c.at = at, c.heading = heading;
+    c.in.clear(), c.noRoom = false, c.placed = true, c.at = at, c.heading = heading;
     if (game::exists(c.v)) {
         const Vector3 fw = ENTITY::GET_ENTITY_FORWARD_VECTOR(c.v);
         util::log("garage: take out at (%.1f, %.1f) heading %.2f (out: %.2f %.2f), the car faces %.2f %.2f, its heading %.2f", at.x, at.y, heading,

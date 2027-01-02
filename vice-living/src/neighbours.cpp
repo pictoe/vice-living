@@ -4,6 +4,7 @@
 //
 // Only by day, in a home of yours with a front door the mod knows, never on missions, with the police after you or during a party.
 // neighbours=0 in homes.ini turns it off. What they think of you is kept in neighbours.ini.
+#include "standing.h"
 #include "config.h"
 #include "worlds.h"
 #include "kerosene.h"
@@ -214,7 +215,7 @@ void use(bool hold) {
         });
     } else like(1), needs::fun(10), say("Good talk. See you around!");
     save();
-    if (!hold) skills::did("chat");
+    if (!hold) skills::did("chat"), standing::didHere("chat");
     go(hold ? "sent away" : "a good word");
 }
 

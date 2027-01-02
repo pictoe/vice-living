@@ -97,6 +97,7 @@ int kindOf(const std::string& model) {
     return -1;
 }
 void save() {
+    if (!config::part(config::Pets)) return;  // (not read, so not written either)
     util::Ini n;
     n.seti("count", int(g_pets.size()));
     for (size_t i = 0; i < g_pets.size(); ++i) {
@@ -142,7 +143,7 @@ void load() {
     loadKinds();
     leftOver();
     g_ini.load(iniPath());
-    const int n = g_ini.geti("count", 0);
+    const int n = config::part(config::Pets) ? g_ini.geti("count", 0) : 0;
     for (int i = 0; i < n; ++i) {
         const std::vector<std::string> f = util::split(g_ini.get(util::fmt("pet.%d", i)), '|');
         if (f.size() < 4) continue;
@@ -512,6 +513,7 @@ void remove(int i) {
 
 void tick(double now) {
     if (!g_loaded) load();
+    if (!config::part(config::Pets)) return;
     if (now < g_next) return;
     g_next = now + 0.5;
     const Ped me = game::me();
@@ -519,11 +521,12 @@ void tick(double now) {
     const std::string here = homes::homeHereId();
     for (int i = 0; i < int(g_pets.size()); ++i) {
         Pet& p = g_pets[size_t(i)];
-        if (p.home.empty() && !homes::firstOwnedHome().empty()) {  // bought before you had a home: lives in your first
+        const bool homesOn = config::part(config::Homes);  // (v1.30) switched off, no home is yours: theirs are kept
+        if (homesOn && p.home.empty() && !homes::firstOwnedHome().empty()) {  // bought before you had a home: lives in your first
             p.home = homes::firstOwnedHome();
             save();
         }
-        if (!p.home.empty() && !homes::ownsHome(p.home)) {  // its home was sold
+        if (homesOn && !p.home.empty() && !homes::ownsHome(p.home)) {  // its home was sold
             p.home = homes::firstOwnedHome();
             if (p.home.empty() && !p.along) p.along = true;
             save();

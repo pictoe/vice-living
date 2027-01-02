@@ -9,6 +9,7 @@
 // (dealer.cpp has the meeting). burglary.ini: loot (what the fence pays for what you carry), hit.<house> (the day you were there).
 // config.ini: break_ins. The one asleep needs make_people, the police change_police.
 #include "burglary.h"
+#include "standing.h"
 
 #include "clips.h"
 #include "config.h"
@@ -167,7 +168,7 @@ void sleeper(int nr) {  // jobs, in the house
 }
 void wakeUp(const char* why) {
     if (g.seen) return;
-    g.seen = true;
+    g.seen = true, standing::didHere("burglar");
     const Ped p = g.sleeper, me = game::me();
     util::log("burglary: %s", why);
     if (!g.sleeps || !ok(p)) {
@@ -356,7 +357,7 @@ void house(double now) {  // while you're in it
     }
     if (g.home && !g.seen) {
         if (g.home > 0 && now > g.home) g.home = -(now + 30), util::notify("Headlights outside: they're coming home. Half a minute!"), util::log("burglary: they come home");
-        else if (g.home < 0 && now > -g.home) g.home = 0, g.seen = true, g.police = now + 1, util::notify("They're at the door, and they've seen you!");
+        else if (g.home < 0 && now > -g.home) g.home = 0, g.seen = true, standing::didHere("burglar"), g.police = now + 1, util::notify("They're at the door, and they've seen you!");
     }
     if (g.police > 0 && now > g.police) g.police = -1, crime::callPolice(2), util::log("burglary: the police are on their way");
 }
@@ -404,6 +405,7 @@ void use(int nr) {
     breakIn();
 }
 void tick(double now) {
+    if (!config::part(config::Underworld)) return;
     static double next = 0;
     if (now < next) return;
     next = now + 0.1;
@@ -422,7 +424,7 @@ void tick(double now) {
     if (g.at == 3) return house(now);
     if (g.at == 1) {
         if (g.mark.blip && !engine::blips::exists(g.mark.blip)) g.mark.blip = 0;
-        if (!g.mark.blip) g.mark.at(g.h.door, "blip_contact_mission", g.h.label, "burg_");
+        if (!g.mark.blip) g.mark.at(g.h.door, "blip_house", g.h.label, "burg_");
         kickedIn(now);
     }
 }

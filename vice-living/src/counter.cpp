@@ -10,6 +10,7 @@
 // The tills are the game's own (prop_am_till_...). Whoever of the game's stands behind one is out of sight for as long as you do their job
 // (config.ini: clear_strangers), and back where they were afterwards. The customers need make_people.
 #include "counter.h"
+#include "standing.h"
 
 #include "career.h"
 #include "clips.h"
@@ -39,6 +40,7 @@ bool ofYours(const Ped& p);  // your partner, a guest, a pet, your staff
 namespace needs { bool great(); bool unwashed(); }
 namespace skills { void did(const std::string& what); int worth(const char* key); }
 namespace phone { std::string js(const std::string& s); void touch(); }
+namespace biz { std::string placeArea(int i); }
 namespace biz {  // businesses.cpp
 int placeOfDoor(const Vector3& p);
 std::string placeName(int i);
@@ -212,6 +214,7 @@ void over(const char* why, bool say) {
         biz::counterDone(g.t.place, g.earned, stars);
         g_ini.seti("shifts", g_ini.geti("shifts", 0) + 1), save();
         if (g.served >= 4) career::did("shift");
+        if (stars > 0 || stars < 0) standing::did(biz::placeArea(g.t.place), stars > 0 ? "counter" : "badcounter");
         if (say) util::notify("%s: %d served, %s%s%s", biz::placeName(g.t.place).c_str(), g.served, homes::moneyText(g.earned).c_str(), g.tips ? util::fmt(" with %s in tips", homes::moneyText(g.tips).c_str()).c_str() : "",
                               stars > 0 ? ". People liked it: the rating is up" : stars < 0 ? ". People waited too long: the rating is down" : "");
     } else if (say) util::notify("You left the counter");
@@ -330,7 +333,7 @@ void answer(bool hold) {
             if (hold) good = false, pay = pay / 2, say = "It leaves with them, whatever it was";
             else say = "They put it on the counter and pay for it too", pay = pay * 13 / 10;
         }
-        if (good && c.reg < 0 && pay > 0 && waited < kQuick) tip = pay * (needs::unwashed() ? 5 : needs::great() ? 30 : 20) / 100;
+        if (good && c.reg < 0 && pay > 0 && waited < kQuick) tip = pay * std::max(0, (needs::unwashed() ? 5 : needs::great() ? 30 : 20) + standing::tips(biz::placeArea(g.t.place))) / 100;
         if (const int64_t more = pay * skills::worth("people") / 100; more > 0) pay += more;
         pay = pay / 5 * 5, tip = tip / 5 * 5;
         // handing it over: the game's own movement for somebody across a counter

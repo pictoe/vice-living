@@ -4,24 +4,29 @@
 #include "cards.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "cardgame.h"
+#include "backroom.h"
 #include "career.h"
 #include "config.h"
 #include "kerosene.h"
 #include "owed.h"
 #include "parts.h"
 #include "party.h"
+#include "standing.h"
 #include "worlds.h"
 
 namespace homes { std::string cantAfford(int64_t price); bool payFor(int64_t price, std::string* how); std::string homeHereId(); std::string labelOf(const std::string& id); }
 namespace economy { int dateNumber(); }
+namespace crime { std::string areaName(const Vector3& p); }
 namespace needs { void fun(int by); }
 namespace phone { void touch(); void cardsFile(const std::string& json); std::string js(const std::string& s); }
 
 namespace cards {
 namespace {
 constexpr int64_t kStakes[] = {100, 500, 2000};  // what everybody brings; a bet is a twentieth of it
+constexpr int64_t kBackStakes[] = {1000, 2500, 5000};  // in the back room of a place of yours (v1.30)
 util::Ini g_ini;
 bool g_read = false, g_opening = false, g_met = false;
 std::wstring file() { return worlds::dir() + L"cards.ini"; }
@@ -35,6 +40,21 @@ int g_hands = 0;
 double g_next = 0;
 long long g_seq = 0;       // goes up with everything that changes on the table
 std::string g_said;        // the last thing worth telling
+// A back room (v1.30): the same table, but the players are there already, and they aren't your friends. Four of them, the same ones at the same place.
+bool g_back = false;
+Vector3 g_backAt{};
+std::vector<party::Player> g_regulars;
+std::vector<party::Player> playersAt(const std::string& id) {
+    static const char* const kWho[] = {"Big Sal", "Marguerite", "Tuna", "The Dentist", "Ronnie V.", "Estelle", "Cash Otero", "Mister Lyle", "Dolly Pike", "Nestor", "Queenie", "Half-Price Hank", "Yvonne", "The Captain", "Lou Lou", "Sweet Ray"};
+    std::vector<party::Player> v;
+    const uint32_t h = util::joaat(("table " + id).c_str());
+    for (int k = 0; k < 4; ++k) {  // (an odd step through sixteen names: never the same one twice)
+        const uint32_t n = h + uint32_t(k) * (((h >> 9) % 8) * 2 + 1);
+        v.push_back({kWho[n % 16], 0.3f + float(util::joaat(kWho[n % 16]) % 60) / 100.f, true});
+    }
+    return v;
+}
+std::vector<party::Player> others() { return g_back ? g_regulars : party::players(); }
 
 int64_t yours() { return g_t.s.empty() ? 0 : g_t.s[0].chips + (g_t.phase == cardgame::Phase::Done ? 0 : g_t.s[0].put); }
 void keep() { g_ini.set("chips", yours() > 0 ? std::to_string(yours()) : ""); save(); }
@@ -56,10 +76,12 @@ const char* phaseName() {
     }
 }
 void show() {
-    std::string s = util::fmt("{\"seq\":%lld,\"on\":%s,\"home\":%s,\"stake\":%lld,\"bet\":%lld,\"pot\":%lld,\"phase\":\"%s\",\"yours\":%s,\"call\":%lld,\"canRaise\":%s,\"hands\":%d,\"said\":%s,\"stakes\":[", ++g_seq, g_home.empty() ? "false" : "true",
+    std::string s = util::fmt("{\"seq\":%lld,\"on\":%s,\"back\":%s,\"home\":%s,\"stake\":%lld,\"bet\":%lld,\"pot\":%lld,\"phase\":\"%s\",\"yours\":%s,\"call\":%lld,\"canRaise\":%s,\"hands\":%d,\"said\":%s,\"stakes\":[", ++g_seq, g_home.empty() ? "false" : "true", g_back ? "true" : "false",
                               phone::js(g_home).c_str(), (long long)g_stake, (long long)(g_t.s.empty() ? 0 : g_t.betNow()), (long long)g_t.pot(), phaseName(), g_t.yourTurn() ? "true" : "false",
                               (long long)(g_t.s.empty() ? 0 : g_t.toCall(0)), !g_t.s.empty() && g_t.canRaise(0) ? "true" : "false", g_hands, phone::js(g_said).c_str());
     for (size_t k = 0; k < std::size(kStakes); ++k) s += (k ? "," : "") + std::to_string(kStakes[k]);
+    s += "],\"bstakes\":[";
+    for (size_t k = 0; k < std::size(kBackStakes); ++k) s += (k ? "," : "") + std::to_string(kBackStakes[k]);
     s += "],\"seats\":[";
     for (int k = 0; k < g_t.n(); ++k) {
         const cardgame::Seat& x = g_t.s[size_t(k)];
@@ -92,7 +114,7 @@ void after() {  // you did something: the guests go on, and it's written down
 // Whoever has sat down since the last hand gets a place at the table; whoever has gone gets up
 void seats() {
     if (g_t.phase != cardgame::Phase::Idle && g_t.phase != cardgame::Phase::Done) return;
-    const std::vector<party::Player> here = party::players();
+    const std::vector<party::Player> here = others();
     bool changed = false;
     for (size_t k = 1; k < g_t.s.size();)
         if (std::none_of(here.begin(), here.end(), [&](const party::Player& p) { return p.name == g_t.s[k].name; })) g_t.s.erase(g_t.s.begin() + long(k)), g_t.dealer = 0, changed = true;
@@ -103,7 +125,7 @@ void seats() {
         x.name = p.name, x.chips = g_stake, x.bold = p.bold;
         g_t.s.push_back(x), changed = true, g_met = true;
         util::log("cards: %s sits down (boldness %.2f)", p.name.c_str(), p.bold);
-        util::notify("%s sits down to play", p.name.c_str());
+        if (!g_back) util::notify("%s sits down to play", p.name.c_str());
     }
     if (changed) show();
 }
@@ -114,13 +136,14 @@ void getUp(const char* why) {  // the table is closed: what's yours goes back to
     const int64_t v = never ? 0 : yours(), won = v - g_stake * std::max(1, g_ini.geti("buyins", 1));
     util::log("cards: the table is closed (%s): %d hands, %lld back to you, %+lld", why, g_hands, (long long)v, (long long)won);
     const std::string word = won > 0 ? "you won " + homes::moneyText(won) : won < 0 ? "you lost " + homes::moneyText(-won) : "you broke even";
+    if (g_back && g_hands >= 3) standing::did(crime::areaName(g_backAt), "backroom");
     nothingOpen();
     if (!g_met) g_ini.set("day", "");  // nobody came: that wasn't today's evening
     g_owed.add(v), save();
     if (never) util::log("cards: this save is from before the table: nothing was paid in it");
-    else if (v > 0) g_owed.pay("card money", v, [word, v](const std::string& where) { util::notify("Card night's over: %s. %s is back with you, %s", word.c_str(), homes::moneyText(v).c_str(), where.c_str()); });
-    else util::notify("Card night's over: %s", word.c_str());
-    g_t = cardgame::Table{}, g_home.clear(), g_stake = 0, g_hands = 0, g_said.clear(), g_met = false;
+    else if (v > 0) g_owed.pay("card money", v, [word, v, back = g_back](const std::string& where) { util::notify(back ? "You get up from the table: %s. %s is back with you, %s" : "Card night's over: %s. %s is back with you, %s", word.c_str(), homes::moneyText(v).c_str(), where.c_str()); });
+    else util::notify(g_back ? "You get up from the table: %s" : "Card night's over: %s", word.c_str());
+    g_t = cardgame::Table{}, g_home.clear(), g_stake = 0, g_hands = 0, g_said.clear(), g_met = false, g_back = false;
     show(), phone::touch();
 }
 std::string openAt(const std::string& id, int stake) {
@@ -147,6 +170,31 @@ std::string openAt(const std::string& id, int stake) {
     });
     return said;
 }
+// In the back room: no party, nobody to wait for.
+std::string openBack(const std::string& id, int stake) {
+    if (!g_home.empty()) return "You have a table open already";
+    if (g_opening) return "One moment";
+    if (stake < 0 || stake >= int(std::size(kBackStakes))) return "Unknown request";
+    Vector3 at; std::string name;
+    if (const std::string no = backroom::canPlay(id, &at, &name); !no.empty()) return no;
+    if (g_ini.geti("backday", 0) == economy::dateNumber() && g_ini.geti("backday", 0) > 0) return "They've had enough of you for tonight. Tomorrow?";
+    const int64_t v = kBackStakes[stake];
+    if (const std::string no = homes::cantAfford(v); !no.empty()) return no;
+    if (!jobs::post("a seat in the back", [id, v, at, name, mark = parts::held(g_opening)] {
+            std::string how;
+            if (!g_home.empty()) return;
+            if (!homes::payFor(v, &how)) return util::notify("%s", how.c_str());
+            g_t = cardgame::Table{}, g_home = id, g_stake = v, g_hands = 0, g_met = false, g_back = true, g_backAt = at, g_regulars = playersAt(id), g_said = "They make room for you";
+            g_t.unit = std::max<int64_t>(2, v / 20);
+            cardgame::Seat you;
+            you.name = "You", you.chips = v;
+            g_t.s.push_back(you);
+            g_ini.seti("backday", economy::dateNumber()), g_ini.seti("buyins", 1), g_ini.set("at", std::to_string(std::max<int64_t>(0, clockNow())));
+            seats(), keep(), show(), phone::touch();
+            util::log("cards: a seat for %lld in the back of %s (%s)", (long long)v, id.c_str(), how.c_str());
+        })) return "Too much is going on: try again in a moment";
+    return "You sit down in the back of " + name;
+}
 }  // namespace
 
 bool on() { return !g_home.empty(); }
@@ -154,11 +202,12 @@ std::string request(const std::string& act, const std::string& arg) {
     load();
     using cardgame::Phase;
     if (act == "open") { const size_t c = arg.rfind(':'); return c == std::string::npos ? "Unknown request" : openAt(arg.substr(0, c), atoi(arg.c_str() + c + 1)); }
+    if (act == "openback") { const size_t c = arg.rfind(':'); return c == std::string::npos ? "Unknown request" : openBack(arg.substr(0, c), atoi(arg.c_str() + c + 1)); }
     if (g_home.empty()) return "No table is open";
     if (act == "leave") {
         // Getting up in the middle of a hand folds it: what you put in stays in the pot.
         if (g_t.phase != Phase::Idle && g_t.phase != Phase::Done) { if (g_t.s[0].in) { g_t.s[0].in = false; } g_t.s[0].put = 0; }
-        party::stop();
+        if (!g_back) party::stop();
         getUp("you got up");
         return "You call it a night";
     }
@@ -222,14 +271,18 @@ void tick(double now) {
         g_owed.look();
         return;
     }
-    if (party::hereId() != g_home) return getUp("the guests are gone");
+    if (g_back) {  // you stay near, and nobody raids the place
+        const Vector3 me = game::coords(game::me());
+        if (!backroom::on(g_home)) return getUp("the back room is closed");
+        if (std::hypot(me.x - g_backAt.x, me.y - g_backAt.y) > 70.f) return getUp("you left");
+    } else if (party::hereId() != g_home) return getUp("the guests are gone");
     seats();
-    if (g_met && g_t.n() < 2) return party::stop(), getUp("nobody left");
+    if (g_met && g_t.n() < 2) { if (!g_back) party::stop(); return getUp("nobody left"); }
 }
 std::string lab(const std::string& sub, const std::string& arg) {  // cards [ACT ARG | auto N | fresh]
     load();
     std::string r;
-    if (sub == "fresh") g_ini.set("day", ""), save();
+    if (sub == "fresh") g_ini.set("day", ""), g_ini.set("backday", ""), save();
     else if (sub == "auto") {  // plays N hands for you, the way a guest does
         for (int k = 0; k < atoi(arg.c_str()) && ((g_t.phase != cardgame::Phase::Done && g_t.phase != cardgame::Phase::Idle) || (g_t.n() > 1 && g_t.deal())); ++k) {  // (the hand on the table first)
             for (int q = 0; q < 50 && g_t.phase != cardgame::Phase::Done; ++q) { g_t.play(); if (g_t.yourTurn()) g_t.guest(0); }

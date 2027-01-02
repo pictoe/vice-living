@@ -6,6 +6,7 @@
 //      at Trailer 14, where the flag was 0; the place in memory as VISE's docs/objective-text.md has it, MIT)
 //   3. a mission's own script running: those that have a script "<name>intro" beside them, and a few more by name
 #include "kerosene.h"
+#include "config.h"
 #include "story.h"
 
 #include <algorithm>
@@ -17,6 +18,7 @@ namespace {
 constexpr uint32_t kSetter = 0x3E95DE0;  // cmp [rip+d], cl; je +6; mov [rip+d], cl; ret
 const volatile uint8_t* flagAt() {
     static const volatile uint8_t* at = [] () -> const volatile uint8_t* {
+        if (config::console()) return nullptr;
         const uint8_t* c = reinterpret_cast<const uint8_t*>(getGameBase()) + kSetter;
         if (!util::memReadable(uint64_t(c), 16) || c[0] != 0x38 || c[1] != 0x0D || c[6] != 0x74 || c[7] != 0x06 || c[8] != 0x88 || c[9] != 0x0D || c[14] != 0xC3) return nullptr;
         int32_t a, b;
@@ -28,7 +30,7 @@ const volatile uint8_t* flagAt() {
 }
 // The words on the objective line, "" when there are none.
 std::string objective() {
-    if (getGameVersion() != KEROSENE_GAME_BUILD) return "";
+    if (getGameVersion() != KEROSENE_GAME_BUILD || config::console()) return "";
     const uint64_t at = uint64_t(getGameBase()) + 0x9E24DE8;
     if (!util::memReadable(at, 8)) return "";
     const uint64_t ui = *reinterpret_cast<const uint64_t*>(at);

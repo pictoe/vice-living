@@ -6,6 +6,8 @@
 //    line the host writes goes back as "vice_living.phone.host". This is a fork of phone-kit 0.3.0's plugin
 //    (dazacode/phone-kit, MIT OR Apache-2.0, see vl-phone\): Vice Living no longer needs phone-kit or changes its
 //    files, so phone-kit and its apps keep working exactly as their author made them, beside ours.
+//    Where that program can't run (no WebView2, Linux, a PS5) or by choice (config.ini, [phone] simple), the same pages run
+//    in here instead and answer the same messages: the simple phone (v1.30), pages.cpp.
 //    On its first start it also puts back what older Vice Living installs did to phone-kit (see tidyOldInstall).
 // 2. The bank link (v1.13): events named "leonida_account.*" (Leonida Account, a Luau bank mod) are queued here for
 //    Vice Living, a ViceHook .asi that gets no VISE host table: it finds this module by its exports (VLL_*).
@@ -21,10 +23,12 @@
 #include <cstring>
 #include <cwchar>
 #include <iterator>
+#include <atomic>
 #include <deque>
 #include <mutex>
 #include <string>
 #include <vector>
+#include "pages.h"
 #include "vise.h"
 
 namespace {
@@ -275,6 +279,66 @@ void oneCopy() {
     say(VISE_LOG_WARN, "[ViceLiving] two copies of Vice Living were running (mods\\ and plugins\\): the one in plugins\\ is turned off from the next start (ViceLiving.asi.off), %d file(s) of yours brought over", kept);
 }
 
+// Every "name = value" of one part of config.ini (src\config.cpp writes it), small letters without spaces
+std::vector<std::pair<std::string, std::string>> settings(const std::wstring& data, const char* want) {
+    std::vector<std::pair<std::string, std::string>> out;
+    std::string line, part;
+    HANDLE f = CreateFileW((data + L"\\config.ini").c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return out;
+    std::string all(16384, '\0');
+    DWORD got = 0;
+    if (!ReadFile(f, &all[0], DWORD(all.size()), &got, nullptr)) got = 0;
+    CloseHandle(f);
+    all.resize(got);
+    for (size_t at = 0; at < all.size();) {
+        size_t end = all.find('\n', at);
+        if (end == std::string::npos) end = all.size();
+        line.clear();
+        for (char c : all.substr(at, end - at)) if (!isspace(static_cast<unsigned char>(c))) line += char(tolower(static_cast<unsigned char>(c)));
+        at = end + 1;
+        if (line.empty() || line[0] == ';') continue;
+        if (line[0] == '[') { part = line; continue; }
+        const size_t eq = line.find('=');
+        if (part == want && eq != std::string::npos) out.push_back({line.substr(0, eq), line.substr(eq + 1)});
+    }
+    return out;
+}
+// The apps whose part of the mod is switched off: they get no tile
+std::string partsOff(const std::wstring& data) {
+    std::string out;
+    for (const auto& s : settings(data, "[partsofthemod]"))
+        for (const auto& p : {std::make_pair("homes", "furniture rearrange "), std::make_pair("cars", "cars "), std::make_pair("businesses", "biz "), std::make_pair("underworld", "crime "),
+                              std::make_pair("boutique", "boutique "), std::make_pair("pets", "pets ")})
+            if (s.first == p.first && (s.second == "no" || s.second == "off" || s.second == "0" || s.second == "false")) out += p.second;
+    return out;
+}
+
+// ---- the simple phone (v1.30) ----------------------------------------------------------------------------------------
+std::atomic<bool> g_simple{false};
+std::string g_open;  // the app on screen (guarded by g_ph.lock)
+bool onConsole() { return _wcsnicmp(g_runner.c_str(), L"C:\\VicePort", 11) == 0; }  // VIModLoader, PS5: programs and large pictures aren't to be had there
+char simpleWish(const std::wstring& data) {  // y: always, n: never, a: where the phone program can't run
+    for (const auto& s : settings(data, "[phone]")) if (s.first == "simple") return s.second == "yes" || s.second == "small" ? s.second[0] : s.second == "no" ? 'n' : 'a';
+    return 'a';
+}
+// The pages run in here from now on. Anything they say waits in pages.cpp until drain().
+bool toSimple(const std::wstring& data, const char* why) {
+    if (data.empty()) return false;
+    const bool strips = onConsole() || simpleWish(data) == 's';  // ("small": the console's way, to try it on a PC)
+    pages::start(data + L"\\phone", g_runner + L"\\scripts", strips);
+    if (!g_simple.exchange(true)) {
+        pages::note(std::string("the simple phone: ") + why);
+        toLuau("{\"t\":\"simple\"}");  // (it asks for the pages every tick from here on; else the first one waited for the next press)
+    }
+    return true;
+}
+void drain() {  // script tick thread: what the pages have to say
+    std::string m;
+    for (int i = 0; i < 16 && pages::next(&m); ++i) {
+        if (m[0] == '{') toLuau(m);
+        else say(VISE_LOG_INFO, "[ViceLiving] phone: %s", m.c_str());
+    }
+}
 // ---- the phone host --------------------------------------------------------------------------------------------------
 struct Host {
     std::mutex lock;   // guards the fields below
@@ -282,6 +346,7 @@ struct Host {
     bool failed = false;
 } g_ph;
 
+void fromHost(const std::string& line);
 DWORD WINAPI readerMain(void* pipe) {
     static char line[VISE_EVENT_MAX_PAYLOAD_BYTES + 1];
     size_t len = 0;
@@ -294,7 +359,7 @@ DWORD WINAPI readerMain(void* pipe) {
             if (c == '\n') {
                 if (len > 0 && line[len - 1] == '\r') --len;
                 if (tooLong) say(VISE_LOG_WARN, "[ViceLiving] phone: dropped a host message over %u bytes", unsigned(VISE_EVENT_MAX_PAYLOAD_BYTES));
-                else if (len > 0) toLuau(std::string(line, len));
+                else if (len > 0) fromHost(std::string(line, len));
                 len = 0, tooLong = false;
             } else if (len < VISE_EVENT_MAX_PAYLOAD_BYTES) {
                 line[len++] = c;
@@ -305,7 +370,7 @@ DWORD WINAPI readerMain(void* pipe) {
     }
     CloseHandle(static_cast<HANDLE>(pipe));
     say(VISE_LOG_INFO, "[ViceLiving] phone: the host closed its output");
-    toLuau("{\"t\":\"gone\"}");
+    if (!g_simple) toLuau("{\"t\":\"gone\"}");
     return 0;
 }
 bool hostRunning() { return g_ph.process && WaitForSingleObject(g_ph.process, 0) == WAIT_TIMEOUT; }
@@ -319,6 +384,65 @@ void fail(const std::string& why) {
     say(VISE_LOG_ERROR, "[ViceLiving] phone: %s", why.c_str());
     toLuau("{\"t\":\"fatal\",\"why\":" + jsonText(why) + "}");
 }
+// The program can't go on, and the player hasn't said never: the pages take over, with the app that was open.
+bool takeOver(const std::wstring& data, const std::string& why) {
+    if (simpleWish(data) == 'n' || !toSimple(data, why.c_str())) return false;
+    pages::send("{\"t\":\"hello\"}");
+    if (!g_open.empty()) pages::send("{\"t\":\"open\",\"app\":\"" + g_open + "\"}");
+    return true;
+}
+// How long a press takes till its picture is here, with the phone program (issue #45: half a second on some PCs, two at most).
+// Eight presses in one app or more, and slower than this on average: from the next app on the game draws the pages, unless
+// the player has said otherwise. phone-slow.txt keeps that for the next start; without it the phone program gets a new chance.
+constexpr double kSlow = 350;
+std::atomic<uint64_t> g_pressAt{0};
+std::atomic<int> g_presses{0}, g_pressMs{0};
+bool g_forSlow = false;  // that's why the game draws now: deleting the file gives the program its new chance at once
+bool slowHere(const std::wstring& data) { return isFile(data + L"\\phone-slow.txt"); }  // (asked when an app opens or closes)
+void pressed(bool opens) {  // the press that opens an app waits for the app itself: not counted
+    if (opens) g_presses = 0, g_pressMs = 0, g_pressAt = 0;
+    else if (!g_pressAt) g_pressAt = GetTickCount64();
+}
+void pictureCame() {
+    const uint64_t at = g_pressAt.exchange(0);
+    if (at && GetTickCount64() - at < 5000) ++g_presses, g_pressMs += int(GetTickCount64() - at);  // (longer: the press changed nothing on the page, and this is another picture)
+}
+void keepSimple(const std::wstring& data, const std::string& why) {  // for the next start too
+    const std::string t = why + ", so the game draws the phone's pages itself (Settings > The Phone's Pages).\r\nDelete this file to give the phone program another try.\r\n";
+    const HANDLE f = CreateFileW((data + L"\\phone-slow.txt").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f != INVALID_HANDLE_VALUE) { DWORD put = 0; WriteFile(f, t.data(), DWORD(t.size()), &put, nullptr); CloseHandle(f); }
+}
+void appClosed(const std::wstring& data) {  // with g_ph.lock held
+    const int n = g_presses.exchange(0), ms = n ? g_pressMs / n : 0;
+    if (n < 8 || data.empty()) return;
+    say(VISE_LOG_INFO, "[ViceLiving] phone: %d presses, %d ms each until the picture was there", n, ms);
+    if (ms < kSlow || slowHere(data) || simpleWish(data) != 'a') return;
+    keepSimple(data, "The phone program took " + std::to_string(ms) + " ms for each press");
+}
+// An app has been open for a while and no picture has ever come (issue #41: a WebView2 under Wine that starts, but can't
+// take pictures; every app stayed black). The program is ended, and the open app goes on in the game's own pages.
+void blind() {
+    std::lock_guard<std::mutex> g(g_ph.lock);
+    bool asi = false;
+    const std::wstring data = dataDir(&asi);
+    if (g_simple) return;
+    say(VISE_LOG_WARN, "[ViceLiving] phone: no picture has come from the phone program");
+    if (!takeOver(data, "no picture came from the phone program")) return;
+    closeHandles();
+    if (g_ph.job) TerminateJobObject(g_ph.job, 0);
+    g_forSlow = true;
+    keepSimple(data, "The phone program gave no picture");
+}
+// A line from the phone program. Without WebView2 (Linux, an old Windows) it says so and can't show anything.
+void fromHost(const std::string& line) {
+    if (line.find("\"t\":\"frame\"") != std::string::npos) pictureCame();
+    if (line.find("\"why\":\"webview2\"") != std::string::npos || line.find("\"t\":\"fatal\"") != std::string::npos) {
+        std::lock_guard<std::mutex> g(g_ph.lock);
+        bool asi = false;
+        if (g_simple || takeOver(dataDir(&asi), "the phone program can't show its pages here (" + line + ")")) return;
+    }
+    if (!g_simple) toLuau(line);
+}
 // Starts the host; call with g_ph.lock held.
 bool startHost() {
     if (hostRunning()) return true;
@@ -328,7 +452,7 @@ bool startHost() {
     const std::wstring data = dataDir(&asi);
     if (data.empty()) { fail("Vice Living's folder (ViceLiving, with phone\\app in it) isn't in mods\\ or plugins\\: copy the whole release in"); return false; }
     const std::wstring exe = data + L"\\phone\\ViceLivingPhone.exe";
-    if (!isFile(exe)) { fail("the phone host is missing: " + narrow(exe)); return false; }
+    if (!isFile(exe)) { const std::string why = "the phone host is missing: " + narrow(exe); if (!takeOver(data, why)) fail(why); return false; }
     std::wstring cmd = L"\"" + exe + L"\" --runner \"" + g_runner + L"\" --data \"" + data + L"\" --pid " + std::to_wstring(GetCurrentProcessId());
     const std::wstring logPath = data + L"\\ViceLivingPhone.log";
 
@@ -365,7 +489,8 @@ bool startHost() {
     if (err != INVALID_HANDLE_VALUE) CloseHandle(err);
     if (!made) {
         CloseHandle(inWrite), CloseHandle(outRead);
-        fail("could not start the phone host (error " + std::to_string(madeErr) + "; an antivirus may have stopped " + narrow(exe) + ")");
+        const std::string why = "could not start the phone host (error " + std::to_string(madeErr) + "; an antivirus may have stopped " + narrow(exe) + ")";
+        if (!takeOver(data, why)) fail(why);
         return false;
     }
     if (!g_ph.job || !AssignProcessToJobObject(g_ph.job, pi.hProcess))
@@ -388,6 +513,38 @@ bool startHost() {
 }
 void sendLine(const char* data, size_t len) {
     std::lock_guard<std::mutex> g(g_ph.lock);
+    const std::string m(data, len);
+    const bool opens = m.find("\"t\":\"open\"") != std::string::npos, hello = m.find("\"t\":\"hello\"") != std::string::npos;
+    if (opens) { const size_t k = m.find("\"app\":\""); g_open = k == std::string::npos ? "" : m.substr(k + 7, m.find('"', k + 7) - k - 7); }
+    const bool closes = m.find("\"t\":\"close\"") != std::string::npos;
+    if (closes) g_open.clear();
+    if (!g_simple) {
+        bool asi = false;
+        if (closes || opens) appClosed(dataDir(&asi));
+        if (opens || m.find("\"t\":\"pad\"") != std::string::npos) pressed(opens);
+    }
+    if (opens || hello) {  // the player may have changed their mind in config.ini
+        bool asi = false;
+        const std::wstring dir = dataDir(&asi);
+        const char wish = simpleWish(dir);
+        const bool slow = wish == 'a' && !dir.empty() && slowHere(dir);
+        if (!g_simple && (wish == 'y' || wish == 's' || slow || onConsole())) {
+            if (toSimple(dir, onConsole() ? "there is no phone program on this system" : slow ? "the phone program is slow on this PC (phone-slow.txt)" : "chosen in config.ini")) {
+                if (g_ph.stdinWrite) { DWORD put = 0; WriteFile(g_ph.stdinWrite, "{\"t\":\"quit\"}\n", 13, &put, nullptr); }
+                closeHandles();
+                g_forSlow = slow && wish == 'a' && !onConsole();
+                if (!hello) pages::send("{\"t\":\"hello\"}");
+            }
+        } else if (g_simple && (wish == 'y' || wish == 's')) {
+            toSimple(dir, "");  // (whole pictures or strips)
+        } else if (g_simple && (wish == 'n' || (wish == 'a' && g_forSlow && !slow)) && !onConsole()) {
+            g_forSlow = false;
+            g_simple = false, g_ph.failed = false;
+            pages::send("{\"t\":\"close\"}");
+            if (!hello && startHost() && g_ph.stdinWrite) { DWORD put = 0; WriteFile(g_ph.stdinWrite, "{\"t\":\"hello\"}\n", 14, &put, nullptr); }
+        }
+    }
+    if (g_simple) { pages::send(m); return; }
     if (!startHost() || !g_ph.stdinWrite) return;
     DWORD put = 0;
     if (!WriteFile(g_ph.stdinWrite, data, DWORD(len), &put, nullptr) || !WriteFile(g_ph.stdinWrite, "\n", 1, &put, nullptr))
@@ -415,7 +572,7 @@ void status() {
     const std::wstring data = dataDir(&asi);
     toLuau(std::string("{\"t\":\"status\",\"asi\":") + (asi ? "true" : "false") + ",\"data\":" + jsonText(narrow(data)) +
            ",\"advice\":" + jsonText(asi ? std::string() : advice()) +
-           ",\"restart\":" + (g_settled ? "true" : "false") + ",\"link\":\"1.3\"}");
+           ",\"restart\":" + (g_settled ? "true" : "false") + ",\"off\":" + jsonText(partsOff(data)) + ",\"simple\":" + (g_simple ? "true" : "false") + ",\"link\":\"1.4\"}");
 }
 
 bool has(vise_str_view_t text, const char* needle) {
@@ -431,7 +588,10 @@ void VISE_CALL onEvent(void*, vise_str_view_t name, vise_str_view_t payload) {
     if (!name.data) return;
     if (name.len == sizeof(kToHost) - 1 && memcmp(name.data, kToHost, name.len) == 0) {
         if (!payload.data || payload.len == 0 || payload.data[0] != '{') return;
+        if (g_simple) drain();
+        if (has(payload, "\"t\":\"tick\"")) return;
         if (has(payload, "\"t\":\"status\"")) { status(); return; }
+        if (has(payload, "\"t\":\"blind\"")) { blind(); return; }
         if (has(payload, "\"t\":\"retry\"")) { std::lock_guard<std::mutex> g(g_ph.lock); g_ph.failed = false; return; }
         sendLine(payload.data, payload.len);
         return;
@@ -457,7 +617,7 @@ extern "C" {
 // For Vice Living. 1 while the event bus is up.
 __declspec(dllexport) int VLL_Ready() { return g_host && vise_handle_valid(g_sub) ? 1 : 0; }
 // 1 while the phone host runs (Vice Living's log says whether the apps can open).
-__declspec(dllexport) int VLL_PhoneUp() { std::lock_guard<std::mutex> g(g_ph.lock); return hostRunning() ? 1 : 0; }
+__declspec(dllexport) int VLL_PhoneUp() { std::lock_guard<std::mutex> g(g_ph.lock); return g_simple || hostRunning() ? 1 : 0; }
 // Sends an event (name, JSON payload) to every listener but this plugin. Safe from any thread (queued for the next tick).
 __declspec(dllexport) int VLL_Emit(const char* name, const char* json) {
     if (!VLL_Ready() || !name || !*name) return VISE_ERR_UNAVAILABLE;
@@ -480,7 +640,7 @@ __declspec(dllexport) int VLL_Next(char* name, int nameLen, char* json, int json
 __declspec(dllexport) vise_status_t VISE_CALL vise_plugin_init(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     if (!host || !info) return VISE_ERR_INVALID_ARG;
     if (host->abi_major != 1) return VISE_ERR_ABI_MISMATCH;
-    static const char name[] = "ViceLivingLink", version[] = "1.3", author[] = "Vice Living";
+    static const char name[] = "ViceLivingLink", version[] = "1.4", author[] = "Vice Living";
     info->size = sizeof(*info);
     info->abi_major = 1, info->abi_minor = 3;
     info->name = sv(name, sizeof(name) - 1), info->version = sv(version, sizeof(version) - 1), info->author = sv(author, sizeof(author) - 1);
@@ -490,13 +650,14 @@ __declspec(dllexport) vise_status_t VISE_CALL vise_plugin_init(const vise_host_a
     if (host->subscribe_event(host->ctx, sv(all, 1), &onEvent, nullptr, &g_sub) != VISE_OK) { g_host = nullptr; return VISE_ERR_UNAVAILABLE; }
     if (findRunner()) tidyOldInstall(), settleInstall();
     else say(VISE_LOG_ERROR, "[ViceLiving] cannot find the game folder from plugins\\ViceLivingLink.asi");
-    say(VISE_LOG_INFO, "ViceLivingLink 1.3: event bus up (Vice Living's phone; Vice Living <-> Leonida Account)");
+    say(VISE_LOG_INFO, "ViceLivingLink 1.4: event bus up (Vice Living's phone; Vice Living <-> Leonida Account)");
     return VISE_OK;
 }
 __declspec(dllexport) void VISE_CALL vise_plugin_shutdown(const vise_host_api_v1* host) {
     if (!g_host || host != g_host) return;
     if (vise_handle_valid(g_sub) && g_host->unsubscribe_event) g_host->unsubscribe_event(g_host->ctx, g_sub);
     g_sub = vise_handle_t{};
+    pages::stop();
     {
         std::lock_guard<std::mutex> g(g_ph.lock);
         if (g_ph.stdinWrite) { DWORD put = 0; WriteFile(g_ph.stdinWrite, "{\"t\":\"quit\"}\n", 13, &put, nullptr); }

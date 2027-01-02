@@ -12,7 +12,7 @@
 
 **Only download Vice Living from this GitHub page.** We don't run or check the copies on other sites: they can be out of date or changed.
 
-**New in 1.29:** whoever lives with you has feelings about it, evenings together, Card Night with friends at your table, working the counter of your own places, regulars who remember you, and Clean-Up jobs in the Underworld. [Everything new](CHANGELOG.md)
+**New in 1.30:** every area remembers you, and people on the street show it. Your staff have a character of their own, your bar has a card table in the back, tenants ask for things, and your cars really stand in your garage. [Everything new](CHANGELOG.md)
 
 **Like it?** A ⭐ on this page or a like on [PortWatch](https://portwatch-vi.xyz/mods/#vice-living) helps other players find it.
 
@@ -60,7 +60,7 @@ Everything below is in the one download and works together: your garage belongs 
 - **More places to sleep:** 8 motel rooms, a motorhome you can live in, your own boat, and a tent you can pitch in the wild.
 - **A new look for the whole home:** 95 furnishings by the game's own makers, for 120 homes. Pick one from its photo and the home is done, walls and floors included. Or change only the floor, the walls or the curtains.
 - **Your own front door** opens for you as you come home. A safe, saved outfits in the wardrobe, and the home you choose is where you wake up after loading or dying.
-- **Be a landlord:** choose between tenants, collect rent, fix what breaks yourself or pay somebody.
+- **Be a landlord:** choose between tenants, collect rent, fix what breaks yourself or pay somebody. They ask you for things, too: a cat, a party, a friend who moves in.
 - **Neighbors** who knock: a welcome, a parcel, a loan, a complaint about the party.
 - **Sell** any of it again, and see what homes cost in each area.
 
@@ -71,6 +71,7 @@ Everything below is in the one download and works together: your garage belongs 
 - **The house's own furniture moves too**, and one press tidies away the mess it came with.
 - **Ready-made homes:** nine designs, six that furnish a home at once and three whole houses for a lot. Save your own, share them, or get one from other players.
 - **Room Viewer:** a 3D planner for your browser with the real rooms of every home, and empty lots to draw a house on.
+- **VIsion:** a bigger 3D editor for the empty lots, by [Proper](https://github.com/properrrr). It has a [page of its own](vice-living/tools/corsa-studio/README.md).
 - **Lamps** in any color, **TVs** with channels, **arcade machines** with games: all of them switch on.
 
 **Living there**
@@ -85,7 +86,7 @@ Everything below is in the one download and works together: your garage belongs 
 
 **Cars, boats and aircraft**
 - **361 vehicles** delivered near you, and any car you take off the street becomes yours to keep: paint, parts and place included.
-- **140 garages** with real doors that open as you drive up.
+- **140 garages** with real doors that open as you drive up. Your cars stand inside: walk up to one, get in and drive off.
 - **Mod Shop** for looks (cars, bikes, boats and aircraft), **Workshop** for engine, brakes, armor and bulletproof tires, and **insurance** when one is wrecked.
 - **Project cars:** buy a wreck, repair it with your own hands, sell it for more.
 - **Your outfits in the trunk** of your own car.
@@ -93,7 +94,9 @@ Everything below is in the one download and works together: your garage belongs 
 **Businesses and money**
 - **613 businesses:** shops, bars, clubs, motels, gas stations. They pay every in-game day.
 - **Work the counter yourself:** customers come in one after the other, and not everybody is easy. Regulars come back and remember you.
+- **Your staff are people:** they have moods and talents, ask for a raise, quit, or take from the till. One of them can learn to run the place for you.
 - **Run them:** hire staff, set prices, restock, upgrade, watch the star rating, work delivery shifts yourself.
+- **Your name around town:** every area likes or fears you for what you do there. It changes what your shops earn, what things cost, and how people on the street look at you.
 - **Loans, savings, bills** and three economies: Relaxed, Normal and Hard. It's the game's own money, in cash and in BuckMe.
 - **A career** in eight chapters, from a bag and $500 to the whole city, with a rival to buy out. **Fresh Start** plays it from nothing and gives your money back when you end it.
 
@@ -101,6 +104,7 @@ Everything below is in the one download and works together: your garage belongs 
 - **A dealer career** in five steps: a few bags on a corner, packages against the clock, people of your own on your corners, big sales at night, and shipments.
 - **Burglary:** pick a house, wait for the night, force the lock, and take what you see standing there. Be quiet: somebody may be asleep.
 - **Clean-Up:** put a stranger's house back in order after a night nobody should hear about, before the owner is home.
+- **A back room** in your restaurant, bar or club: cards after hours with four regulars, and dirty money every night.
 - **Dirty money** that your businesses clean, and **getting caught** with bail, a lawyer and lost goods.
 - **35 gang hideouts** to clear out and run as your own.
 - **Cars to steal** to order, a new list every day, and **protection money** from up to six shops.
@@ -121,6 +125,7 @@ Everything below is in the one download and works together: your garage belongs 
 - **Everything on the phone.** No trainer menu, no hotkeys to learn, and **full controller support** (Xbox, PlayStation, Switch).
 - **The game's own button prompts** in your home, or a bar of ours, or prompts that fade away.
 - **One set of homes for all your saves,** or a save with homes, cars and businesses of its own.
+- **Switch off what you don't want:** homes, garages, cars, businesses, Underworld, Boutique or pets, for when another mod does the same.
 - **Nine languages** in the apps and in the world.
 - **A one-click installer** that checks every file, backs up what you own and updates over the old version. **Uninstalling** keeps your save working.
 - **Never touches the game's files.** The whole source is on this page, and every release has checksums.
@@ -144,7 +149,7 @@ Rather copy the files yourself? See [By hand](vice-living/README.md#by-hand) in 
 | **A runner** that loads `.asi` mods, such as VODKA | VODKA 0.7.7 and 0.8.1; homes, apps, money and menus also on larp-more-better 0.8.1 and 0.9.1, Tequila 0.7.1 and 0.8.1, and VODKA Continued 1.1.3 |
 | **[VISE](https://github.com/letilav0/VISE)** 0.6 or newer, for the phone apps | 0.6.0, 0.8.0, 0.9.5, 0.9.8, 0.9.9, 0.9.10, 1.0.1, 1.1.0, 1.2.0, 1.2.1 and 1.2.2 |
 | **ViceHook** in `mods\`, only with VISE 0.6 or 0.7 (newer ones bring their own) | 0.3.2 (Kerosene's), 0.14.2 and 0.29.2 |
-| **Microsoft Edge WebView2**, which draws the apps | built into Windows 10 and 11 |
+| **Microsoft Edge WebView2**, which draws the apps | built into Windows 10 and 11. Without it, the game draws them itself |
 
 - **Don't mix VODKA versions in one folder.** Unpack a new one into a new, empty folder, then run Install.cmd on it: it offers to bring your things along.
 - **On larp-more-better 0.9** you need VISE 1.1.0 or newer: older ones can't show any mod's phone apps there. VISE goes into the main folder, next to `larp.exe`.
@@ -221,6 +226,7 @@ It's a separate download, **CharacterCreator.zip**, in the same release, and has
 | **ViceLiving.zip** | The mod, its data, every photo the apps show, `Install.cmd` and `Uninstall.cmd`. |
 | **CharacterCreator.zip** | Optional: the Character Creator. |
 | **RoomViewer.zip** | Optional: every home's rooms in 3D, in your browser. Plan a home design or a whole house there, then put it up in the game. |
+| **VIsion.zip** | Optional: the 3D editor for empty lots, in your browser, with a furnished example house. |
 | **ViceLiving-ReVIve-loader.zip** | Only for [Project ReVIve](https://github.com/VictoryX-dev/Revive): the loader it needs. |
 | **SHA256SUMS.txt** | The checksums of the files above, to check a download with `Get-FileHash ViceLiving.zip`. |
 
@@ -236,7 +242,7 @@ Everything needed is in this repository. You need Visual Studio's C++ tools (the
 
 Vice Living builds in parts of [Kerosene](https://github.com/ACDevkit/Kerosene) with its developer's permission (MIT License, © ACDevkit and the Kerosene contributors; see `kerosene/LICENSE`). Its phone is a fork of [phone-kit](https://github.com/dazacode/phone-kit) 0.3.0 by dazacode (MIT or Apache-2.0). [Real Garages VI](https://portwatch-vi.xyz/mods/#real-garages-vi) (korpsicle, MIT) showed how to place a delivered boat and where its marina and airfield spots are. Taking money out the game's way uses the removal step that the [viper](https://github.com/viper-community/viper) project's bank-balance-editor found; the code is our own. The ViceHook SDK is MIT, © Ethan Aldrich; its native list comes from the GTA VI NativeDB (CC BY 4.0). The Leonida Account link uses VISE's SDK header (MIT). Full details: [vice-living/README.md#credits](vice-living/README.md#credits).
 
-The Simplified Chinese translation is by [Feng-hua-A](https://github.com/Feng-hua-A), with more texts and the installer in Chinese by [MrHuangJser](https://github.com/MrHuangJser). [yBRONZ3](https://github.com/yBRONZ3) went over the Portuguese one and added to it.
+VIsion and its example house Villa Corsa are by [Proper](https://github.com/properrrr). The Simplified Chinese translation is by [Feng-hua-A](https://github.com/Feng-hua-A), with more texts and the installer in Chinese by [MrHuangJser](https://github.com/MrHuangJser). [yBRONZ3](https://github.com/yBRONZ3) went over the Portuguese one and added to it.
 
 The photos in ViceLiving.zip are screenshots taken in the game by the mod's own photo studio.
 

@@ -12,6 +12,8 @@
 #include "prompts.h"
 #include "worlds.h"
 #include "career.h"
+#include "config.h"
+#include "story.h"
 #include "kerosene.h"
 #include "lang.h"
 #include "parts.h"
@@ -31,16 +33,29 @@ std::string carName(int i);
 std::string park(const std::string& gid, Vector3 standAt, float standHeading);  // worker fiber
 bool takeOut(int i, Vector3 at, float heading);                                  // worker fiber
 int releaseFrom(const std::string& gid);
+int besideKept(const Vector3& me);               // on foot within reach of a car that stands in a garage of yours; -1
+void getIn(int i);
+bool standsThere(int i);                          // kept, and its car stands in the room: no need to take it out
+bool keptCar(const Vehicle& v);                   // this one is kept in a garage of yours already
+bool isYours(const Vehicle& v);
+std::string leaveHere(const std::string& gid);    // worker fiber: it stays where it stands, and you get out
 }
 namespace homes {  // homes.cpp: a garage on a home's lot comes with the home
 std::string payBack(int64_t amount);
 std::string cantAfford(int64_t price);  // homes.cpp: why a price can't be paid now, "" if it can
 bool ownsHome(const std::string& id);
 std::string homeLabel(const std::string& id);
+bool drivenByYou(const Vehicle& v);
+void hideThing(const Entity& e);  // out of sight and out of the way, its light too; and back
+void showThing(const Entity& e);
 std::string useKey();  // the use key's name for the device in use (v1.16)
 }
 
+namespace phone { void touch(); }  // phone.cpp: write the apps' list again soon
+
 namespace garages {
+extern std::string g_justBought;  // below
+void lastOwners(double now, const std::string& behind);  // below
 namespace {
 
 struct Garage {
@@ -65,11 +80,12 @@ int g_pick = 0;                        // which kept car the door's prompt offer
 std::string g_pickFor;
 double g_fadeStart = 0, g_fadeUntil = 0;  // the screen darkens while a car goes in or comes out
 std::atomic<bool> g_working{false};
+std::string g_looked;  // the garage whose room was looked through for things in the way of the cars, twice at least
 
 std::wstring listPath() { return util::dataDir() + L"garages.txt"; }
 std::wstring iniPath() { return worlds::dir() + L"garages.ini"; }
 void saveIni() { g_ini.save(iniPath(), "Vice Living: your garages. own.<id>=1, paid.<id>, door.<id>=x,y,z,heading (found in the game)"); }
-bool owned(const Garage& g) { return g_ini.geti("own." + g.id, 0) == 1 || (!g.home.empty() && homes::ownsHome(g.home)); }
+bool owned(const Garage& g) { return config::part(config::Garages) && (g_ini.geti("own." + g.id, 0) == 1 || (!g.home.empty() && homes::ownsHome(g.home))); }
 
 void load() {
     g_loaded = true;
@@ -161,6 +177,7 @@ void doorTick(double now) {
                 continue;
             }
             if (held && (d.flags & 1u) && now - it->second.since < 2.0) continue;  // still locked: up to 2 s
+            if (!inside(g, me, 0.f)) lastOwners(now, g.id);
             doors::setOpen(d.id, 1.0f);
             g_lifted[g.id] = {d.id, held && it->second.wasLocked, true, now};
             util::log("garages: %s: its door %016llX up (flags %08X)", g.label.c_str(), (unsigned long long)d.id, d.flags);
@@ -247,7 +264,7 @@ void updateBlips() {
     labels::dropOldMarkers();
     for (Garage& g : g_all) {
         const bool mine = owned(g);
-        if (!mine && g_ini.geti("map." + g.id, 0) != 1) { if (g.blip) engine::blips::remove(g.blip); continue; }  // (v1.18, #9: one for sale shown from the phone)
+        if (!mine && (g_ini.geti("map." + g.id, 0) != 1 || !config::part(config::Garages))) { if (g.blip) engine::blips::remove(g.blip); continue; }  // (v1.18, #9: one for sale shown from the phone)
         if (g.blip && !engine::blips::exists(g.blip)) g.blip = 0;
         if (g.blip && mine != g.blipMine) engine::blips::remove(g.blip);  // bought or sold: the other kind
         if (!g.blip) {
@@ -351,13 +368,21 @@ void goTo(int i) {
 }
 
 // ---- at the door ----
-enum class Offer { None, Park, ParkInside, TakeOut, Empty, Full };
+enum class Offer { None, Park, ParkInside, TakeOut, GetIn, Empty, Full };
 struct Here { int g = -1; Offer what = Offer::None; Vector3 spot{}; float heading = 0; std::vector<int> cars; };
 Here g_here;
 
 void park(const Here h) {
     if (g_working) return;
     const Garage g = g_all[size_t(h.g)];
+    if (h.what == Offer::ParkInside) {  // (v1.30) it stands there already: you only get out
+        jobs::post("Parking", [g, mark = parts::held(g_working)] {
+            const std::string r = garage::leaveHere(g.id);
+            util::log("garages: left in %s: %s", g.label.c_str(), r.c_str());
+            util::notify("%s", r.c_str());
+        });
+        return;
+    }
     g_fadeStart = util::now(), g_fadeUntil = g_fadeStart + 2.4;
     jobs::post("Parking", [g, h, mark = parts::held(g_working)] {
         WAIT(700);  // dark first
@@ -402,6 +427,235 @@ std::string yoursWithin(const Vector3& p, float r) {
     return label;
 }
 
+// ---- the cars that stand in there (v1.30; garage.cpp keeps them) ----
+bool inRoom(const std::string& id, const Vector3& p) { const int i = find(id); return i >= 0 && inside(g_all[size_t(i)], p, 0.1f); }
+std::string roomAt(const Vector3& p, int* spaces) {
+    if (!g_loaded) load();
+    for (const Garage& g : g_all)
+        if (game::dist(p, g.origin) < 40.f && inside(g, p, 0.f) && owned(g) && !career::rests(g.id)) { if (spaces) *spaces = g.spaces; return g.id; }
+    return {};
+}
+bool floorAt(const Vector3& p, float* z) {  // straight down from p (the game's own ground height is the roof's here)
+    const Probe d = probe(p, game::vec(p.x, p.y, p.z - 2.5f), 1 | 16);
+    if (d.hit) *z = d.end.z;
+    return d.hit;
+}
+bool closeTo(const std::string& id, const Vector3& me, float r) {
+    const int i = find(id);
+    if (i < 0) return false;
+    const Vector3 c = centre(g_all[size_t(i)]);
+    float z = 0.f;
+    return game::dist(c, me) < r && floorAt(game::vec(c.x, c.y, c.z + 1.2f), &z) && std::fabs(z - c.z) < 0.8f;
+}
+// Side by side and, in a long room, one behind the other: the ones at the back first, all facing the door. Then the same
+// places moved a little, for a room with a shelf along one wall.
+struct Axes { Vector3 mid; float fx, fy, sx, sy, hd, deep, across, door; };  // the room seen from its door: f out through it, s to the side; door: how far its middle is off the room's
+bool axes(const Garage& g, Axes* a) {
+    Vector3 spot; float hd;
+    if (!doorOf(g, &spot, &hd)) return false;
+    const float c = std::cos(g.yaw), s = std::sin(g.yaw), fx = -std::sin(hd), fy = std::cos(hd);
+    const bool alongX = std::fabs(fx * c + fy * s) > std::fabs(-fx * s + fy * c);  // out through the door, in the room's own frame
+    *a = {centre(g), fx, fy, fy, -fx, hd, alongX ? g.mx.x - g.mn.x : g.mx.y - g.mn.y, alongX ? g.mx.y - g.mn.y : g.mx.x - g.mn.x, 0.f};
+    a->door = (spot.x - a->mid.x) * a->sx + (spot.y - a->mid.y) * a->sy;
+    return true;
+}
+std::vector<std::pair<Vector3, float>> slots(const std::string& id, float len, float wide) {
+    std::vector<std::pair<Vector3, float>> v;
+    const int i = find(id);
+    Axes a;
+    if (i < 0 || !axes(g_all[size_t(i)], &a)) return v;
+    const float deep = a.deep, across = a.across;
+    const int want = g_all[size_t(i)].spaces, fits = std::clamp(int((across - 0.3f) / (wide + 0.55f)), 1, 4), cols = std::min(fits, want);
+    const int rows = std::clamp((want + cols - 1) / cols, 1, std::clamp(int((deep - 0.3f) / (len + 0.35f)), 1, 3));
+    const float pitch = std::min(3.1f, (across - 0.2f) / float(cols)), spare = std::max(0.f, across / 2 - pitch * float(cols) / 2);
+    const auto add = [&](int r, int k, float dOut, float dSide) {  // r 0: at the back wall
+        float out = rows == 1 ? std::max(0.f, deep / 2 - len / 2 - 0.45f) : deep * ((float(r) + 0.5f) / float(rows) - 0.5f), side = std::clamp(a.door, -spare, spare) + pitch * (float(k) + 0.5f - float(cols) / 2);  // (one row: by the door, the workbench at the back stays)
+        out += dOut, side += dSide;
+        if (std::fabs(out) + len / 2 > deep / 2 + 0.1f || std::fabs(side) + wide / 2 > across / 2) return;
+        v.push_back({game::vec(a.mid.x + a.fx * out + a.sx * side, a.mid.y + a.fy * out + a.sy * side, a.mid.z), a.hd});
+    };
+    for (const auto& d : {std::pair<float, float>{0.f, 0.f}, {0.f, 0.45f}, {0.f, -0.45f}, {0.6f, 0.f}, {-0.6f, 0.f}, {0.6f, 0.45f}, {0.6f, -0.45f}})
+        for (int r = 0; r < rows; ++r) for (int k = 0; k < cols; ++k) add(r, k, d.first, d.second);
+    return v;
+}
+std::string g_slotWhy;  // what was met there last (lab)
+bool slotFree(const std::string& id, Vector3 at, float heading, float len, float wide) {
+    const float fx = -std::sin(heading), fy = std::cos(heading), sx = fy, sy = -fx;
+    const auto meets = [&](const Vector3& a, const Vector3& b) {
+        const Probe p = probe(a, b, 1 | 16);
+        if (!p.hit) return false;
+        g_slotWhy = util::fmt("%.1f %.1f %.1f up, %016llX", p.end.x, p.end.y, p.end.z - at.z, game::exists(p.e) ? (unsigned long long)game::modelOf(p.e) : 0ull);
+        if (game::exists(p.e) && ENTITY::IS_ENTITY_A_VEHICLE(p.e)) return false;  // (cars are looked at one by one)
+        if (!game::exists(p.e) || !ENTITY::IS_ENTITY_AN_OBJECT(p.e)) return true;
+        alignas(16) float mn[8] = {}, mx[8] = {};
+        vh::invoke<void>(0x2FAB58182347222Aull, game::modelOf(p.e), reinterpret_cast<Any>(mn), reinterpret_cast<Any>(mx));  // GET_MODEL_DIMENSIONS
+        return std::max({mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]}) >= 0.9f;  // a bucket or a box is pushed aside
+    };
+    for (const float h : {0.28f, 0.6f, 1.1f})
+        for (const float w : {0.f, 1.f, -1.f}) {  // along the car, its middle and both sides, and across both ends
+            const float o = w * (wide / 2 - 0.05f), l = len / 2 - 0.1f;
+            const Vector3 m = game::vec(at.x + sx * o, at.y + sy * o, at.z + h);
+            if (meets(m, game::vec(m.x + fx * l, m.y + fy * l, m.z)) || meets(m, game::vec(m.x - fx * l, m.y - fy * l, m.z))) return false;
+            if (w == 0.f) continue;
+            const Vector3 a = game::vec(at.x + fx * l * w, at.y + fy * l * w, at.z + h);
+            if (meets(a, game::vec(a.x + sx * wide / 2, a.y + sy * wide / 2, a.z)) || meets(a, game::vec(a.x - sx * wide / 2, a.y - sy * wide / 2, a.z))) return false;
+        }
+    for (float l = -len / 2 + 0.3f; l < len / 2 - 0.2f; l += 0.5f)  // and straight down: the lines above pass between the boards of a shelf
+        for (const float w : {-0.35f, 0.f, 0.35f}) {
+            const float x = at.x + fx * l + sx * wide * w, y = at.y + fy * l + sy * wide * w;
+            if (meets(game::vec(x, y, at.z + 1.6f), game::vec(x, y, at.z + 0.3f))) return false;
+        }
+    return true;
+}
+// Room for the cars (v1.30): most of these garages are full of the last owner's things. What stands where the cars go, from
+// there to the door, is put out of sight while the garage is yours; the workbench at the back and what hangs on the walls stays.
+// A switch on the garage's page (junk.<id>=1) brings it all back.
+struct Away { uint64_t key; Vector3 at; Entity e; };
+std::map<std::string, std::vector<Away>> g_away;  // garage -> what was put out of sight there
+bool clears(const Garage& g) { return config::part(config::CarsPart) && owned(g) && g_ini.geti("junk." + g.id, 0) != 1; }
+void bringBack(const std::string& id) {
+    const auto it = g_away.find(id);
+    if (it == g_away.end()) return;
+    int n = 0;
+    for (const Away& a : it->second) if (game::exists(a.e)) homes::showThing(a.e), ++n;
+    util::log("garages: %s: %d of the last owner's things shown again", id.c_str(), n);
+    g_away.erase(it);
+}
+void clearRoom(double now) {
+    static double next = 0;
+    static int quiet = 0;  // looks in a row that found nothing new
+    static std::string where;
+    if (now < next) return;
+    next = now + (quiet > 3 ? 4.0 : 1.0);
+    for (const auto& kv : g_away) if (const int i = find(kv.first); i < 0 || !clears(g_all[size_t(i)])) return bringBack(kv.first);
+    if (!parts::settled() || teleport::busy()) return;
+    const Vector3 me = game::coords(game::me());
+    const Garage* g = nullptr;
+    for (const Garage& o : g_all) if (game::dist(me, o.origin) < 50.f && clears(o) && (!g || game::dist(me, o.origin) < game::dist(me, g->origin))) g = &o;
+    Axes a;
+    if (!g || !axes(*g, &a)) { where.clear(), g_looked.clear(); return; }
+    if (where != g->id) where = g->id, quiet = 0, g_looked.clear();
+    const float floorZ = g->origin.z + g->mn.z, len = 5.0f, wide = 2.1f;
+    struct Lane { float from, to, side; };  // along the door's axis and across it, from the middle of the room
+    std::vector<Lane> lanes;
+    for (const auto& s : slots(g->id, len, wide)) {
+        if (int(lanes.size()) >= g->spaces) break;
+        const float dx = s.first.x - a.mid.x, dy = s.first.y - a.mid.y;
+        lanes.push_back({dx * a.fx + dy * a.fy - len / 2 - 0.35f, a.deep / 2 + 0.3f, dx * a.sx + dy * a.sy});
+    }
+    std::vector<Away>& away = g_away[g->id];
+    away.erase(std::remove_if(away.begin(), away.end(), [](const Away& x) { return !game::exists(x.e); }), away.end());
+    std::vector<doors::PoolVeh> here;
+    std::vector<doors::PoolVeh> all = doors::poolObjects();
+    for (const doors::PoolVeh& o : doors::poolFixed()) if (game::dist(o.at, a.mid) < 15.f) all.push_back(o);  // what the room was made with: shelves, boxes, and the walls
+    for (const doors::PoolVeh& o : all)
+        if (std::isfinite(o.at.x) && inside(*g, o.at, 0.2f) && o.at.z > floorZ - 0.3f && std::none_of(away.begin(), away.end(), [&](const Away& x) { return x.key == o.model && game::dist(x.at, o.at) < 0.05f; }))
+            here.push_back(o);
+    const std::vector<doors::Door> leaves = doors::around(a.mid, a.deep + a.across);
+    struct Foot { Vector3 at; float c, s, x0, x1, y0, y1, top; };
+    const auto footOf = [](const doors::PoolVeh& o, const Entity& e) {
+        alignas(16) float mn[8] = {}, mx[8] = {};
+        vh::invoke<void>(0x2FAB58182347222Aull, o.model, reinterpret_cast<Any>(mn), reinterpret_cast<Any>(mx));  // GET_MODEL_DIMENSIONS
+        const float h = game::heading(e);
+        return std::make_pair(Foot{game::coords(e), std::cos(h), std::sin(h), mn[0], mx[0], mn[1], mx[1], game::coords(e).z + mx[2]}, game::coords(e).z + mn[2]);
+    };
+    static std::map<std::string, std::vector<Foot>> under;  // what went, for what lies on it
+    std::vector<Foot>& gone = under[g->id];
+    if (away.empty()) gone.clear();
+    int n = 0;
+    const auto hide = [&](const doors::PoolVeh& o, const Entity& e, const Foot& f) { homes::hideThing(e), away.push_back({o.model, o.at, e}), gone.push_back(f), ++n; };
+    for (int round = 0; round < 3; ++round) {
+        const int before = n;
+        for (doors::PoolVeh& o : here) {
+            if (!o.model) continue;  // gone already
+            const float dx = o.at.x - a.mid.x, dy = o.at.y - a.mid.y, out = dx * a.fx + dy * a.fy, side = dx * a.sx + dy * a.sy;
+            const bool close = std::any_of(lanes.begin(), lanes.end(), [&](const Lane& l) { return out > l.from - 2.f && out < l.to + 1.f && std::fabs(side - l.side) < wide / 2 + 2.f; });
+            const bool on = std::any_of(gone.begin(), gone.end(), [&](const Foot& f) {
+                const float x = (o.at.x - f.at.x) * f.c + (o.at.y - f.at.y) * f.s, y = -(o.at.x - f.at.x) * f.s + (o.at.y - f.at.y) * f.c;
+                return x > f.x0 - 0.05f && x < f.x1 + 0.05f && y > f.y0 - 0.05f && y < f.y1 + 0.05f && o.at.z > f.at.z - 0.2f && o.at.z < f.top + 1.0f;
+            });
+            if (!on && (!close || round)) continue;
+            if (std::any_of(leaves.begin(), leaves.end(), [&](const doors::Door& d) { return game::dist(d.at, o.at) < 0.6f; })) continue;
+            const Entity e = doors::handleOf(o);
+            if (!game::exists(e) || game::spawnedByKerosene(e) || ENTITY::GET_ENTITY_SCRIPT(e) != 0) { o.model = 0; continue; }
+            const auto [f, low] = footOf(o, e);
+            if (o.fixed && (f.x1 - f.x0 > 3.2f || f.y1 - f.y0 > 3.2f || f.top - low > 2.7f || f.top - low < 0.08f || low < floorZ - 0.15f || low > floorZ + 1.5f || f.top > floorZ + 2.75f)) {
+                if (round == 0 && f.top - low > 0.3f && low < floorZ + 1.5f && quiet == 0 && !on)
+                    util::log("garages: part of the building, stays: %016llX %.1f x %.1f x %.1f, %.2f up, at %.1f %.1f", (unsigned long long)o.model, f.x1 - f.x0, f.y1 - f.y0, f.top - low, low - floorZ, out, side);
+                o.model = 0;
+                continue;
+            }
+            bool meets = on;
+            for (int u = 0; u <= 6 && !meets; ++u) for (int w = 0; w <= 6 && !meets; ++w) {
+                const float x = f.x0 + (f.x1 - f.x0) * float(u) / 6.f, y = f.y0 + (f.y1 - f.y0) * float(w) / 6.f;
+                const float px = f.at.x + x * f.c - y * f.s - a.mid.x, py = f.at.y + x * f.s + y * f.c - a.mid.y;
+                const float po = px * a.fx + py * a.fy, ps = px * a.sx + py * a.sy;
+                meets = low < floorZ + 1.5f && std::any_of(lanes.begin(), lanes.end(), [&](const Lane& l) { return po > l.from && po < l.to && std::fabs(ps - l.side) < wide / 2 + 0.4f; });
+            }
+            if (meets) hide(o, e, f), o.model = 0;
+        }
+        if (n == before && round) break;
+    }
+    // Still something solid where a car belongs? A whole side of a room can be one piece (Garage 1, Southside: shelves, cupboards and a rack in its middle,
+    // 4.3 x 5.9 m in a room of 4.5 x 7): the car tipped over on it. So whatever isn't the room itself goes then.
+    if (!n && quiet == 1) {
+        std::vector<std::string> told;
+        for (const Lane& l : lanes)
+            for (float out = l.from + 0.5f; out < l.to - 0.4f; out += 0.3f)
+                for (float w = -0.9f; w < 0.95f; w += 0.3f) {
+                    const float px = a.mid.x + a.fx * out + a.sx * (l.side + w), py = a.mid.y + a.fy * out + a.sy * (l.side + w);
+                    const Probe p = probe(game::vec(px, py, floorZ + 1.7f), game::vec(px, py, floorZ + 0.3f), 1 | 16);
+                    if (!p.hit || (game::exists(p.e) && (ENTITY::IS_ENTITY_A_VEHICLE(p.e) || ENTITY::IS_ENTITY_AN_OBJECT(p.e)))) continue;
+                    const doors::PoolVeh* best = nullptr;
+                    float size = 1e9f;
+                    for (const doors::PoolVeh& o : all) {
+                        if (!o.fixed || !o.model || std::any_of(away.begin(), away.end(), [&](const Away& x) { return x.key == o.model && game::dist(x.at, o.at) < 0.05f; })) continue;
+                        const Entity e = doors::handleOf(o);
+                        if (!game::exists(e)) continue;
+                        const auto [f, low] = footOf(o, e);
+                        const float x = (p.end.x - f.at.x) * f.c + (p.end.y - f.at.y) * f.s, y = -(p.end.x - f.at.x) * f.s + (p.end.y - f.at.y) * f.c, lx = f.x1 - f.x0, ly = f.y1 - f.y0;
+                        if (x < f.x0 - 0.05f || x > f.x1 + 0.05f || y < f.y0 - 0.05f || y > f.y1 + 0.05f || p.end.z < low - 0.05f || p.end.z > f.top + 0.05f) continue;
+                        if (std::max(lx, ly) > 0.92f * std::max(a.deep, a.across) && std::min(lx, ly) > 0.92f * std::min(a.deep, a.across)) continue;  // the room
+                        if (lx * ly < size) size = lx * ly, best = &o;
+                    }
+                    if (!best) { if (told.size() < 3) told.push_back(util::fmt("%.1f %.1f, %.2f up", out, l.side + w, p.end.z - floorZ)); continue; }
+                    const Entity e = doors::handleOf(*best);
+                    const auto [f, low] = footOf(*best, e);
+                    util::log("garages: in the way of the cars, a piece of the building: %016llX %.1f x %.1f x %.1f", (unsigned long long)best->model, f.x1 - f.x0, f.y1 - f.y0, f.top - low);
+                    hide(*best, e, f);
+                }
+        for (const std::string& t : told) util::log("garages: %s: something solid stays at %s", g->label.c_str(), t.c_str());
+    }
+    quiet = n ? 0 : quiet + 1;
+    if (quiet > 2) g_looked = g->id;
+    if (n) util::log("garages: %s: %d things out of the way of the cars, %zu in all, of %zu", g->label.c_str(), n, away.size(), here.size());
+    if (away.empty()) g_away.erase(g->id);
+}
+bool roomReady(const std::string& id) { const int i = find(id); return i < 0 || !clears(g_all[size_t(i)]) || g_looked == id; }  // looked through since you came
+
+// The last owner's car in a garage of yours (issue #60: "the garage already had a car inside"): gone while you don't see it.
+// The game puts it back each time you come. One you've driven stays, and what a script or another mod made.
+std::string g_justBought;  // and you haven't been away from it since
+void lastOwners(double now, const std::string& behind) {  // behind: this one's door is shut still and you're outside: nobody sees it go
+    static double next = 0;
+    if (behind.empty()) { if (now < next) return; next = now + 0.5; }
+    if (!config::may(config::Cars) || !config::part(config::CarsPart) || story::on() || !parts::settled() || teleport::busy()) return;
+    const Vector3 me = game::coords(game::me());
+    if (std::none_of(g_all.begin(), g_all.end(), [&](const Garage& g) { return game::dist(me, g.origin) < 90.f && owned(g); })) { g_justBought.clear(); return; }
+    for (Vehicle v : game::nearbyVehicles(100.f, 40)) {
+        const Vector3 at = game::coords(v);
+        const std::string gid = roomAt(at, nullptr);
+        if (gid.empty() || garage::isYours(v) || homes::drivenByYou(v)) continue;
+        const uint32_t pop = uint32_t(ENTITY::GET_ENTITY_POPULATION_TYPE(v));
+        if (pop < 1 || pop > 6 || ENTITY::IS_ENTITY_A_MISSION_ENTITY(v) || ENTITY::GET_ENTITY_SCRIPT(v) != 0 || game::spawnedByKerosene(v) || !VEHICLE::IS_VEHICLE_SEAT_FREE(v, -1)) continue;
+        // (the game makes it as you come near, often with the door open already: then it goes at once. Just bought, with you in
+        // front of it, it waits till you look elsewhere)
+        if (!behind.empty() ? gid != behind : g_justBought == gid && (game::dist(at, me) < 6.f || (ENTITY::IS_ENTITY_ON_SCREEN(v) && !ENTITY::IS_ENTITY_OCCLUDED(v)))) continue;
+        game::deleteEntity(v);
+        util::log("garages: the last owner's car in %s is gone", gid.c_str());
+    }
+}
+
 // On the way out of a garage door (its first 8 m), anybody's: nothing of ours is put there
 bool onDrive(const Vector3& p) {
     if (!g_loaded) load();
@@ -420,7 +674,7 @@ void ownedIds(std::vector<std::string>* out) { if (!g_loaded) load(); for (const
 std::string mapMarks() {
     std::string s;
     for (const Garage& g : g_all)
-        if (g.blip && (g.blipMine || g_ini.geti("map." + g.id, 0) == 1)) s += labels::mark(g.blip, labels::garage());
+        if (g.blip && (g.blipMine || g_ini.geti("map." + g.id, 0) == 1)) s += labels::mark(g.blip, labels::garage(), g.blipMine);
     return s;
 }
 
@@ -439,7 +693,7 @@ bool frame(double now) {
         g_here = Here{};
         const Vector3 me = game::coords(game::me());
         const Vehicle v = game::vehicle();
-        for (size_t i = 0; i < g_all.size(); ++i) {
+        for (size_t i = 0; i < g_all.size() && config::part(config::Garages) && config::part(config::CarsPart); ++i) {  // (v1.30: without the Cars part no car can be kept)
             const Garage& g = g_all[i];
             if (!owned(g) || game::dist(me, g.origin) > 40.f) continue;
             Vector3 spot; float hd;
@@ -452,12 +706,17 @@ bool frame(double now) {
             h.g = int(i), h.spot = spot, h.heading = hd;
             garage::keptIn(g.id, &h.cars);
             if (v.valid() && in) {  // driven in through the real door (v1.16): stopped, it parks there
-                if (ENTITY::GET_ENTITY_SPEED(v) > 1.5f) continue;
+                if (ENTITY::GET_ENTITY_SPEED(v) > 1.5f || garage::keptCar(v)) continue;  // (one that's kept here: you're about to drive it out)
                 h.what = int(h.cars.size()) >= g.spaces ? Offer::Full : Offer::ParkInside;
+            } else if (const int by = !v.valid() && in ? garage::besideKept(me) : -1; by >= 0) {  // (v1.30) beside one that stands there
+                h.what = Offer::GetIn, h.cars = {by};
             } else if (!v.valid() && in) {
-                h.what = h.cars.empty() ? Offer::Empty : Offer::TakeOut;
+                const bool none = h.cars.empty();
+                h.cars.erase(std::remove_if(h.cars.begin(), h.cars.end(), garage::standsThere), h.cars.end());
+                if (h.cars.empty() && !none) continue;
+                h.what = none ? Offer::Empty : Offer::TakeOut;
             } else if (v.valid()) {
-                if (d > 7.f || ENTITY::GET_ENTITY_SPEED(v) > 4.f) continue;
+                if (d > 7.f || ENTITY::GET_ENTITY_SPEED(v) > 4.f || garage::keptCar(v)) continue;  // (one that's kept here stands in the door of a short garage)
                 h.what = int(h.cars.size()) >= g.spaces ? Offer::Full : Offer::Park;
             } else {
                 if (d > 3.5f) continue;
@@ -477,9 +736,10 @@ bool frame(double now) {
             tap = util::fmt("Park in %s  (%d of %d spaces used)", g.label.c_str(), int(g_here.cars.size()), g.spaces);
             if (lifted(g)) tap += ",  or drive in";
             break;
-        case Offer::ParkInside: tap = util::fmt("Park it here  (%d of %d spaces used)", int(g_here.cars.size()), g.spaces); break;
+        case Offer::ParkInside: tap = util::fmt("Leave it here  (%d of %d spaces used)", int(g_here.cars.size()), g.spaces); break;
         case Offer::Full: tap = util::fmt("%s is full (%d spaces)", g.label.c_str(), g.spaces); break;
         case Offer::Empty: tap = util::fmt("%s: empty. Drive a car up to its door to park it", g.label.c_str()); break;
+        case Offer::GetIn: tap = "Get in the " + garage::carName(g_here.cars[0]); break;
         case Offer::TakeOut: {
             if (g_pick >= int(g_here.cars.size())) g_pick = 0;
             tap = "Take out " + garage::carName(g_here.cars[size_t(g_pick)]);
@@ -488,7 +748,7 @@ bool frame(double now) {
         }
         default: return false;
     }
-    const bool acts = g_here.what == Offer::Park || g_here.what == Offer::ParkInside || g_here.what == Offer::TakeOut;
+    const bool acts = g_here.what == Offer::Park || g_here.what == Offer::ParkInside || g_here.what == Offer::TakeOut || g_here.what == Offer::GetIn;
     if (acts && prompts::show(g_here.what == Offer::Park ? util::fmt("Park it here  (%d of %d spaces used)", int(g_here.cars.size()), g.spaces) : tap, hold, util::now())) return true;
     std::string line = acts ? homes::useKey() + ":  " + tap : tap;
     if (!hold.empty()) line += "      Hold " + homes::useKey() + ":  " + hold;
@@ -499,6 +759,7 @@ void use(bool tap, bool hold) {
     if (g_here.g < 0 || g_working) return;
     if (hold && g_here.what == Offer::TakeOut && g_here.cars.size() > 1) { g_pick = (g_pick + 1) % int(g_here.cars.size()); return; }
     if (!tap) return;
+    if (g_here.what == Offer::GetIn) return garage::getIn(g_here.cars[0]);
     if (g_here.what == Offer::Park || g_here.what == Offer::ParkInside) park(g_here);
     else if (g_here.what == Offer::TakeOut && g_pick < int(g_here.cars.size())) takeOut(g_here, g_here.cars[size_t(g_pick)]);
 }
@@ -508,6 +769,7 @@ void tick(double now) {
     if (!g_loaded) load();
     static double nextDoor = 0;
     if (now >= nextDoor && game::exists(game::me())) nextDoor = now + 0.4, doorTick(now);
+    lastOwners(now, ""), clearRoom(now);
     static double nextBlips = 0;
     if (now >= nextBlips) nextBlips = now + 5.0, updateBlips();
     if (now < g_nextFind || g_finding || jobs::busy() || !game::exists(game::me())) return;
@@ -615,7 +877,7 @@ int spacesOf(const std::string& id) {
 std::string phoneJson() {
     if (!g_loaded) load();
     std::string s = "\"garages\":[";
-    for (size_t i = 0; i < g_all.size(); ++i) {
+    for (size_t i = 0; i < g_all.size() && config::part(config::Garages); ++i) {
         const Garage& g = g_all[i];
         std::vector<int> cars;
         const bool mine = owned(g);
@@ -626,6 +888,7 @@ std::string phoneJson() {
                        i ? "," : "", phone::js(g.id).c_str(), phone::js(g.label).c_str(), phone::js(g.district).c_str(), phone::js(g.region).c_str(),
                        g.spaces, (long long)g.price, mine ? "true" : "false", (long long)(mine && g.home.empty() ? sellsFor(g) : 0));
         if (g_ini.geti("map." + g.id, 0) == 1) s += "\"map\":true,";
+        if (mine && g_ini.geti("junk." + g.id, 0) == 1) s += "\"junk\":true,";
         s += "\"home\":" + phone::js(g.home) + ",\"with\":" + phone::js(g.home.empty() ? std::string() : homes::homeLabel(g.home)) + ",\"cars\":[" + names + "]}";
     }
     return s + "]";
@@ -642,6 +905,12 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         return "Buying " + label;
     }
     if (act == "go") { goTo(i); return "Going to " + label; }
+    if (act == "junk") {  // (v1.30) the last owner's things: out of the way of the cars, or all there
+        if (!owned(g_all[size_t(i)])) return label + " isn't yours";
+        const bool back = g_ini.geti("junk." + id, 0) != 1;
+        g_ini.set("junk." + id, back ? "1" : ""), saveIni(), phone::touch();
+        return back ? "The last owner's things are back in " + label : "There's room for your cars in " + label;
+    }
     if (act == "map") {  // (v1.18, issue #9) this one on the map, or off it
         const bool on = g_ini.geti("map." + g_all[size_t(i)].id, 0) != 1;
         g_ini.seti("map." + g_all[size_t(i)].id, on ? 1 : 0), saveIni(), updateBlips();
@@ -725,6 +994,48 @@ std::string lab(const std::string& sub, const std::string& arg) {
         });
         return "finding";
     }
+    if (sub == "room") {  // room ID (v1.30): its floor, the places for cars there and whether each is free
+        if (i < 0) return "no such garage";
+        const Garage& g = g_all[size_t(i)];
+        const Vector3 c = centre(g);
+        float z = -99.f;
+        const bool hit = floorAt(game::vec(c.x, c.y, c.z + 1.2f), &z);
+        std::string o = util::fmt("floor %.2f ground %d %.2f ready %d away %zu; ", c.z, hit, z, roomReady(g.id), g_away.count(g.id) ? g_away[g.id].size() : size_t(0));
+        for (const auto& s : slots(g.id, 4.7f, 2.0f)) o += util::fmt("%.1f %.1f %s; ", s.first.x, s.first.y, slotFree(g.id, s.first, s.second, 4.7f, 2.0f) ? "free" : ("blocked at " + g_slotWhy).c_str());
+        return o;
+    }
+    if (sub == "near") {  // near X Y R (tests): every thing and piece of the building there, to the log: what it is, how big, hidden by us or not
+        float x = 0, y = 0, r = 1.5f;
+        if (sscanf(arg.c_str(), "%f %f %f", &x, &y, &r) < 2) return "near X Y R";
+        jobs::post("near", [x, y, r] {
+            std::vector<doors::PoolVeh> all = doors::poolObjects(), fixed = doors::poolFixed();
+            all.insert(all.end(), fixed.begin(), fixed.end());
+            for (const doors::PoolVeh& o : all) {
+                if (!std::isfinite(o.at.x) || std::hypot(o.at.x - x, o.at.y - y) > r) continue;
+                const Entity e = doors::handleOf(o);
+                alignas(16) float mn[8] = {}, mx[8] = {};
+                vh::invoke<void>(0x2FAB58182347222Aull, o.model, reinterpret_cast<Any>(mn), reinterpret_cast<Any>(mx));  // GET_MODEL_DIMENSIONS
+                bool ours = false;
+                for (const auto& kv : g_away) for (const Away& a : kv.second) ours = ours || (a.key == o.model && game::dist(a.at, o.at) < 0.05f);
+                util::log("garages: near: %016llX %s %.1f x %.1f x %.1f at %.1f %.1f %.1f: %s%s%s", (unsigned long long)o.model, o.fixed ? "fixed" : "thing", mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2], o.at.x, o.at.y, o.at.z,
+                          game::exists(e) ? (ENTITY::IS_ENTITY_VISIBLE(e) ? "visible" : "not visible") : "no handle", ours ? ", ours to hide" : "", game::exists(e) && ENTITY::GET_ENTITY_SCRIPT(e) ? ", a script's" : "");
+            }
+        });
+        return "looking";
+    }
+    if (sub == "left") {  // (tests) the cars in rooms of yours, and why each may stay
+        std::string o = util::fmt("may %d story %d settled %d; ", config::may(config::Cars), story::on(), parts::settled());
+        const Vector3 me = game::coords(game::me());
+        for (const Vehicle& v : game::nearbyVehicles(100.f, 40)) {
+            const std::string gid = roomAt(game::coords(v), nullptr);
+            if (gid.empty()) continue;
+            o += util::fmt("%016llX in %s yours %d driven %d pop %u mission %d script %d kerosene %d free %d dist %.1f screen %d occluded %d; ", (unsigned long long)game::modelOf(v), gid.c_str(), garage::isYours(v), homes::drivenByYou(v),
+                           uint32_t(ENTITY::GET_ENTITY_POPULATION_TYPE(v)), ENTITY::IS_ENTITY_A_MISSION_ENTITY(v), int(ENTITY::GET_ENTITY_SCRIPT(v) != 0), game::spawnedByKerosene(v), VEHICLE::IS_VEHICLE_SEAT_FREE(v, -1),
+                           game::dist(game::coords(v), me), ENTITY::IS_ENTITY_ON_SCREEN(v), ENTITY::IS_ENTITY_OCCLUDED(v));
+        }
+        return o;
+    }
+    if (sub == "junk") return i < 0 ? "no such garage" : phoneAct("junk", g_all[size_t(i)].id);  // the switch on its page
     if (sub == "here") {
         if (g_here.g < 0) {  // why not: the nearest garage of yours, how far from its door front, and the car's speed
             const Vector3 me = game::coords(game::me());
@@ -743,7 +1054,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
             }
             return why;
         }
-        static const char* kWhat[] = {"none", "park", "park inside", "take out", "empty", "full"};
+        static const char* kWhat[] = {"none", "park", "park inside", "take out", "get in", "empty", "full"};
         return util::fmt("%s: %s, %d car(s) in it, door %s", g_all[size_t(g_here.g)].label.c_str(), kWhat[int(g_here.what)], int(g_here.cars.size()), lifted(g_all[size_t(g_here.g)]) ? "up" : "not lifted");
     }
     if (sub == "intoroom") {  // intoroom ID: you (or the car you're in) in the middle of the garage's room, facing its door (testing)

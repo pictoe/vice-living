@@ -362,6 +362,7 @@ void use(int nr, bool hold) {
     goIn();
 }
 void tick(double now) {
+    if (!config::part(config::Underworld)) return;
     static double next = 0;
     if (now < next) return;
     next = now + 0.1;
@@ -377,7 +378,7 @@ void tick(double now) {
     if (g.at == 3) return work(now);
     if (g.at == 1) {
         if (g.mark.blip && !engine::blips::exists(g.mark.blip)) g.mark.blip = 0;
-        if (!g.mark.blip) g.mark.at(g.h.door, "blip_contact_mission", g.h.label, "clean_");
+        if (!g.mark.blip) g.mark.at(g.h.door, "bottle", g.h.label, "clean_");
     }
 }
 

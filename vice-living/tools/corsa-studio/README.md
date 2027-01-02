@@ -7,7 +7,8 @@ to see inside. Choose the yellow **➜ New** button to clear the example or
 
 ## Use the editor
 
-[Build the standalone page](#build-the-standalone-page), then open `build/index.html` in a desktop browser with WebGL 2 enabled.
+Download `VIsion.zip` from the [releases](https://github.com/pictoe/vice-living/releases/latest), unpack it and open `index.html` in a desktop browser with WebGL 2 enabled.
+Or [build the page yourself](#build-the-standalone-page) and open `build/index.html`.
 Chrome and Edge support the local file picker. No server or game installation
 is required to edit a layout.
 

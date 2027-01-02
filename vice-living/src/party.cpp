@@ -9,6 +9,7 @@
 #include "feelings.h"
 #include "livein.h"
 #include "party.h"
+#include "standing.h"
 #include "parts.h"
 #include "built.h"
 #include "engine.h"
@@ -367,7 +368,7 @@ std::string start(const std::string& id, const std::string& label) {
         g_started = util::now(), g_next = g_started + 3, g_fun = g_started + 30, g_gone = 0, g_wanted = 0;
         g_cards = false, g_seats.clear();
         util::log("party: started at %s (%s)", label.c_str(), how.c_str());
-        career::did("party");
+        career::did("party"), standing::didHere("party");
         util::notify("Party at %s (%s, %s): your friends are on their way", label.c_str(), homes::moneyText(kPrice).c_str(), how.c_str());
         phone::touch();
     });

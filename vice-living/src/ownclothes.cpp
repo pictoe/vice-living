@@ -11,6 +11,7 @@
 //  * prints: a list sorted by id. Ours is a longer copy of it, put in its place with one write.
 // Pictures are the packs' own PNG files: ViceLivingPictures.dll (pictures\) gives them to the game while it starts.
 #include "worlds.h"
+#include "config.h"
 #include "addons.h"
 #include "kerosene.h"
 
@@ -229,6 +230,7 @@ bool check() {
     static int state = 0;
     if (state) return state > 0;
     state = -1;
+    if (config::console()) return g_why = "not on a console yet", false;
     g_base = reinterpret_cast<uint64_t>(getGameBase());
     if (!g_base || !readable(g_base + kAdd, 16) || memcmp(reinterpret_cast<void*>(g_base + kAdd), kAddSig, sizeof kAddSig) || !readable(g_base + kReserve, 16) ||
         memcmp(reinterpret_cast<void*>(g_base + kReserve), kReserveSig, sizeof kReserveSig)) {

@@ -14,6 +14,7 @@
 // "take" is all or nothing: the bank refuses it (ok false) when the account holds less. Money is only booked by the
 // bank: Vice Living moves the game's own money (cash, BuckMe) itself, as before.
 #include "kerosene.h"
+#include "config.h"
 #include "worlds.h"
 #include "prompts.h"
 #include "lang.h"
@@ -222,10 +223,13 @@ static void padRelay(double now) {
     util::Pad p{};
     DWORD front = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &front);  // a pad used in another window isn't meant for the phone
-    int b = front == GetCurrentProcessId() && util::padState(&p) ? int(p.buttons) : 0;
+    const bool ours = front == GetCurrentProcessId();
+    int b = ours && util::padState(&p) ? int(p.buttons) : 0;
+    const int keys = ours ? int(config::phoneKeys()) : 0;  // (v1.30, issue #63) keys of your own, from config.ini
+    b |= keys;
     if (g_fakeUntil) { if (GetTickCount64() < g_fakeUntil) b |= g_fakePad; else g_fakeUntil = 0; }
     if (g_padFor == g_padTold && b == g_padSent && (!b || now < g_nextPad)) return;
-    if (!emit("vice_living.phone.pad", util::fmt("{\"v\":1,\"n\":%d,\"b\":%d}", g_padFor, b))) return;
+    if (!emit("vice_living.phone.pad", util::fmt("{\"v\":1,\"n\":%d,\"b\":%d,\"k\":%d}", g_padFor, b, keys ? 1 : 0))) return;
     g_padSent = b, g_padTold = g_padFor, g_nextPad = now + 0.2;
 }
 static void notes(double now) {

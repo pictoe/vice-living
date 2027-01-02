@@ -8,7 +8,7 @@ Buy homes, furniture, businesses, cars, clothes and pets from the game's own pho
 
 **[Install](#install)** · **[If something doesn't work](#if-something-doesnt-work)** · **[What's new](https://github.com/pictoe/vice-living/blob/main/CHANGELOG.md)** · **[Discord](https://discord.gg/ZxV4s7hkH)**
 
-Vice Living adds nine apps to the iFruit phone's home screen: **Real Estate**, **Cars**, **Furniture**, **Businesses**, **Rearrange House**, **Boutique**, **Pets**, **Career** and **Underworld**. The first seven list what you can buy, with the price and the details. **Career** gives it all a goal, and **Underworld** is the other way to make money.
+Vice Living adds nine apps to the iFruit phone's home screen: **Real Estate**, **Cars**, **Furniture**, **Businesses**, **Rearrange House**, **Boutique**, **Pets**, **Career** and **Underworld**. The first seven list what you can buy, with the price and the details. **Career** gives it all a goal, and **Underworld** is the other way to make money. And people [remember what you do](#your-name-around-town).
 
 - **Homes:** buy one outright, or as a cheaper fixer-upper. Buy it furnished, or [empty](#rearrange-house) for 10% less and fill it yourself. You can look inside before you buy, go there, go inside once it's yours, and sell it for 80% of what it's worth that day. Each home's page has its **Floor plan**, with the rooms and their sizes, and its **land from above**. A trip from the phone starts when you put the phone away.
 - **Furniture:** over 4,600 pieces in 22 departments, **Building** (walls, doors, floors, fences) and **Treasures** among them (gold, jewels, curiosities, roadside signs and figures), bought inside a home you own. A piece that comes in several colors is one entry, with the colors on its page. **See It in the Room** sets it down in front of you before you pay. What you buy goes into that home's storage until you place it with Rearrange House.
@@ -57,7 +57,10 @@ The city's real clothes stores have it too: at the counter of Alpha Sports, This
 - **Rating:** every business has a rating from 0 to 5 stars, 3 to start. It moves its income from 30% less (no stars) to 20% more (5 stars). Orders on time, restocks, upgrades and good reviews raise it; late or dropped orders, bad reviews and break-ins lower it.
 - **Prices:** set a business's prices **low**, **normal** or **high** on its page. Low makes 15% less but customers like it (+0.1 star every day). High makes 20% more, and customers grumble (-0.1 star every day).
 - **A manager:** hire one on the business's page. They restock it themselves whenever its stock runs out. Their wage is about a quarter of the place's basic income, and grows with its upgrades. Let them go any time.
-- **Staff:** people come looking for work at your businesses, by name. Hire them on the business's page for the **counter** (more income), the **stockroom** (a restock lasts longer, running costs are lower) or **security**. One can work there to begin with, four in a place with all its upgrades. They get better at it with time, and one who isn't paid for three days leaves. When you come by, they stand near the door: press **E** beside one to hear how it's going.
+- **Staff:** people come looking for work at your businesses, by name. Hire them on the business's page for the **counter** (more income), the **stockroom** (a restock lasts longer, running costs are lower) or **security**. One can work there to begin with, four in a place with all its upgrades. They get better at it with time. Each has a page of their own with their mood and what they're like: a **bonus** lifts it, a **course** teaches them faster, and a word with you in person does them good. After a while somebody asks for a raise. Say no, don't pay for three days or forget about them, and they quit. Now and then the till is short: then it's up to you, a second chance or the door.
+- **Your own manager:** somebody with four of five points of skill can run the place, for less than a manager from outside.
+- **Chains:** own two or more places of the same kind, and they buy together: 4% lower running costs for two, up to 12% for six.
+- **A back room:** in a restaurant, bar or club. See [Underworld](#a-back-room).
 - **Stock:** the page shows how full the shelves are. The bar goes down with the game's clock, and an empty place is without its extra income until the next restock.
 - **Trouble:** now and then somebody starts something at one of your places, and whoever works there sends you a message with a marker. Go there and press **E** to tell them to leave: they go, or it's a fight. Dealt with, the place's rating goes up; too late, and part of the day's takings is gone. Good security often settles it without you. `trouble=0` in `ViceLiving\businesses.ini` turns it off, and the Relaxed economy hasn't any.
 - **Something happens:** about one day in four, something happens at one of your places, in the payday message: a glowing or a bad review (high prices and empty shelves bring more bad ones), a break-in that takes half the day's takings (none at a place you've locked up), or a health inspection at a restaurant or bar (an upgraded place, or one with a manager, passes; otherwise a fine).
@@ -108,6 +111,17 @@ The **Career** app is a story in eight chapters: a motel room, a wreck to fix, a
 - **Crane** turns up in chapter five and owns four places near yours. They're for sale, at 30% more than they're worth. Three of Crane's people stand at each door: go up to them and press **E** to tell them to leave. They go, or it's a fight. Each time they're gone, that place gets 20% cheaper, once a day, down to 70% of its price. Crane sends people to your places as well (not with `trouble=0` in `businesses.ini`, and not in the Relaxed economy).
 - **Stop any time** under The Story So Far. What you bought is yours to keep. If you start over with what you have, a chapter that has paid before doesn't pay again.
 
+## Your name around town
+
+Every area of the map has its own opinion of you. **Your Name Around Town**, in the Businesses and Career apps, shows where people know you, and each area has a page with what they remember.
+
+| | What does it | What it's worth |
+|---|---|---|
+| **Liked** | orders on time, a good shift at the counter, restocks and upgrades, jobs for people from there, favors for neighbors, a home of your own | your businesses there make up to 10% more, homes and businesses cost up to 5% less, bigger tips |
+| **Feared** | hideouts, protection, dealing, stolen cars, a back room | up to 40% of break-ins and troublemakers stay away, shops pay up to 30% more for protection, but tips get smaller |
+
+You can be both. People forget a little every night, and letting somebody down costs you more than a good deed brings. On the street, somebody waves where you're liked, and takes a step back where you're feared. **People know you** in Real Estate → Settings turns that part off.
+
 ## Underworld
 
 The **Underworld** app is organized crime as an income. It's built on what the game has already: its 35 gang hideouts, its gangs, and the cars that drive around in it.
@@ -119,6 +133,12 @@ The **Underworld** app is organized crime as an income. It's built on what the g
 - **Heat:** every job adds some, and every night takes 12 off. Above 20, one of your hideouts can be raided at midnight. You hear about it first, with a few minutes to get there: **E** / **D-pad right** at the door takes the goods out, and then you have to lose the police and bring them to a buyer. Too late, and the product is gone. **Make it go away** pays somebody at the station.
 - **They want it back:** now and then the crew you threw out returns. A hideout makes and sells nothing until you've been there and sent them away.
 - **Give it up:** a hideout you don't want any more pays half of what you put in.
+
+### A back room
+
+A restaurant, bar or club of yours can have a room behind the storeroom, where they play cards after hours. Open it on the business's page, for four days' income ($8,000 at least). It brings dirty money every night and a little heat. When the police are after you, they may walk in: the night's money is gone, and the place is closed for two days. Security at the door helps, and so does a low heat.
+
+Be there between 8 PM and 5 AM and **Sit Down and Play**: Five Card Draw with four regulars, who play better than your friends, for $1,000, $2,500 or $5,000. Once a night, with the game's money only.
 
 ### Dealing
 
@@ -178,7 +198,7 @@ Now and then a storm builds up, breaks and clears, a shower comes through, the e
 
 ## Playing on a server
 
-Vice Living is made for playing on your own. For multiplayer there's **Server Mode**: Real Estate → Settings → **Playing on a Server**. It leaves the world around you alone: sleeping doesn't move the clock, crimes don't call the police, no people or pets are put on the street, nobody breaks into houses, and the weather stays the game's own.
+Vice Living is made for playing on your own. For multiplayer there's **Server Mode**: Real Estate → Settings → **Playing on a Server**. It leaves the world around you alone: sleeping doesn't move the clock, crimes don't call the police, no people or pets are put on the street, nobody waves at you or steps back, nobody breaks into houses, and the weather stays the game's own.
 
 Everything in it is in `config.ini` in the `ViceLiving` folder too, with an explanation above every line. Change a yes or a no and save the file: the game picks it up while it runs. Two lists are in there, one for playing on your own and one for a server.
 
@@ -202,7 +222,7 @@ The installer checks every file it copies. If something is missing that would ke
 - **A runner for the game** that loads `.asi` mods, such as [larp-more-better](https://github.com/larp-more-better/larp-more-better) or VODKA.
 - **[VISE](https://github.com/letilav0/VISE) 0.6 or newer.** It puts the apps on the game's phone, and from 0.8 it also loads the mod itself.
 - **With VISE 0.6 or 0.7, ViceHook as well:** `ViceHook.dll` in `mods\`, with "Native mods" on in the VODKA launcher.
-- **Microsoft Edge WebView2 Runtime.** Windows 10 and 11 already have it.
+- **Microsoft Edge WebView2 Runtime.** Windows 10 and 11 already have it. Without it (on Linux, for example) the game draws the phone's pages itself: see [On the phone](#on-the-phone). A player runs Vice Living 1.29 on Linux through Proton with Microsoft's WebView2 Runtime in the prefix: [how they did it](https://github.com/pictoe/vice-living/issues/41).
 
 You don't need phone-kit. If you have it for other mods, leave it: the two run side by side.
 
@@ -216,7 +236,7 @@ You don't need phone-kit. If you have it for other mods, leave it: the two run s
 | VODKA Continued | 1.1.3 with its normal renderer (the phone apps and homes, not our whole test); its native one with our whole test, started without its launcher (1.1.3's own launcher switches mods off for it) |
 | VISE | 0.6.0, 0.8.0, 0.9.5, 0.9.8, 0.9.9, 0.9.10, 1.0.1, 1.1.0, 1.2.0, 1.2.1, 1.2.2 |
 
-Others will most likely work. The installer says so when yours isn't on the list.
+Others will most likely work. The installer says so when yours isn't on the list. A player told us it works on LarpCity too (larp-v1.4-rc.3 with VISE); we couldn't try that ourselves.
 
 - **On larp-more-better 0.8,** drop its main folder onto Install.cmd. VISE belongs in its `bin` folder, beside `larp.exe`.
 - **larp-more-better 0.9** needs VISE 1.1.0 or newer: older ones can't show the phone apps of any mod there. Other than in 0.8, VISE goes into the main folder, next to `larp.exe`. Vice Living 1.22.1 and older can't read your money there ("needs game build 1.0.2.1"); 1.23 can.
@@ -279,7 +299,9 @@ About 40 seconds after the game starts, Vice Living checks that everything is in
 | **The phone jumps back to its first app about twice a second** | A mod keeps reloading and puts its app on the phone again each time ([issue 52](https://github.com/pictoe/vice-living/issues/52)). Open `vise.log` and look for lines with `(reload)`: they name it. It can sit in `packages\` or `scripts\`, not only in `plugins\`. Take that mod out. |
 | **A hitch every few seconds, or the phone stutters** | With VISE 1.0.0 or 1.0.1, update to VISE 1.1.0: it fixes a stutter several runners had, Darner most of all. If the picture on the phone flickers with frame generation on, turn that off in your runner and tell us in [issue 33](https://github.com/pictoe/vice-living/issues/33). |
 | **"ViceLiving.asi isn't running"** | The mod is in the folder nothing loads. Restart the game once: it moves itself to the right one. |
-| **An app stays dark** | WebView2 is missing, or an antivirus stopped `ViceLivingPhone.exe`. Allow it there, then press the app again. |
+| **An app stays dark** | An antivirus stopped `ViceLivingPhone.exe`. Allow it there, or write `simple = yes` under `[phone]` in `ViceLiving\config.ini`: then the game draws the pages and the program isn't needed. |
+| **The apps are slow to answer** | The game takes over by itself when a press takes longer than a third of a second. To have it from the start: Real Estate > Settings > **The Phone's Pages** > **Always the Game**. |
+| **Another mod does the same thing** | Real Estate > Settings > **Parts of the Mod**: switch off homes, garages, cars, businesses, Underworld, Boutique or pets. It counts from the next start of the game, and what you own waits. |
 | **A file is gone after installing** | An antivirus took it. Windows Security > Protection history > Allow, then run Install.cmd again. |
 | **E does nothing** | It rests while LB or RB is held, while the phone is out, and while another mod's menu is open. |
 | **F4 opens two menus on top of each other** | VISE has a mod menu of its own, on the same key as Kerosene's. Press Insert for VISE's alone, then Settings > **Toggle Key** > F9. F4 is Kerosene's again. With a controller, change **Gamepad Open Combo** on the same page. |
@@ -303,6 +325,10 @@ Vice Living also runs on [Project ReVIve](https://github.com/VictoryX-dev/Revive
 Open the phone (D-pad up, or the Up arrow on a keyboard). With VISE 0.9.5 or newer, Real Estate is on the first page and the other eight apps are on the second: press Down past the last row. With an older VISE, the home screen has room for only one added app at a time: use its **Next Page** tile to flip between the nine.
 
 Inside an app, use the D-pad (or the arrows), A (or Enter or Space) and B (or R or Ctrl on a keyboard; R is the key the phone itself uses for Back). B or R on an app's first page goes back to the home screen.
+
+**Keys of your own** for the apps go into `ViceLiving\config.ini`, under `[phone]`: `key_up = W, Num 8`, and the same for `key_down`, `key_left`, `key_right`, `key_open` and `key_back`. They work beside the ones above, as soon as you save the file. While you scroll with a key, you don't walk or drive with it.
+
+**Who draws the pages.** Usually a small program beside the game does (`ViceLivingPhone.exe`, with WebView2). Where that can't run, shows nothing for ten seconds or takes too long for each press, the game draws them itself. Real Estate > Settings > **The Phone's Pages** lets you choose. The game's own way takes less memory; homes that other players shared can only be fetched with the program.
 
 **Your language.** The phone apps and the texts in the world come in English, Portuguese (Brazil), Spanish (Latin America), German, French, Turkish, Russian, Arabic and Simplified Chinese. Vice Living takes the language of your Windows. **Language** in Real Estate > Settings lists them all, and if Windows is in English but your region isn't, Real Estate offers yours at the top. The Chinese one was written by Feng-hua-A; the others were made by machine to begin with, so better words are welcome: each language is one plain text file in `ViceLiving\phone\app\lang`, with a line for each text, and another language is a copy of such a file with a new name (`it-IT.txt`, `ru-RU.txt`, `ja-JP.txt`: Cyrillic, Japanese and Korean show correctly in the game too). The names of clothes, cars, furniture and places stay as the game has them.
 
@@ -374,6 +400,8 @@ Now and then somebody knocks while you're at home by day: your neighbor, always 
 Put a home up for rent, and three people want it. Their page says what they do, what they would pay and what their last landlord thinks of them. You choose. Good ones pay on time and stay; others pay late, or get tired of a home where nothing gets fixed.
 
 When something breaks they tell you. Send somebody, or go there and mend it yourself with the tool that's standing in the room, which they like better. With the Relaxed economy there are no tenants to look after: the rent just comes in.
+
+Now and then they ask you something: may they keep a cat, throw a party, have a friend move in, pay half for a few days, sign for longer? Their question waits on the home's page for three nights, with what a yes and a no would mean.
 
 ## Living together
 
@@ -466,8 +494,9 @@ Pets are kept in `ViceLiving\pets.ini`. Not yet: tricks such as sit and stay (th
 Buy a garage in **Real Estate > Garages**. They're listed by area, cheapest first, with how many cars fit (1 to 4). A garage built onto a home, or on its lot, isn't sold on its own: it comes with the home, and the home's page says so.
 
 - **The door:** the garage's real roller door goes up as you come up to it, on foot or driving, and comes down once you've gone.
-- **Park:** drive in through the open door and stop, then press **E** or **D-pad right**: the car is kept there with its paint and parts. Or press it at the door without driving in. You're left standing at the door.
-- **Take out:** on foot at the door (or inside), press **E** or **D-pad right**. With more than one car inside, hold the button to pick the next one. The car comes out inside the garage, facing the open door, with you in it; where the garage is too full of boxes for it, it comes out on the driveway.
+- **Park:** drive in through the open door and stop, then press **E** or **D-pad right**, or just get out: the car stays where it stands, with its paint and parts. At the door, the same button parks it in the next free place without driving in.
+- **Take out:** walk up to a car in the garage and press **E** or **D-pad right** to get in, then drive out. Or press it on foot at the door: the car comes out with you in it. With more than one inside, hold the button to pick the next one.
+- **Room for them:** the last owner's boxes and car go when the garage is yours. **Bring Back the Old Things** on the garage's page puts the boxes back.
 - **Sell:** from the garage's page, for 70% of what you paid. Take the cars out first. A home's garage goes when you sell the home, and any cars in it go back to your car list, where **Bring It Here** fetches them.
 
 Owned garages have a car marker on the map. A garage, home or business for sale has **Show on the Map** on its page in the phone, and Real Estate's first page puts every home for sale on the map at once.

@@ -23,6 +23,7 @@ int placeOfDoor(const Vector3& p);
 std::string placeName(int i);
 std::vector<staff::Worker> crewOf(int i, bool* night);   // who works there; night: it's one of the places that open in the evening
 std::string crewLine(int i, const staff::Worker& w);     // what they tell you
+void crewTalked(int i, const std::string& name);         // a word with you does them good (v1.30)
 bool anyCrewNear(const Vector3& at, float r);            // a place of yours with people within r m
 }
 
@@ -181,7 +182,7 @@ void talk(int i) {
     if (i < 0 || i >= int(g_here.size()) || !game::exists(g_here[size_t(i)].e)) return;
     const One& o = g_here[size_t(i)];
     for (const staff::Worker& w : biz::crewOf(g_place, nullptr))
-        if (w.name == o.w.name) { util::notify("%s: %s", w.name.c_str(), biz::crewLine(g_place, w).c_str()); return; }
+        if (w.name == o.w.name) { util::notify("%s: %s", w.name.c_str(), biz::crewLine(g_place, w).c_str()), biz::crewTalked(g_place, std::string(w.name)); return; }
 }
 
 void tick(double now) {

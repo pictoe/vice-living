@@ -32,6 +32,16 @@ const Trouble kTroubles[] = {{"The pipe under the sink burst. We're standing in 
                              {"The plaster is coming off in big pieces.", "Falling plaster", 0}, {"The storm blew half the beach into the house.", "Sand everywhere", 3},
                              {"The blender exploded. It's on every surface.", "A kitchen to scrub", 5}, {"The cabinet door fell off. Then the other one.", "Broken cabinets", 1},
                              {"The washing machine ran over.", "A flooded floor", 2}};
+// (v1.30) What they ask you for, each at most once while they live there. Yes or no on the home's page; three nights without an answer are a no, and a rude one.
+struct Ask { const char *words, *what, *yes, *no; int glad, sour; };
+enum Want { Cat, Paint, Birthday, Half, Lease, Friend, kWants };
+const Ask kAsks[kWants] = {
+    {"Would you mind a cat? Just a small one.", "Wants to keep a cat", "More wear on the home, and a happier tenant", "They'd have to do without", 14, 8},
+    {"Can I paint the bedroom? I'd pay for it.", "Wants to paint the bedroom", "It costs you nothing", "It stays as it is", 12, 6},
+    {"It's my birthday on Saturday. Is a party all right?", "Wants to throw a birthday party", "It gets loud, and something may break", "A quiet Saturday", 12, 9},
+    {"It's been a rough month. Could I pay half for a few days?", "Asks to pay half the rent for three days", "Half the rent for three days", "The full rent, as agreed", 18, 14},
+    {"I'd like to stay for good. Ten percent off, and I sign.", "Wants a long lease for 10% off", "30 days without looking for anybody else", "They stay as long as they like", 10, 4},
+    {"A friend needs a room for a while. We'd pay more.", "Wants a friend to move in and pay 20% more", "More rent, and more wear on the home", "Just the one", 8, 6}};
 struct Person { std::string name, job, says; int age = 0, offer = 100, care = 1, late = 0; };
 
 util::Ini g_ini;
@@ -62,6 +72,7 @@ int seedOf(const std::string& id) {  // rented out before 1.26: somebody lives t
     return s ? s : int(util::joaat(id.c_str()) & 0x3FFFFFFF) | 1;
 }
 int applicant(const std::string& id, int k) { return get("apps", id) + k * 7919; }
+int wearOf(const std::string& id) { return get("wear", id); }
 const char* moodWord(int m) { return m >= 70 ? "Happy" : m >= 45 ? "Fine" : m >= 25 ? "Annoyed" : "Furious"; }
 std::string text(const Person& p, const std::string& label, const std::string& line, const std::string& note) { return p.name + ", " + label + "\n" + line + "\n" + note; }
 std::string one(const Person& p) {
@@ -71,7 +82,10 @@ int64_t costOf(const std::string& id) { return get("cost", id, 150); }
 }  // namespace
 
 bool on() { return economy::tenantsOn(); }
-int percent(const std::string& id) { return on() && get("who", id) ? person(seedOf(id)).offer : 100; }  // of the rent you ask (they lived there before 1.26: what you ask)
+int percent(const std::string& id) {
+    if (!on()) return 100;
+    return (get("who", id) ? person(seedOf(id)).offer : 100) * (100 + get("deal", id)) / 100 / (get("half", id) > 0 ? 2 : 1);  // (what you two agreed on since, v1.30)
+}  // of the rent you ask (they lived there before 1.26: what you ask)
 // ---- finding somebody ----
 bool looking(const std::string& id) { return get("apps", id) != 0; }
 std::string advertise(const std::string& id) {  // three people who'd like it: the same three till tomorrow
@@ -93,20 +107,52 @@ void newcomer(const std::string& id) {  // you let the agency choose
     if (!looking(id)) set("apps", id, 1 + economy::chance(0x3FFFFFF));
     choose(id, economy::chance(3));
 }
-void forget(const std::string& id) { for (const char* k : {"who", "mood", "broke", "cost", "apps", "day"}) drop(k, id); save(); }
+void forget(const std::string& id) { for (const char* k : {"who", "mood", "broke", "cost", "apps", "day", "nights", "want", "wait", "asked", "deal", "half", "lease", "wear"}) drop(k, id); save(); }
+// ---- what they ask for (v1.30) ----
+std::string answer(const std::string& id, bool yes) {
+    const int w = get("want", id) - 1;
+    if (w < 0 || w >= kWants) return "They aren't asking for anything";
+    const Ask& a = kAsks[w];
+    const Person p = person(seedOf(id));
+    set("mood", id, std::clamp(get("mood", id, 70) + (yes ? a.glad : -a.sour), 0, 100)), drop("want", id), drop("wait", id);
+    if (yes) {
+        if (w == Cat || w == Friend) set("wear", id, wearOf(id) + 1);
+        if (w == Friend) set("deal", id, get("deal", id) + 20);
+        if (w == Lease) set("deal", id, get("deal", id) - 10), set("lease", id, 30);
+        if (w == Half) set("half", id, 3);
+        if (w == Birthday && economy::chance(100) < 35 && !get("broke", id)) set("broke", id, 7), set("cost", id, 240), set("nights", id, 0);  // (the blender)
+    }
+    save(), phone::touch();
+    util::log("tenants: %s asked for %d at %s: %s, mood %d", p.name.c_str(), w, id.c_str(), yes ? "yes" : "no", get("mood", id, 70));
+    return yes ? p.name + ": \"Thank you! You won't regret it.\"" : p.name + ": \"Oh. All right, then.\"";
+}
 // ---- one midnight ---- LABEL: the home; R: the rent asked times what they offered; ASK: 0 low, 1 normal, 2 high. Gives back for how many days it stands empty: 0, they stay.
-int night(const std::string& id, const std::string& label, int64_t r, int ask, bool* late, std::vector<std::string>* news) {
+// LIKED: the area thinks well of you, and so do they (v1.30).
+int night(const std::string& id, const std::string& label, int64_t r, int ask, bool liked, bool* late, std::vector<std::string>* news) {
     const Person p = person(seedOf(id));
     int mood = get("mood", id, 70);
     const int broke = get("broke", id);
-    mood += ask == 0 ? 2 : ask == 2 ? -2 : 0;
+    mood += (ask == 0 ? 2 : ask == 2 ? -2 : 0) + (liked ? 1 : 0);
+    if (const int n = get("half", id); n > 0) { if (n > 1) set("half", id, n - 1); else drop("half", id); }
+    if (const int n = get("lease", id); n > 0) { if (n > 1) set("lease", id, n - 1); else drop("lease", id), set("deal", id, get("deal", id) + 10); }  // (the 10% off end with it)
+    if (const int w = get("want", id); w > 0) {
+        if (const int n = get("wait", id) + 1; n >= 3) mood -= kAsks[std::min(w, int(kWants)) - 1].sour + 4, drop("want", id), drop("wait", id), news->push_back(text(p, label, "I'll take that as a no, then.", p.name + " at " + label + " waited three days for an answer"));
+        else set("wait", id, n);
+    } else if (!broke && economy::chance(1000) < 70) {
+        const int k = economy::chance(kWants), had = get("asked", id);
+        if (!(had & 1 << k)) {
+            set("want", id, k + 1), set("wait", id, 0), set("asked", id, had | 1 << k);
+            news->push_back(text(p, label, kAsks[k].words, p.name + " at " + label + " has a question for you. Answer it on the home's page, in Real Estate"));
+            util::log("tenants: %s asks for %d", id.c_str(), k);
+        }
+    }
     if (broke) {
         const int nights = get("nights", id) + 1;
         set("nights", id, nights), mood -= 9;
         if (nights == 3) news->push_back(text(p, label, "Hello? It's still broken here.", p.name + " is still waiting for a repair at " + label));
     } else {
         if (mood < 78) mood += 3;
-        if (economy::chance(1000) < (p.care == 0 ? 40 : p.care == 1 ? 85 : 150)) {
+        if (economy::chance(1000) < (p.care == 0 ? 40 : p.care == 1 ? 85 : 150) + 35 * wearOf(id)) {
             const int k = economy::chance(int(std::size(kTroubles)));
             const int64_t cost = std::max<int64_t>(90, (r * 7 / 10 + 60) / 10 * 10);
             set("broke", id, k + 1), set("cost", id, int(cost)), set("nights", id, 0);
@@ -116,7 +162,7 @@ int night(const std::string& id, const std::string& label, int64_t r, int ask, b
     }
     mood = std::clamp(mood, 0, 100);
     set("mood", id, mood);
-    const int leave = mood < 20 ? 260 : mood < 40 ? 70 : ask == 0 ? 3 : ask == 1 ? 10 : 35;
+    const int leave = get("lease", id) > 0 && mood >= 20 ? 0 : mood < 20 ? 260 : mood < 40 ? 70 : ask == 0 ? 3 : ask == 1 ? 10 : 35;
     if (economy::chance(1000) < leave) {
         const int days = ask == 0 ? 1 : ask == 1 ? 2 : 4;
         news->push_back(text(p, label, mood < 40 ? "I'm out. Find somebody else to ignore." : "I'm moving on. Thanks for everything, the keys are under the mat.",
@@ -166,6 +212,10 @@ std::string json(const std::string& id, bool rented, bool empty) {
         const int m = get("mood", id, 70), b = get("broke", id);
         s += ",\"ten\":{" + one(p) + util::fmt(",\"mood\":%d,\"feels\":%s", m, phone::js(moodWord(m)).c_str());
         if (job(id) >= 0) s += util::fmt(",\"broke\":%s,\"cost\":%lld", phone::js(kTroubles[b - 1].what).c_str(), (long long)costOf(id));
+        if (const int w = get("want", id) - 1; w >= 0 && w < kWants)
+            s += util::fmt(",\"want\":[%s,%s,%s,%s,%d]", phone::js(kAsks[w].words).c_str(), phone::js(kAsks[w].what).c_str(), phone::js(kAsks[w].yes).c_str(), phone::js(kAsks[w].no).c_str(), 3 - get("wait", id));
+        if (const int n = get("lease", id); n > 0) s += util::fmt(",\"lease\":%d", n);
+        if (const int n = get("half", id); n > 0) s += util::fmt(",\"half\":%d", n);
         s += "}";
     }
     if (looking(id) && (!rented || empty)) {
@@ -175,11 +225,21 @@ std::string json(const std::string& id, bool rented, bool empty) {
     }
     return s;
 }
-std::string lab(const std::string& arg) {  // broke ID [N] | mood ID N | ID
+std::string lab(const std::string& arg) {  // broke ID [N] | mood ID N | want ID N (1 to 6) | answer ID 1|0 | night ID N | ID
     const auto a = util::split(arg, ' ');
     if (a.empty() || a[0].empty()) return "tenants broke ID [N] | mood ID N | ID";
     if (a[0] == "broke" && a.size() > 1) return set("broke", a[1], a.size() > 2 ? atoi(a[2].c_str()) : 1), set("cost", a[1], 180), set("nights", a[1], 0), save(), phone::touch(), json(a[1], true, false);
     if (a[0] == "mood" && a.size() > 2) return set("mood", a[1], atoi(a[2].c_str())), save(), phone::touch(), json(a[1], true, false);
+    if (a[0] == "want" && a.size() > 2) return set("want", a[1], std::clamp(atoi(a[2].c_str()), 1, int(kWants))), set("wait", a[1], 0), save(), phone::touch(), json(a[1], true, false);
+    if (a[0] == "answer" && a.size() > 2) return answer(a[1], a[2] == "1") + json(a[1], true, false);
+    if (a[0] == "night" && a.size() > 2) {  // so many nights at once: what they'd bring
+        std::vector<std::string> news;
+        int paid = 0, lates = 0, gone = 0;
+        for (int k = 0; k < atoi(a[2].c_str()) && !gone; ++k) { bool late = false; gone = night(a[1], "a home", 1000, 1, false, &late, &news); lates += late, paid += !late && !gone; }
+        std::string o = util::fmt("%d paid, %d late, %s; ", paid, lates, gone ? "then they left" : "still there");
+        for (const std::string& n : news) o += n.substr(n.rfind('\n') + 1) + "; ";
+        return o + json(a[1], true, false);
+    }
     return json(a[0], true, false) + " | " + json(a[0], false, true);
 }
 }  // namespace tenants

@@ -17,6 +17,7 @@
 #include "config.h"
 #include "worlds.h"
 #include "crime.h"
+#include "standing.h"
 #include "career.h"
 #include "burglary.h"
 #include "cleaner.h"
@@ -48,6 +49,7 @@ namespace phone { std::string js(const std::string& s); void touch(); }
 
 namespace crime {
 namespace {
+std::string areaAt(const Vector3& p);
 constexpr int kDays = 4, kShops = 6, kOrders = 3, kSeen = 60;
 struct Stand { Vector3 at{}; float way = 0; };
 struct Hideout { std::string id, crew, kind, name, area, about; Vector3 at{}; int64_t setup = 0, day = 0; std::vector<std::string> people; std::vector<Stand> spots; int blip = 0; bool mine = false; };
@@ -104,8 +106,8 @@ void updateBlips() {
         if (h.blip && !engine::blips::exists(h.blip)) h.blip = 0;
         if (!want || h.blip) continue;
         h.mine = mine;
-        h.blip = engine::blips::addAt(engine::Vec3{h.at.x, h.at.y, h.at.z}, util::joaat(mine ? "blip_style_safehouse" : "blip_style_objective"));
-        engine::blips::setIcon(h.blip, util::joaat("blip_bag_drug"));
+        h.blip = engine::blips::addAt(engine::Vec3{h.at.x, h.at.y, h.at.z}, mine ? util::joaat("blip_style_safehouse") : labels::goThere(labels::kPill));
+        engine::blips::setIcon(h.blip, labels::kPill);
         engine::blips::setScale(h.blip, 0.7f);
         labels::nameBlip(h.blip, "hide_" + h.id, mine ? h.name : back(h) ? "They want it back: " + h.name : "Hideout: " + h.name);
     }
@@ -285,7 +287,7 @@ std::string take(Hideout& h) {
         if (!dealer::charge(h->setup, &how)) return util::notify("Can't take over %s: %s", h->name.c_str(), how.c_str());
         g_ini.seti("op." + id, 1), g_ini.set("stock." + id, std::to_string(dayOf(*h))), g_ini.set("back." + id, ""), warm(10);
         util::log("crime: %s is taken over (%lld, %s)", id.c_str(), (long long)h->setup, how.c_str());
-        career::did("hideout");
+        career::did("hideout"), standing::did(areaAt(h->at), "hideout");
         updateBlips(), phone::touch();
         util::notify("%s works for you now (%s, %s). It makes %s of product a day, and there's a day's worth waiting.", h->name.c_str(), homes::moneyText(h->setup).c_str(), how.c_str(), homes::moneyText(dayOf(*h)).c_str());
     });
@@ -371,7 +373,7 @@ void raidTick(double now) {
     if (!story::on()) g_raid.left -= std::clamp(now - g_raid.seen, 0.0, 2.0);
     g_raid.seen = now;
     if (g_raid.mark.blip && !engine::blips::exists(g_raid.mark.blip)) g_raid.mark.blip = 0;
-    if (!g_raid.mark.blip) g_raid.mark.at(h->at, "blip_bag_drug", "The police are coming", "raid_");
+    if (!g_raid.mark.blip) g_raid.mark.at(h->at, "star", "The police are coming", "raid_");
     if (g_raid.left <= 0) raidOver(false);
 }
 std::string sellYourself(Hideout& h, bool fromRaid = false) {
@@ -387,7 +389,7 @@ std::string sellYourself(Hideout& h, bool fromRaid = false) {
     r.op = h.id, r.value = v, r.seen = util::now(), r.way = flat(game::coords(game::me()), r.to);
     g_ini.set("stock." + h.id, "0"), g_ini.set("run.op", h.id), g_ini.set("run.value", std::to_string(v)), save();
     g_run = r;
-    g_run.mark.at(r.to, "blip_bag_drug", "Buyer");
+    g_run.mark.at(r.to, "pill", "Buyer");
     util::log("crime: a run for %s: %lld to %s, %.0f m", h.id.c_str(), (long long)v, r.area.c_str(), r.way);
     util::notify("The goods are in your trunk: %s worth. The buyer waits at a garage in %s, %.1f km away.", homes::moneyText(v).c_str(), r.area.c_str(), r.way / 1000.f);
     phone::touch();
@@ -414,7 +416,7 @@ void runTick(double now) {
     g_run.seen = now;
     if (g_run.spent > 25 * 60) { util::notify("The buyer didn't wait any longer: the goods are lost"); return endRun("too late"); }
     if (g_run.mark.blip && !engine::blips::exists(g_run.mark.blip)) g_run.mark.blip = 0;
-    if (!g_run.mark.blip) g_run.mark.at(g_run.to, "blip_bag_drug", "Buyer");
+    if (!g_run.mark.blip) g_run.mark.at(g_run.to, "pill", "Buyer");
     if (!g_run.told && d < g_run.way / 2) {  // halfway: did somebody talk?
         g_run.told = true;
         if (!story::on() && !police() && int(g_rng() % 100) < 20 + heat() / 3) {
@@ -571,14 +573,14 @@ void hotTick(double now) {
     dealer::earn("car sold", pay, [pay, bent, name = o.name](const std::string& where) {
         util::notify(bent ? "%s for the %s, %s: half, with those dents" : "%s for the %s, %s", homes::moneyText(pay).c_str(), name.c_str(), where.c_str());
     });
-    career::did("car");
+    career::did("car"), standing::didHere("car");
     hotOff("handed over", true);
 }
 
 // ---- protection ----
 std::vector<int> g_near;
 bool shopOf(const std::string& id) { return g_ini.geti("shop." + id, 0) == 1 && !career::rests("shop." + id) && !biz::isYours(id); }
-int64_t shopPays(int i) { return std::max<int64_t>(150, biz::placeWorth(i) / 400 / 10 * 10) * economy::incomePercent() / 100 / 10 * 10; }  // a tenth of what it makes
+int64_t shopPays(int i) { return std::max<int64_t>(150, biz::placeWorth(i) / 400 / 10 * 10) * economy::incomePercent() / 100 * (100 + standing::protection(biz::placeArea(i))) / 100 / 10 * 10; }  // a tenth of what it makes, more where they're afraid of you (v1.30)
 std::vector<int> shops() {
     std::vector<int> v;
     for (int i = 0; i < biz::placeCount(); ++i) if (shopOf(biz::placeId(i))) v.push_back(i);
@@ -619,6 +621,11 @@ void callPolice(int stars) {
 bool garageNear(const Vector3& from, float lo, float hi, Vector3* to, std::string* area) { return driveway(from, lo, hi, to, area); }
 int hideoutCount() { load(); return int(std::count_if(g_all.begin(), g_all.end(), [](const Hideout& h) { return runs(h); })); }
 std::string areaName(const Vector3& p) { return areaAt(p); }
+void areasHeld(std::map<std::string, int>* feared) {  // (v1.30) what you run says something about you there (standing.cpp)
+    load();
+    for (const Hideout& h : g_all) if (g_ini.geti("op." + h.id, 0) == 1) (*feared)[areaAt(h.at)] += 18;
+    for (int i : shops()) (*feared)[biz::placeArea(i)] += 8;
+}
 int64_t fullest(std::string* id) {
     load();
     int64_t most = 0;
@@ -637,6 +644,7 @@ void shopOver(int i, bool paid, bool late) {
     const std::string id = biz::placeId(i), name = biz::placeName(i);
     util::log("crime: %s: %s%s", id.c_str(), late ? "late with the money, " : "", paid ? "pays" : "doesn't pay");
     if (!paid) {
+        standing::did(biz::placeArea(i), "refused");
         g_ini.seti("no." + id, economy::dateNumber());
         if (late) g_ini.set("shop." + id, ""), g_ini.set("late." + id, ""), util::notify("%s doesn't pay you any more", name.c_str());
         g_near.clear(), save();
@@ -644,12 +652,12 @@ void shopOver(int i, bool paid, bool late) {
     }
     const int64_t a = shopPays(i);
     if (late) {
-        g_owed.add(a * 2), g_ini.set("late." + id, ""), warm(2);
+        g_owed.add(a * 2), g_ini.set("late." + id, ""), warm(2), standing::did(biz::placeArea(i), "collect");
         g_owed.pay("late money", a * 2, [v = a * 2, name](const std::string& where) { util::notify("%s from %s, %s. They won't be late again soon.", homes::moneyText(v).c_str(), name.c_str(), where.c_str()); phone::touch(); });
         return;
     }
     g_ini.seti("shop." + id, 1), warm(4), g_near.clear();
-    career::did("protect");
+    career::did("protect"), standing::did(biz::placeArea(i), "protect");
     util::notify("%s pays you %s every night from now on", name.c_str(), homes::moneyText(a).c_str());
     phone::touch();
 }
@@ -658,9 +666,11 @@ void ownedIds(std::vector<std::string>* out) {
     for (const Hideout& h : g_all) if (g_ini.geti("op." + h.id, 0) == 1) out->push_back("op." + h.id);
     for (int i : shops()) out->push_back("shop." + biz::placeId(i));
 }
+bool wantsCar(const Vehicle& v) { return g_hot.v.valid() && v.valid() && g_hot.v == v; }
 std::string mapMarks() {
+    if (!config::part(config::Underworld)) return {};
     std::string s;
-    for (const Hideout& h : g_all) if (h.blip) s += labels::mark(h.blip, util::joaat("blip_bag_drug"));
+    for (const Hideout& h : g_all) if (h.blip) s += labels::mark(h.blip, labels::kPill, h.mine);
     return s;
 }
 namespace { std::string g_takeAt, g_raidAt; }
@@ -709,7 +719,7 @@ void handOver() {
     const int64_t v = g_run.value;
     endRun("sold"), warm(4);
     dealer::earn("sold", v, [v](const std::string& where) { util::notify("Sold: %s, %s. Pleasure doing business.", homes::moneyText(v).c_str(), where.c_str()); });
-    career::did("sold");
+    career::did("sold"), standing::didHere("goods");
 }
 
 // ---- getting caught (v1.28) ----
@@ -724,6 +734,7 @@ void caught() {  // jobs: the game has let you go again
     const int bags = dealer::seized(easy ? 0 : lawyer ? 10 : 30, &dirty);
     const bool goods = !g_run.op.empty();
     if (goods) endRun("arrested");
+    standing::didHere("arrest");
     if (!bags && !goods && dirty <= 0 && hot < 20) return util::log("crime: arrested, with nothing on you");
     int64_t bail = (500 + int64_t(hot) * 40) * economy::incomePercent() / 100 / 10 * 10;
     if (lawyer) bail /= 2;
@@ -762,6 +773,7 @@ void payNight() {  // jobs only
     phone::touch();
 }
 void midnight(std::vector<std::string>* news) {
+    if (!config::part(config::Underworld)) return;  // (v1.30) switched off: it all waits, as you left it
     load();
     int64_t sum = 0;
     int n = 0;
@@ -823,6 +835,7 @@ void midnight(std::vector<std::string>* news) {
 }
 
 void tick(double now) {
+    if (!config::part(config::Underworld)) return;
     static double next = 0, blips = 0, look = 0, list = 0;
     if (now < next) return;
     next = now + 0.5;
@@ -980,6 +993,20 @@ std::string lab(const std::string& sub, const std::string& arg) {
     }
     if (sub == "caught") { jobs::post("after an arrest", caught); return "let go again"; }
     if (sub == "arrested") return util::fmt("%d/%d, wanted %d, dark %d", PLAYER::IS_PLAYER_BEING_ARRESTED(game::me(), TRUE), PLAYER::IS_PLAYER_BEING_ARRESTED(game::me(), FALSE), PLAYER::GET_PLAYER_WANTED_LEVEL(game::me()), CAM::IS_SCREEN_FADED_OUT());
+    if (sub == "icons") {  // (v1.30) icons side by side on the map, 60 m apart, nine a row, to see which draw: crime icons STYLE|off NAME|0xHASH ...
+        static std::vector<int> up;
+        for (int& b : up) engine::blips::remove(b);
+        up.clear();
+        const auto f = util::split(arg, ' ');
+        if (f.size() < 2) return "gone";
+        const auto hash = [](const std::string& n) { return n.rfind("0x", 0) == 0 ? uint32_t(strtoul(n.c_str(), nullptr, 16)) : util::joaat(n.c_str()); };
+        const Vector3 me = game::coords(game::me());
+        for (size_t k = 1; k < f.size(); ++k) {
+            const int b = engine::blips::addAt(engine::Vec3{me.x + float((k - 1) % 9) * 60.f - 240.f, me.y - float((k - 1) / 9) * 60.f - 60.f, me.z}, hash(f[0]));
+            engine::blips::setIcon(b, hash(f[k])), up.push_back(b);
+        }
+        return util::fmt("%d up", int(up.size()));
+    }
     if (sub == "raid") { const auto f = util::split(arg, ' '); Hideout* h = f.empty() ? nullptr : find(f[0]); if (!h || !runs(*h)) return "not yours"; raidStart(*h, f.size() > 1 ? atof(f[1].c_str()) : 0), phone::touch(); return "they're coming"; }
     if (sub == "back") { Hideout* h = find(arg); if (!h || !runs(*h)) return "not yours"; g_ini.seti("back." + arg, std::max(1, economy::dateNumber())), save(), updateBlips(), phone::touch(); return "they're back"; }
     if (sub == "win") {  // (tests) everybody who runs the place goes down, as if you had done it

@@ -7,6 +7,7 @@
 // Two files in the data folder: economy.ini, written once with its explanations and only read after that (it is the
 // player's), and economy-state.ini, which is ours.
 #include "worlds.h"
+#include "config.h"
 #include "career.h"
 #include "kerosene.h"
 #include "story.h"
@@ -257,7 +258,9 @@ void closeLoan(const std::string& kind, const std::string& id) {
     saveLoans(); save();
 }
 
-int64_t loansTotal() { load(); int64_t t = 0; for (const Loan& l : g_loans) if (!career::rests(l.id)) t += l.daily; return t; }
+// From before a career from nothing (v1.24), or on something of a part of the mod that's switched off (v1.30): no payments for now.
+static bool waits(const Loan& l) { return career::rests(l.id) || !config::part(l.kind == "home" ? config::Homes : config::Businesses); }
+int64_t loansTotal() { load(); int64_t t = 0; for (const Loan& l : g_loans) if (!waits(l)) t += l.daily; return t; }
 
 int64_t loansDay(std::vector<std::string>* news) {  // today's payments; what can't be paid becomes overdue, not a longer loan
     load();
@@ -269,7 +272,7 @@ int64_t loansDay(std::vector<std::string>* news) {  // today's payments; what ca
     }), g_loans.end());
     int64_t due = 0;
     for (Loan& l : g_loans) {
-        if (career::rests(l.id)) continue;  // (v1.24) from before a career from nothing: no payments till that's over
+        if (waits(l)) continue;
         due += l.daily;
         l.left -= l.left / std::max(1, l.days);
         if (--l.days <= 0) { l.left = 0; news->push_back("The loan for " + l.name + " is paid off"); }

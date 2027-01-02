@@ -15,6 +15,7 @@
 #include "story.h"
 #include "labels.h"
 #include "career.h"
+#include "standing.h"
 #include "crime.h"
 
 #include <algorithm>
@@ -27,6 +28,7 @@ namespace phone { void touch(); }
 namespace biz {  // businesses.cpp
 int placeCount();
 std::string placeName(int i);
+std::string placeArea(int i);
 Vector3 placeAt(int i);
 bool frontSpot(Vector3 place, Vector3* spot);
 bool troubleCan(int i, Vector3* at);                     // one of yours, open now, and its height is known
@@ -94,7 +96,7 @@ void over(bool saved, const char* why) {
         const int place = g_place;
         const Who was = g_who;
         unmark(), letThemGo(), g_stage = Gone, g_place = -1, ++g_visit;
-        if (was == CraneDoor) career::doorOver(place, saved);
+        if (was == CraneDoor) { if (saved) standing::did(biz::placeArea(place), "crane"); career::doorOver(place, saved); }
         else crime::shopOver(place, saved, was == ShopLate);
         return phone::touch();
     }
@@ -281,6 +283,7 @@ void tick(double now) {
         if (can.empty()) return;
         g_day = day;
         const auto& c = can[g_rng() % can.size()];
+        if (const std::string a = biz::placeArea(c.first); int(g_rng() % 100) < standing::quieter(a)) return util::log("trouble: nobody dares at %s (%s, %d%%)", biz::placeName(c.first).c_str(), a.c_str(), standing::quieter(a));
         begin(c.first, c.second);
         return;
     }

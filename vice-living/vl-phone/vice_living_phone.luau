@@ -24,17 +24,20 @@
 --   their last use, and a screen of ours is freed only once it is off the handset for a while.
 -- * Every page picture has a size of its own (issue #33): the PC engines of Tequila and Darner native know a texture by its
 --   place in memory and its size, and went on showing the old page where the next one had landed.
+-- * The pages can also be drawn inside the game (v1.30), where the phone program can't run: same messages, same pictures,
+--   on a PS5 in strips.
 -- * It also gives what you own its own section in the map's list (issue #9, v1.19; needs VISE 0.9.8, else nothing changes).
 
 local D = require("ui_kit_draw")
 local N = vise.native
 local phone = vise.gameui.phone
 
-local VERSION = "1.27"
+local VERSION = "1.30"
 local W, H = 690, 1206
 local RT_FORMAT = 28 -- what Palmshift and vise-trailer allocate with
 local FRAME_COUNT = "0x030EFF3E882056A7" -- MISC::GET_FRAME_COUNT: stands still while the game is paused
 local MAX_FRAMES = 5 -- frames loaded at once (VISE has room for 16 pictures, for every script together)
+local MAX_PIECES = 12 -- and pictures in them: on a PS5 a frame is made of strips (v1.30)
 local SAFE_TICKS, FRAME_SETTLE = 4, 0.1 -- a frame is let go this many ticks and seconds after its last draw, both at least
 local RESUME_HOLD = 0.5 -- and what was there before a pause this long after it
 local PAUSED = 0.25 -- the game standing still for longer than this was a pause
@@ -55,6 +58,10 @@ local BLOCK = {
 	-- the X button and, on foot, Space: they opened the game's Reminders behind our app (25 Dec; menu option, frontend X, script X)
 	0xFBD7B3E6, 0x6DB8C62F, 0xA4DB0458,
 }
+-- And these while a key that moves the highlight is down (issue #63: who walks with the arrows walked along with every press):
+-- walking and, in a car, gas, brake and steering. INPUT_MOVE_LR, _UD, _UP_ONLY, _DOWN_ONLY, _LEFT_ONLY, _RIGHT_ONLY, INPUT_VEH_ACCELERATE, _BRAKE, _MOVE_LR, _MOVE_UD
+local STAND = { 0x4D8FB4C1, 0xFDA83190, 0x8FD015D8, 0xD27782E3, 0x7065027D, 0xB4E465B4, 0x5B9FD4E2, 0x6E1F639B, 0xF1E2852C, 0x8A81C00C }
+local ARROWS = { "UP", "DOWN", "LEFT", "RIGHT" }
 -- One button, every way it comes in: the pad, and keys. R is the phone's own Back key (its hint says EXIT R).
 local BUTTONS = {
 	{ b = "up", pad = "DPAD_UP", keys = { "UP" }, rep = true },
@@ -83,6 +90,7 @@ local wanted = {} -- id -> {label, icon}: apps VISE hasn't taken yet (asked agai
 local tile_app = {} -- tile id -> app id
 local host_ok = true
 local host_why = nil -- why the host can't run, from the plugin or the host
+local simple = false -- the pages are drawn inside the game (v1.30, link\\pages.cpp): it speaks only when asked, every tick
 local hello_at = -1
 local next_try = 0
 local status = nil -- the plugin's answer: {asi = bool, data = string}
@@ -94,11 +102,13 @@ local opened_at = 0
 local open_no = 0 -- counts openings: a frame belongs to the one it was loaded in
 local closing = false -- the screen is being given back (in the background: controls aren't held for it)
 local block_until = 0
-local pending = nil -- the newest frame, not loaded yet: {path, seq, again, wait}
-local frames = {} -- loaded frames, oldest first: {key, name, open, tick, free_at}
+local pending = nil -- the newest frame, not loaded yet: {pieces = {{path, y, h}}, seq, again, wait}
+local frames = {} -- loaded frames, oldest first: {pieces = {{key, name, path, uses, y, h}}, high, open, tick, free_at}
 local frame_no = 0 -- names the pictures: never the same name twice
 local unreleased = {} -- picture keys VISE refused to release yet
 local newest_seq = 0
+local black_for = 0 -- seconds an app was open without a single picture from the phone program
+local BLACK_MAX = 10
 
 -- the small dot on an app's tile: something new is in there. Older VISE versions have no dots.
 local dots = {} -- id -> true: dots that are up, or go up once the app has its tile
@@ -156,29 +166,63 @@ local function used(f)
 end
 
 -- Only remembered here, whenever it comes; load_newest() takes the last one.
-local function on_frame(path: string, seq: number, w: any, h: any)
+local function on_frame(msg, seq: number)
 	if not open_app or seq <= newest_seq then return end
+	local w, h = msg.w, msg.h
+	if type(msg.parts) == "table" and type(h) == "number" and #msg.parts > 0 then -- strips, one below the other
+		newest_seq = seq
+		for _, p in msg.parts do
+			if type(p.pw) == "number" and type(w) == "number" then p.part = { 0, 0, w / p.pw, p.h / p.ph } end
+		end
+		pending = { pieces = msg.parts, high = h, seq = seq, again = 0, wait = 0 }
+		return
+	end
+	if type(msg.path) ~= "string" then return end
 	newest_seq = seq
 	-- Its file can be a little larger than the page (see own_size.rs in the host; issue #33): only the page's part is drawn.
 	local part = if type(w) == "number" and type(h) == "number" and w >= W and h >= H then { 0, 0, W / w, H / h } else nil
-	pending = { path = path, seq = seq, again = 0, wait = 0, part = part }
+	pending = { pieces = { { path = msg.path, y = 0, h = 1, part = part } }, high = 1, seq = seq, again = 0, wait = 0 }
+end
+
+local function let_go(pieces)
+	for _, p in pieces do
+		p.uses -= 1
+		if p.uses == 0 then release(p.key) end
+	end
 end
 
 local function load_newest()
 	local want = pending
 	if not want or #frames >= MAX_FRAMES or game.time < want.again then return end
-	frame_no += 1
-	local name = "vl_frame_" .. frame_no
-	local ok, key, why = pcall(vise.gameui.picture_load, want.path, name)
-	if not ok or type(key) ~= "string" then
-		-- Asked again, ever slower: a still page isn't sent twice, and VISE may only be out of room for a moment.
-		if want.wait == 0 then log("frame " .. want.seq .. " not loaded: " .. tostring(if ok then why else key)) end
-		want.wait = math.min(want.wait + 0.1, 2)
-		want.again = game.time + want.wait
-		return
+	local last = frames[#frames]
+	local new, loaded = {}, 0
+	for _, f in frames do
+		for _, p in f.pieces do loaded += 1 / p.uses end
+	end
+	for i, w in want.pieces do
+		local p = if last then last.pieces[i] else nil
+		if p and w.id ~= nil and p.id == w.id then -- a strip that looks as before
+			p.uses += 1
+			table.insert(new, p)
+			continue
+		end
+		local ok, key, why = true, nil, "too many pictures"
+		frame_no += 1
+		local name = "vl_frame_" .. frame_no
+		loaded += 1
+		if #want.pieces == 1 or loaded < MAX_PIECES + 0.5 then ok, key, why = pcall(vise.gameui.picture_load, w.path, name) end
+		if not ok or type(key) ~= "string" then
+			let_go(new)
+			-- Asked again, ever slower: a still page isn't sent twice, and VISE may only be out of room for a moment.
+			if want.wait == 0 and why ~= "too many pictures" then log("frame " .. want.seq .. " not loaded: " .. tostring(if ok then why else key)) end
+			want.wait = math.min(want.wait + 0.1, 2)
+			want.again = game.time + want.wait
+			return
+		end
+		table.insert(new, { key = key, name = name, id = w.id, uses = 1, y = w.y, h = w.h, part = w.part }) -- ui_kit_draw's image() wants the name too
 	end
 	pending = nil
-	local f = { key = key, name = name, part = want.part, open = open_no, tick = 0, free_at = 0 } -- ui_kit_draw's image() wants the name too
+	local f = { pieces = new, high = want.high, open = open_no, tick = 0, free_at = 0 }
 	used(f)
 	table.insert(frames, f)
 end
@@ -190,7 +234,7 @@ local function free_frames()
 		local f = frames[i]
 		if not (f == newest and f.open == open_no) and game.ticks - f.tick >= SAFE_TICKS and game.time >= f.free_at then
 			table.remove(frames, i)
-			release(f.key)
+			let_go(f.pieces)
 		end
 	end
 end
@@ -251,7 +295,8 @@ local function draw_page()
 	local f = frames[#frames]
 	if f and f.open == open_no then
 		used(f)
-		D.image(f :: any, 0, 0, D.width(), D.height(), nil, f.part)
+		local k = D.height() / f.high
+		for _, p in f.pieces do D.image(p :: any, 0, p.y * k, D.width(), p.h * k, nil, p.part) end
 	else
 		D.rect(0, 0, D.width(), D.height(), { 1, 1, 1, 1 })
 	end
@@ -443,7 +488,8 @@ end
 
 local function register(list)
 	for _, a in list do
-		if type(a.id) == "string" and not apps[a.id] and not wanted[a.id] then
+		local off = status ~= nil and string.find(" " .. status.off, " " .. tostring(a.id) .. " ", 1, true) ~= nil -- its part of the mod is off in config.ini
+		if type(a.id) == "string" and not off and not apps[a.id] and not wanted[a.id] then
 			wanted[a.id] = { label = tostring(a.label), icon = a.icon }
 			if not table.find(order, a.id) then table.insert(order, a.id) end
 		end
@@ -452,15 +498,23 @@ local function register(list)
 end
 
 -- ---- events from the plugin, the host and other scripts ---------------------------------------------------------------
+local function drawn_by(game_itself: boolean)
+	if simple == game_itself then return end
+	simple, newest_seq = game_itself, 0 -- somebody else draws from here on, and counts from elsewhere
+	log(if simple then "the pages are drawn inside the game" else "the pages are drawn by the phone program")
+end
 vise.events.on(EV_FROM_HOST, function(msg)
 	if type(msg) ~= "table" then return end
 	local t = msg.t
-	if t == "frame" and type(msg.path) == "string" and type(msg.seq) == "number" then
-		on_frame(msg.path, msg.seq, msg.w, msg.h)
+	if t == "frame" and type(msg.seq) == "number" then
+		on_frame(msg, msg.seq)
 	elseif t == "apps" and type(msg.list) == "table" then
 		host_ok = true
+		drawn_by(msg.simple == true)
 		if #msg.list == 0 then say_once("noapps", "Vice Living's phone found no apps: phone\\app\\apps.json is missing from its folder. Copy the whole release in again.") end
 		register(msg.list)
+	elseif t == "simple" then
+		drawn_by(true)
 	elseif t == "call" then
 		on_call(msg)
 	elseif t == "exit" then
@@ -471,7 +525,8 @@ vise.events.on(EV_FROM_HOST, function(msg)
 		end
 		close("left the app")
 	elseif t == "status" then
-		status = { asi = msg.asi == true, data = tostring(msg.data or ""), advice = tostring(msg.advice or ""), restart = msg.restart == true }
+		status = { asi = msg.asi == true, data = tostring(msg.data or ""), advice = tostring(msg.advice or ""), restart = msg.restart == true, off = tostring(msg.off or "") }
+		if msg.simple == true then drawn_by(true) end
 		log("Vice Living's folder: " .. (if status.data ~= "" then status.data else "not found") .. (if status.asi then "" else " (ViceLiving.asi not loaded yet)"))
 	elseif t == "fatal" then
 		host_ok, host_why = false, tostring(msg.why)
@@ -557,7 +612,7 @@ end
 -- buttons while an app is open. Both always count (keys look like a pad to VISE, so "VISE has a pad" says nothing about
 -- yours), and the same press told by the other way a moment later is an echo, not a second press.
 local PAD_BITS = { DPAD_UP = 0x1, DPAD_DOWN = 0x2, DPAD_LEFT = 0x4, DPAD_RIGHT = 0x8, A = 0x1000, B = 0x2000, X = 0x4000, Y = 0x8000 }
-local asi_pad = { bits = 0, at = -1, first = -1, ask = -1, n = 0, old = -1 }
+local asi_pad = { keys = false, bits = 0, at = -1, first = -1, ask = -1, n = 0, old = -1 }
 local TRUST = 0.3 -- seconds a "still held" from it counts; it's told again every 0.2 s
 local STOOD_STILL = 1 -- a gap this long is the game standing still (a slow PC has gaps of half a second)
 local OPENING = 0.2 -- the press that opened the app can be told this late
@@ -579,6 +634,7 @@ vise.events.on("vice_living.phone.pad", function(msg)
 		if bit32.band(bits, bit) ~= 0 and bit32.band(asi_pad.bits, bit) == 0 then asi_presses[bit] = (asi_presses[bit] or 0) + 1 end
 	end
 	asi_pad.bits = bits
+	asi_pad.keys = msg.k == 1 and msg.b ~= 0
 	asi_pad.at = clock()
 end)
 local function is_down(btn): boolean
@@ -589,6 +645,16 @@ local function is_down(btn): boolean
 		if ok2 and d2 then return true end
 	end
 	return false
+end
+local function stand_still()
+	local key = asi_pad.keys and clock() - asi_pad.at < TRUST
+	for _, k in ARROWS do
+		if key then break end
+		local ok, d = pcall(vise.input.is_down, k)
+		key = ok and d == true
+	end
+	if not key then return end
+	for _, c in STAND do call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, c, false) end
 end
 local function just_pressed(btn): boolean
 	local ok, d = pcall(vise.input.pad_just_pressed, btn.pad)
@@ -661,6 +727,7 @@ local function tick(dt: number)
 		hello_at = now
 		to_host({ t = "hello" })
 	end
+	if simple or (next(apps) == nil and next(wanted) == nil) then to_host({ t = "tick" }) end -- it says what it has to say now
 	if next(wanted) ~= nil and now >= next_try then
 		next_try = now + 3
 		try_tiles()
@@ -708,7 +775,14 @@ local function tick(dt: number)
 		close("phone put away")
 		return
 	end
+	if newest_seq > 0 or simple then
+		black_for = 0
+	elseif host_ok and black_for < BLACK_MAX then
+		black_for += math.min(dt, 0.1)
+		if black_for >= BLACK_MAX then to_host({ t = "blind" }) end -- (said once; the game draws the pages then, unless the player has said never)
+	end
 	for _, c in BLOCK do call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, c, false) end
+	stand_still()
 	read_buttons()
 	for id, c in calls do
 		if now - c.at > 5 then
@@ -840,14 +914,15 @@ end)
 -- ---- the map's list: "Vice Living" (issue #9) -----------------------------------------------------------------------
 -- ViceLiving.asi puts the markers up and names them; it says which are yours here, and they move to a row of their own.
 local EV_PLACES = "vice_living.map.places"
-local MAP_STYLE = vise.joaat("blip_style_safehouse")
+local MAP_STYLE = vise.joaat("blip_style_safehouse") -- yours
+local MAP_STYLE_OTHER = vise.joaat("blip_style_mission") -- not yours: a home for sale, a hideout somebody else runs
 local map_row = nil -- our row; false: this VISE has none
-local map_styles = {} -- icon -> style in our row
-local map_todo, map_done = {}, {} -- marker -> "icon:name" (icon 0: it only gets its name)
+local map_styles = {} -- icon and whose -> style in our row
+local map_todo, map_done = {}, {} -- marker -> "icon:name", "icon-:name" when it's not yours (icon 0: it only gets its name)
 local map_names = {} -- words -> the label VISE gave us for them; false: it has none
 local map_parts = {}
 
-local function map_style(icon: number)
+local function map_style(icon: number, yours: boolean)
 	if map_row == nil then
 		local m = vise.gameui.map
 		if not (m and m.row_add and m.style_add) then
@@ -859,10 +934,11 @@ local function map_style(icon: number)
 		log(row and "the map's list has a Vice Living section" or ("no section in the map's list: " .. tostring(err)))
 	end
 	if not map_row then return nil end
-	if map_styles[icon] == nil then
-		map_styles[icon] = vise.gameui.map.style_add(string.format("vl_%08x", icon), { parent = MAP_STYLE, sprite = icon, category = map_row }) or false
+	local key = string.format(yours and "vl_%08x" or "vl_%08x_other", icon)
+	if map_styles[key] == nil then
+		map_styles[key] = vise.gameui.map.style_add(key, { parent = yours and MAP_STYLE or MAP_STYLE_OTHER, sprite = icon, category = map_row }) or false
 	end
-	return map_styles[icon] or nil
+	return map_styles[key] or nil
 end
 
 vise.events.on(EV_PLACES, function(msg)
@@ -872,7 +948,7 @@ vise.events.on(EV_PLACES, function(msg)
 	local all = {}
 	for i = 1, msg.of do
 		if not map_parts[i] then return end
-		for id, what in string.gmatch(map_parts[i], "(%-?%d+):(%d+:[^;]*);") do all[tonumber(id)] = what end
+		for id, what in string.gmatch(map_parts[i], "(%-?%d+):(%d+%-?:[^;]*);") do all[tonumber(id)] = what end
 	end
 	map_parts = {}
 	map_todo = {}
@@ -903,9 +979,9 @@ vise.on_tick(function()
 	if not id then return end
 	map_todo[id] = nil -- one a tick, once: a marker that fails stays where the game had it
 	local ok, err = pcall(function()
-		local icon, words = string.match(what, "^(%d+):(.*)$")
+		local icon, other, words = string.match(what, "^(%d+)(%-?):(.*)$")
 		icon = tonumber(icon)
-		local style = icon ~= 0 and map_row ~= false and map_style(icon)
+		local style = icon ~= 0 and map_row ~= false and map_style(icon, other == "")
 		if style then set_marker(id, style, icon) end
 		name_marker(id, words)
 	end)
@@ -920,8 +996,8 @@ vise.on_unload(function(reason)
 	end
 	if reason ~= "shutdown" and map_row then
 		for id, what in map_done do
-			local icon = tonumber(string.match(what, "^%d+"))
-			if icon ~= 0 then pcall(set_marker, id, MAP_STYLE, icon) end
+			local icon, other = string.match(what, "^(%d+)(%-?)")
+			if icon ~= "0" then pcall(set_marker, id, other == "" and MAP_STYLE or MAP_STYLE_OTHER, tonumber(icon)) end
 		end
 		pcall(vise.gameui.map.row_remove, map_row)
 	end
