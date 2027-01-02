@@ -217,6 +217,8 @@ struct World {
     std::vector<Row> rows;
     float scroll = 0;     // where the page stands
     bool follow = true;   // the chosen row stays in sight
+    bool byMouse = false; // the pointer chose it: the page stays where it is
+    std::vector<paint::Place> places;  // where the rows are in the picture
     int drawnNo = 0;
     bool rtl = false;     // written from right to left
     ustr title, sub;
@@ -705,7 +707,7 @@ void paintPage(float* scroll, std::vector<uint32_t>* px, int w, int h) {
     for (const Row& r : o.rows) p.rows.push_back(&r);
     const size_t f = focusRow();
     p.focus = f == size_t(-1) ? -1 : int(f);
-    p.title = o.title, p.sub = o.sub, p.toast = o.toastWas, p.dir = g_dir, p.rtl = o.rtl, p.follow = o.follow;
+    p.title = o.title, p.sub = o.sub, p.toast = o.toastWas, p.dir = g_dir, p.rtl = o.rtl, p.follow = o.follow, p.places = &o.places;
     const std::string theme = js::say(o.keepWin.o->own(js::atom("vlTheme")));
     for (const auto& t : kThemes) if (theme == t.name) p.color = t.color, p.deep = t.deep;
     px->resize(size_t(w) * size_t(h));
@@ -791,9 +793,9 @@ void World::pump() {  // all that's due, then what came of it
     for (int k = 0; k < 4 && (dirty || moved); ++k) {
         any = true;
         if (dirty) redraw();
-        if (moved) { moved = false, follow = true; if (cur) fire("phone:focus", Value(cur)); while (vm.wait() == 0 && vm.idle()) {} }
+        if (moved) { moved = false, follow = !byMouse; if (cur) fire("phone:focus", Value(cur)); while (vm.wait() == 0 && vm.idle()) {} }
     }
-    said = false;
+    said = byMouse = false;
     if (pageNo != drawnNo) drawnNo = pageNo, scroll = 0, follow = true;
     if (any) sendPage();
     vm.tidy();
@@ -850,6 +852,19 @@ void move(const std::string& way) {
         }
     }
     if (to != k) setCur(w.rows[l[size_t(to)]].e), w.said = true;
+}
+// The mouse (issue #67): {"t":"mouse","a":"move" | "click" | "wheel","x":..,"y":..,"by":..}
+std::atomic<bool> g_hoverWaits{false};
+bool hover(float x, float y) {  // true: there is something to press
+    World& w = *W;
+    if (w.places.size() != w.rows.size()) return false;
+    for (size_t i = 0; i < w.rows.size(); ++i) {
+        const paint::Place& p = w.places[i];
+        if (!w.rows[i].e || x < p.x || x >= p.x + p.w || y < p.y || y >= p.y + p.h) continue;
+        if (w.rows[i].e != w.cur) setCur(w.rows[i].e), w.byMouse = w.said = true;
+        return true;
+    }
+    return false;
 }
 std::string field(const std::string& j, const char* key) {  // of a flat message
     const std::string k = std::string("\"") + key + "\":";
@@ -908,6 +923,16 @@ void command(std::unique_ptr<World>* w, const std::string& m) {
         return;
     }
     if (t == "close" || t == "quit") { w->reset(); W = nullptr; return; }
+    if (t == "mouse") {
+        const std::string what = field(m, "a");
+        if (what == "move") g_hoverWaits = false;
+        if (!*w) return;
+        const float x = float(atof(field(m, "x").c_str())), y = float(atof(field(m, "y").c_str()));
+        if (what == "move") hover(x, y);
+        else if (what == "click") { if (hover(x, y)) press(), fire("phone:pad", Value(js::str("a"))); }
+        else if (what == "wheel") W->scroll = std::max(0.f, W->scroll - float(atof(field(m, "by").c_str())) * 80.f), W->follow = false, W->said = true;
+        return;
+    }
     if (!*w) return;
     if (t == "again") { g_last.clear(), (*w)->said = true; return; }
     if (t == "pad") {
@@ -973,6 +998,7 @@ void stop() {
     WaitForSingleObject(g_thread, 3000);
     CloseHandle(g_thread), g_thread = nullptr;
 }
+bool hovering() { return g_hoverWaits.exchange(true); }
 void send(const std::string& json) {
     { std::lock_guard<std::mutex> g(g_lock); if (g_in.size() < 64) g_in.push_back(json); }
     if (g_wake) SetEvent(g_wake);

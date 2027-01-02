@@ -29,6 +29,7 @@
 #include <string>
 #include <vector>
 #include "glass.h"
+#include "mouse.h"
 #include "pages.h"
 #include "vise.h"
 
@@ -329,6 +330,12 @@ bool asFiles() {
     for (const auto& s : settings(dataDir(&asi), "[phone]")) if (s.first == "pictures") return s.second == "files";
     return false;
 }
+// "mouse = yes" (issue #67): a pointer in the apps, where the game draws whole pages
+bool mouseWish(const std::wstring& data) {
+    if (onConsole() || simpleWish(data) == 's') return false;
+    for (const auto& s : settings(data, "[phone]")) if (s.first == "mouse") return s.second == "yes" || s.second == "on" || s.second == "1" || s.second == "true";
+    return false;
+}
 // The pages run in here from now on. Anything they say waits in pages.cpp until drain().
 bool toSimple(const std::wstring& data, const char* why) {
     if (data.empty()) return false;
@@ -522,6 +529,39 @@ bool startHost() {
         asi ? "" : " (ViceLiving.asi isn't loaded yet)");
     return true;
 }
+// The mouse: the script asks every tick while an app is open and draws the pointer, the pages hear what's under it. Script tick thread.
+bool g_mouse = false;
+void mouseTick() {
+    static mouse::News s_was{};
+    const mouse::News n = mouse::tick();
+    const auto tell = [&](const char* what) {
+        char b[160];
+        snprintf(b, sizeof b, "{\"t\":\"mouse\",\"a\":\"%s\",\"x\":%d,\"y\":%d,\"by\":%.2f}", what, int(n.x), int(n.y), n.wheel);
+        pages::send(b);
+    };
+    if (n.wheel != 0) tell("wheel");
+    if ((n.moved || n.wheel != 0) && !pages::hovering()) tell("move");
+    for (int i = 0; i < n.left && i < 3; ++i) tell("click");
+    for (int i = 0; i < n.right && i < 3; ++i) pages::send("{\"t\":\"pad\",\"b\":\"b\"}");
+    if (n.x == s_was.x && n.y == s_was.y && n.shown == s_was.shown) return;
+    s_was = n;
+    char b[96];
+    snprintf(b, sizeof b, "{\"t\":\"pointer\",\"x\":%d,\"y\":%d,\"on\":%s}", int(n.x), int(n.y), n.shown ? "true" : "false");
+    toLuau(b);
+}
+void mouseFor(bool opens) {
+    bool asi = false;
+    const std::wstring data = opens ? dataDir(&asi) : std::wstring();
+    const bool on = opens && mouseWish(data);
+    if (on) {
+        CopyFileW((data + L"\\phone\\app\\pointer.png").c_str(), (g_runner + L"\\scripts\\vice_living\\pointer.png").c_str(), FALSE);
+        mouse::open();
+    } else if (g_mouse) {
+        mouse::close();
+    }
+    if (on || g_mouse) toLuau(on ? "{\"t\":\"mouse\",\"on\":true}" : "{\"t\":\"mouse\",\"on\":false}");
+    g_mouse = on;
+}
 void sendLine(const char* data, size_t len) {
     std::lock_guard<std::mutex> g(g_ph.lock);
     const std::string m(data, len);
@@ -555,6 +595,12 @@ void sendLine(const char* data, size_t len) {
             pages::send("{\"t\":\"close\"}");
             if (!hello && startHost() && g_ph.stdinWrite) { DWORD put = 0; WriteFile(g_ph.stdinWrite, "{\"t\":\"hello\"}\n", 14, &put, nullptr); }
         }
+    }
+    if (opens || closes) mouseFor(opens && g_simple);
+    if (g_mouse && m.find("\"t\":\"pad\"") != std::string::npos) {
+        const size_t k = m.find("\"b\":\"");
+        if (k != std::string::npos && mouse::echo(m.substr(k + 5, m.find('"', k + 5) - k - 5))) return;
+        mouse::hide();
     }
     if (g_simple) { pages::send(m); return; }
     if (!startHost() || !g_ph.stdinWrite) return;
@@ -602,6 +648,7 @@ void VISE_CALL onEvent(void*, vise_str_view_t name, vise_str_view_t payload) {
         if (!payload.data || payload.len == 0 || payload.data[0] != '{') return;
         if (g_simple) drain();
         if (has(payload, "\"t\":\"tick\"")) return;
+        if (has(payload, "\"t\":\"mouse\"")) { mouseTick(); return; }
         if (has(payload, "\"t\":\"status\"")) { status(); return; }
         if (has(payload, "\"t\":\"blind\"")) { blind(); return; }
         if (has(payload, "\"t\":\"retry\"")) { std::lock_guard<std::mutex> g(g_ph.lock); g_ph.failed = false; return; }
@@ -669,6 +716,7 @@ __declspec(dllexport) void VISE_CALL vise_plugin_shutdown(const vise_host_api_v1
     if (!g_host || host != g_host) return;
     if (vise_handle_valid(g_sub) && g_host->unsubscribe_event) g_host->unsubscribe_event(g_host->ctx, g_sub);
     g_sub = vise_handle_t{};
+    mouse::stop();
     glass::stop();
     pages::stop();
     {

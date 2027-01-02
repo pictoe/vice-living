@@ -461,6 +461,17 @@ void draw(const Page& p, float* scroll, uint32_t* px, int w, int h) {
     }
     *scroll = std::min(last, std::max(0.f, *scroll));
     *scroll = std::floor(*scroll * g_s) / g_s;
+    if (p.places) {
+        p.places->assign(p.rows.size(), Place{0, 0, 0, 0});
+        for (size_t i = 0, from = 0; i < p.rows.size(); ++i) {
+            const Line& l = *p.rows[i];
+            if (!l.grid || !i || p.rows[i - 1]->grid != l.grid) from = i;
+            const float gap = l.cols == 7 ? 4.f : l.cols == 5 ? 6.f : l.cols == 3 ? 7.f : 9.f, cw = l.grid ? (kIn - gap * (l.cols - 1)) / l.cols : kIn;
+            float x = kSide + (l.grid ? float((i - from) % size_t(l.cols)) * (cw + gap) : 0.f);
+            if (g_rtl) x = kWide - x - cw;
+            (*p.places)[i] = {x * g_s, (place[i].first - *scroll) * g_s, cw * g_s, place[i].second * g_s};
+        }
+    }
     // and now for real
     g_on = true, g_top = *scroll;
     Sleep(0);
