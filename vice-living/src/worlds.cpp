@@ -9,6 +9,7 @@
 // the id stands the last date that save was at, and a new story begins on 1 January 1970 (loaded saves are in 2019).
 #include "kerosene.h"
 #include "cards.h"
+#include "auction.h"
 #include "config.h"
 #include "lang.h"
 #include "parts.h"
@@ -47,7 +48,7 @@ std::string field(const std::string& payload, const char* key) {  // "id=1a2b3c4
 // What's yours, by file. Everything else in the folder came with the mod or is a setting for the whole game.
 const wchar_t* const kYours[] = {L"homes.ini", L"homes-furniture.txt", L"homes-rearranged.txt", L"home-lamps.txt", L"garage.txt", L"garages.ini", L"businesses.ini", L"economy-state.ini",
                                  L"bank.ini", L"pets.ini", L"crime.ini", L"dealer.ini", L"burglary.ini", L"cleaner.ini", L"counter.ini", L"haunt.ini", L"needs.ini", L"career.ini", L"skills.ini", L"neighbours.ini", L"tenants.ini", L"livein.ini", L"feelings.ini", L"cards.ini",
-                                 L"wardrobe.ini", L"salon-own.ini", L"clothes-own.ini", L"outfits.ini"};
+                                 L"standing.ini", L"backrooms.ini", L"night.ini", L"word.ini", L"carcare.ini", L"market.ini", L"auction.ini", L"wardrobe.ini", L"salon-own.ini", L"clothes-own.ini", L"outfits.ini"};
 // How you've set the mod up comes along into a new world; what you own doesn't.
 void settingsInto(const std::wstring& to) {
     auto some = [&](const wchar_t* file, const std::function<bool(const std::string&)>& wanted) {
@@ -194,6 +195,7 @@ std::string request(const std::string& act, const std::string& arg) {
     if (g_state != "ok") return g_state == "unknown" ? "This save can't be read right now. Load it again, then try once more" : "This needs a newer VISE (0.6 or later)";
     if (!config::may(config::Saves)) return "Switched off: see Playing on a Server in the settings";
     if (g_changing) return "One moment";
+    if (auction::live()) return "Finish the auction first";
     if (cards::on()) return "Finish Card Night first";  // (what you brought is on the table, in these files)
     if (act == "shared") {
         if (g_id.empty()) return "This save shares its homes and businesses already";

@@ -32,7 +32,7 @@ local D = require("ui_kit_draw")
 local N = vise.native
 local phone = vise.gameui.phone
 
-local VERSION = "1.30"
+local VERSION = "1.31"
 local W, H = 690, 1206
 local RT_FORMAT = 28 -- what Palmshift and vise-trailer allocate with
 local FRAME_COUNT = "0x030EFF3E882056A7" -- MISC::GET_FRAME_COUNT: stands still while the game is paused
@@ -107,6 +107,7 @@ local frames = {} -- loaded frames, oldest first: {pieces = {{key, name, path, u
 local frame_no = 0 -- names the pictures: never the same name twice
 local unreleased = {} -- picture keys VISE refused to release yet
 local newest_seq = 0
+local trial = nil -- a small picture the plugin tries something with (v1.31, link\\glass.cpp): drawn where nobody sees it
 local black_for = 0 -- seconds an app was open without a single picture from the phone program
 local BLACK_MAX = 10
 
@@ -169,6 +170,11 @@ end
 local function on_frame(msg, seq: number)
 	if not open_app or seq <= newest_seq then return end
 	local w, h = msg.w, msg.h
+	if type(msg.key) == "string" and type(msg.name) == "string" then -- the one picture all pages share: it holds this page already
+		newest_seq = seq
+		pending = { shared = { key = msg.key, name = msg.name, uses = 1, y = 0, h = 1, keep = true }, pieces = {}, high = 1, seq = seq, again = 0, wait = 0 }
+		return
+	end
 	if type(msg.parts) == "table" and type(h) == "number" and #msg.parts > 0 then -- strips, one below the other
 		newest_seq = seq
 		for _, p in msg.parts do
@@ -187,7 +193,7 @@ end
 local function let_go(pieces)
 	for _, p in pieces do
 		p.uses -= 1
-		if p.uses == 0 then release(p.key) end
+		if p.uses == 0 and not p.keep then release(p.key) end
 	end
 end
 
@@ -195,6 +201,14 @@ local function load_newest()
 	local want = pending
 	if not want or #frames >= MAX_FRAMES or game.time < want.again then return end
 	local last = frames[#frames]
+	if want.shared then
+		pending = nil
+		if last and last.open == open_no and last.pieces[1].keep then return end
+		local f = { pieces = { want.shared }, high = 1, open = open_no, tick = 0, free_at = 0 }
+		used(f)
+		table.insert(frames, f)
+		return
+	end
 	local new, loaded = {}, 0
 	for _, f in frames do
 		for _, p in f.pieces do loaded += 1 / p.uses end
@@ -293,6 +307,7 @@ end
 
 local function draw_page()
 	local f = frames[#frames]
+	if trial then D.image(trial :: any, 0, 0, 2, 2) end
 	if f and f.open == open_no then
 		used(f)
 		local k = D.height() / f.high
@@ -515,6 +530,8 @@ vise.events.on(EV_FROM_HOST, function(msg)
 		register(msg.list)
 	elseif t == "simple" then
 		drawn_by(true)
+	elseif t == "try" then
+		trial = if type(msg.key) == "string" then { key = msg.key, name = tostring(msg.name) } else nil
 	elseif t == "call" then
 		on_call(msg)
 	elseif t == "exit" then

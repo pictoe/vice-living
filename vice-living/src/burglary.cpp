@@ -187,6 +187,9 @@ void wakeUp(const char* why) {
 
 // ---- in and out ----
 bool wanted(uint64_t key) { return known(key) != nullptr; }
+// Trailers that stand nearly empty in the game: two things at most that anybody would buy (looked through in the game, 2 Jan). Others are remembered once you've been in one.
+constexpr const char* kBare[] = {"Hky27inttrl5gfabespoke", "Hky35inttrl5gfabespoke", "Htw1005cinttrl2gfa", "Htw1003inttrl2gfa", "Hid12inttrl5gfabespoke5"};
+bool bare(const std::string& id) { return g_ini.get("bare." + id) == "1" || std::any_of(std::begin(kBare), std::end(kBare), [&](const char* b) { return id == b; }); }
 void look() {  // jobs: what there is, once the rooms are in the world. Asked again now and then: some things come in late
     const auto list = homes::lying(g.id, wanted);
     int n = 0;
@@ -342,7 +345,14 @@ void house(double now) {  // while you're in it
         return;
     }
     g.out = 0;
-    if (now > again) again = now + 6, jobs::post("what else there is", [nr = g_nr] { if (nr == g_nr && g.at == 3) look(); });
+    if (now > again) again = now + 6, jobs::post("what else there is", [nr = g_nr] {
+        if (nr != g_nr || g.at != 3) return;
+        look();
+        if (!g.things.empty() || util::now() - g.since < 9 || bare(g.id)) return;
+        g_ini.set("bare." + g.id, "1"), save(), phone::touch();  // (v1.31) not offered again
+        util::log("burglary: nothing at all in %s", g.id.c_str());
+        util::notify("Nothing in here is worth taking: somebody has moved out. Find another house");
+    });
     // noise
     if (engine::ped::isShooting(H(me))) g.noise = 100;
     else if (PED::IS_PED_JUMPING(me)) hush(30 * dt);
@@ -434,7 +444,7 @@ std::string find() {
     load();
     std::vector<homes::Stranger> all = homes::strangers(game::coords(game::me()), 3500.f);
     std::vector<homes::Stranger> pick;
-    all.erase(std::remove_if(all.begin(), all.end(), [](const homes::Stranger& h) { return hitLately(h.id) || h.id == g.id || h.id == cleaner::marked(); }), all.end());
+    all.erase(std::remove_if(all.begin(), all.end(), [](const homes::Stranger& h) { return hitLately(h.id) || bare(h.id) || h.id == g.id || h.id == cleaner::marked(); }), all.end());
     if (all.size() > 18) all.resize(18);  // (nearest first)
     std::shuffle(all.begin(), all.end(), g_rng);
     for (const bool any : {false, true})  // one of every kind first: three trailers in a row are no choice
@@ -507,6 +517,7 @@ std::string lab(const std::string& sub, const std::string& arg) {  // tests: "bu
         }) ? "going" : "busy";
     }
     if (sub == "in") { if (g.at == 1) breakIn(); return g.at ? "the lock" : "no house picked"; }
+    if (sub == "count") return util::fmt("%zu in %s", homes::lying(arg, wanted).size(), arg.c_str());  // count ID (tests, v1.31): what there is to take in the home you're in
     if (sub == "walkin") { ENTITY::SET_ENTITY_COORDS_NO_OFFSET(game::me(), g.h.in, FALSE, FALSE, FALSE, -1.f); return "inside, as if the door had been kicked in"; }  // (tests: from the doorstep)
     if (sub == "list") {
         std::string o;

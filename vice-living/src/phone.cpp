@@ -11,6 +11,10 @@
 // street out front. Pictures go to Kerosene\phone\<cars|furniture|homes|biz>\ as JPEGs (the middle of the game window).
 
 #include "backroom.h"
+#include "night.h"
+#include "market.h"
+#include "auction.h"
+#include "word.h"
 #include "standing.h"
 #include "addons.h"
 #include <deque>
@@ -1373,7 +1377,7 @@ std::string sound(std::string s) {
 void writeCatalog() {
     int64_t b[4] = {};
     const bool money = wallet::balances(b) == wallet::Result::Ok;
-    const std::string s = sound("{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() + "," + getlook::json() + "," + garages::phoneJson() + "," + career::phoneJson() + "," + standing::phoneJson() + "," + crime::phoneJson() + "," + dealer::phoneJson() + "," + burglary::phoneJson() + "," + cleaner::phoneJson() + ",\"sky\":" + skies::json() + ",\"config\":" + config::json() + "," + addon::phoneJson() + "," + pets::phoneJson() + "," + economy::phoneJson() + "," + needs::phoneJson() +
+    const std::string s = sound("{" + homes::phoneJson() + "," + garage::phoneJson() + "," + biz::phoneJson() + "," + clothes::phoneJson() + "," + getlook::json() + "," + garages::phoneJson() + "," + career::phoneJson() + "," + standing::phoneJson() + "," + word::json() + "," + market::news() + "," + auction::json() + "," + crime::phoneJson() + "," + dealer::phoneJson() + "," + burglary::phoneJson() + "," + cleaner::phoneJson() + ",\"sky\":" + skies::json() + ",\"config\":" + config::json() + "," + addon::phoneJson() + "," + pets::phoneJson() + "," + economy::phoneJson() + "," + needs::phoneJson() +
                           ",\"lang\":" + js(lang::code()) + ",\"langRow\":" + js(lang::row()) + lang::json() + ",\"world\":" + worlds::json() + (homes::mine() + biz::mine() + garage::mine() ? "" : backup::json()) + ",\"prompts\":" + prompts::json() + ",\"us\":" + feelings::json() +
                           util::fmt(",\"voices\":%s", homes::voicesOn() ? "true" : "false") + util::fmt(",\"knocks\":%s,\"fixers\":%s,\"seats\":%s,\"savings\":%lld,\"waits\":%lld,\"cash\":%lld,\"bank\":%lld,\"leonida\":%lld}", homes::visitsOn() ? "true" : "false", homes::fixersOn() ? "true" : "false", homes::worldSeatsOn() ? "true" : "false", (long long)economy::savings(), (long long)(biz::held() - economy::savings()), money ? (long long)b[0] : -1LL, money ? (long long)b[1] : -1LL,
                                     (long long)bank::balance()));  // Leonida Account's balance, -1 without it (bank.cpp)
@@ -1415,7 +1419,7 @@ std::string dispatch(const std::string& what, const std::string& act, const std:
     return what == "homes" ? homes::phoneAct(act, id) : what == "garage" ? garage::phoneAct(act, id)
          : what == "biz" ? biz::phoneAct(act, id) : what == "clothes" ? clothes::phoneAct(act, id)
          : what == "garages" ? garages::phoneAct(act, id) : what == "pets" ? pets::phoneAct(act, id)
-         : what == "eco" ? economy::phoneAct(act, id) : what == "shop" ? modshop::phoneAct(act, id) : what == "career" ? career::phoneAct(act, id) : what == "crime" ? crime::phoneAct(act, id) : what == "deal" ? dealer::phoneAct(act, id) : what == "burg" ? burglary::phoneAct(act, id) : what == "clean" ? cleaner::phoneAct(act, id) : what == "config" ? config::act(act) : what == "us" ? feelings::request(act, id) : what == "cards" ? cards::request(act, id) : what == "back" ? backroom::phoneAct(act, id) : what == "addons" ? addon::phoneAct(act, id) : what == "world" ? worlds::request(act, id) : std::string("Unknown request");
+         : what == "eco" ? economy::phoneAct(act, id) : what == "shop" ? modshop::phoneAct(act, id) : what == "career" ? career::phoneAct(act, id) : what == "crime" ? crime::phoneAct(act, id) : what == "deal" ? dealer::phoneAct(act, id) : what == "burg" ? burglary::phoneAct(act, id) : what == "clean" ? cleaner::phoneAct(act, id) : what == "config" ? config::act(act) : what == "us" ? feelings::request(act, id) : what == "cards" ? cards::request(act, id) : what == "back" ? backroom::phoneAct(act, id) : what == "eve" ? night::phoneAct(act, id) : what == "word" ? word::phoneAct(act, id) : what == "market" ? market::phoneAct(act, id) : what == "auction" ? auction::phoneAct(act, id) : what == "addons" ? addon::phoneAct(act, id) : what == "world" ? worlds::request(act, id) : std::string("Unknown request");
 }
 bool phoneOut() { return PED::IS_PED_RUNNING_MOBILE_PHONE_TASK(game::me(), FALSE) != FALSE; }
 void tripTick(double now) {
@@ -1631,7 +1635,7 @@ void tick(double now) {
         VEHICLE::SET_PARKED_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME(0.f);
     }
     // the Mod Shop answers a highlighted part quicker: it goes on the vehicle as you scroll (v1.16)
-    if (now >= g_nextRequests) g_nextRequests = now + (modshop::open() || cards::on() ? 0.12 : 0.4), readRequests(now);
+    if (now >= g_nextRequests) g_nextRequests = now + (modshop::open() || cards::on() || auction::live() ? 0.12 : 0.4), readRequests(now);
     followTick();
     tripTick(now);
     modshop::tick(now, phoneOut());

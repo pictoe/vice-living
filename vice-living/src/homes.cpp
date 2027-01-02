@@ -10,6 +10,10 @@
 // own work animations (hammering, drilling, mopping, sweeping, cleaning windows); furniture from the game's own furniture models, moved
 // by picking it up and carrying it. Your partner (the other lead) can come home and help.
 #include "standing.h"
+#include "night.h"
+#include "atdoor.h"
+#include "word.h"
+#include "market.h"
 #include "config.h"
 #include "skies.h"
 #include "mypics.h"
@@ -243,7 +247,7 @@ int64_t priceOf(const Home& h) {  // what it costs today (v1.19), at the price s
     const int pct = g_ini.geti("own." + h.id, 0) == 1 ? std::clamp(g_ini.geti("scale." + h.id, 100), 10, 500) : economy::homePrices();
     if (g_oddPrice > 0 && h.id == g_oddId) return g_oddPrice;
     int64_t v = economy::priceNow(h.district, h.price);
-    if (g_ini.geti("own." + h.id, 0) != 1) v = v * (100 - standing::cheaper(h.district)) / 100 / 100 * 100;  // (v1.30) who's liked there pays less
+    if (g_ini.geti("own." + h.id, 0) != 1) v = v * (100 - standing::cheaper(h.district)) / 100 * (100 - word::off(h.id)) / 100 / 100 * 100;  // (v1.30) who's liked there pays less; (v1.31) and hears of some first
     return pct == 100 ? v : std::max<int64_t>(1000, v * pct / 100 / 100 * 100);
 }
 int64_t fixerPriceOf(const Home& h) { return priceOf(h) * 60 / 100 / 100 * 100; }
@@ -451,6 +455,7 @@ std::string lookName(const Home& h, const std::string& key);
 // dry ground within zBand of the lowest found (not roofs or wall tops), flat for 1.5 m around, nothing overhead for 3 m.
 // The most open wins; between two about as open (one ray apart), the nearer. skip(p) leaves a spot out (a house's rooms).
 bool groundHit(Vector3 a, Vector3 b, Vector3* at) { return rayHit(a, b, at) && !underWater(*at); }  // these two for crew.cpp
+Vector3 viewDir() { return camDir(); }  // garage.cpp
 bool solidHit(Vector3 a, Vector3 b, Vector3* at) { return anyHit(a, b, at); }
 bool openSpotNear(const Vector3& c, const std::vector<float>& rings, float zBand, const std::function<bool(const Vector3&)>& skip,
                   Vector3* out, int* clearOut) {
@@ -2716,8 +2721,8 @@ void clearHomeThings(const std::string& id);  // its safe and job items, out of 
 // Two trailers are building sites inside: no bed, no seat, no kitchen (every trailer looked through, 2026-12-24). Real Estate says so before you pay.
 bool bareInside(const Home& h) { return h.id == "Htw307inttrl2gfa" || h.id == "Hss40inttrl2gfa"; }
 const char* notSold(const Home& h) { return h.gas ? "Not for sale: it's full of poison gas" : "Not for sale: a story mission takes place there"; }
-void buy(int i, bool asFixer, bool loan = false, bool empty = false) {
-    jobs::post("buy home", [i, asFixer, loan, empty] {
+void buy(int i, bool asFixer, bool loan = false, bool empty = false, int64_t won = 0) {  // WON: at an auction, for that much (v1.31)
+    jobs::post("buy home", [i, asFixer, loan, empty, won] {
         Home& h = g_homes[size_t(i)];
         if (h.motel) return util::notify("Motel rooms aren't for sale");
         if (h.lot) return util::notify("Land is bought where you stand: Real Estate, Empty Lots");
@@ -2728,7 +2733,7 @@ void buy(int i, bool asFixer, bool loan = false, bool empty = false) {
         boatNow(i);
         if (noRooms(i)) return util::notify("%s", notThere(i).c_str());  // nothing to go into: not a cent for it
         const int scale = economy::homePrices();  // read once: the setting can be changed while the bank answers
-        const int64_t price = empty ? emptyPriceOf(h, asFixer) : asFixer ? fixerPriceOf(h) : priceOf(h), now = loan ? economy::downPayment(price) : price;
+        const int64_t price = won > 0 ? won : empty ? emptyPriceOf(h, asFixer) : asFixer ? fixerPriceOf(h) : priceOf(h), now = loan ? economy::downPayment(price) : price;
         const std::string no = loan ? economy::cantBorrow(price) : std::string();
         if (!no.empty()) return util::notify("%s", no.c_str());
         std::string how;
@@ -2737,6 +2742,9 @@ void buy(int i, bool asFixer, bool loan = false, bool empty = false) {
         g_ini.set("unf." + h.id, empty ? "1" : ""), g_ini.set("unf.at." + h.id, "");
         if (scale != 100) g_ini.seti("scale." + h.id, scale);
         else g_ini.set("scale." + h.id, "");
+        if (const int off = word::off(h.id); off > 0) g_ini.set("word." + h.id, asFixer ? std::to_string(std::max<int64_t>(2, price * off / (100 - off))) : "1");  // 1: sells for no more than it cost; else what the tip saved
+        if (won > 0) g_ini.set("word." + h.id, "1");  // (sells for no more than it cost)
+        word::bought(h.id);
         g_ini.seti("own." + h.id, 1);
         g_ini.set("paid." + h.id, std::to_string(price));
         if (asFixer) g_ini.seti("fixer." + h.id, 1), g_ini.seti("cond." + h.id, 35), g_ini.set("done." + h.id, "|");
@@ -2763,18 +2771,31 @@ int64_t sellsFor(const Home& h) {
     if (h.rv) return 0;  // it goes with the Journey (Cars, My Garage)
     const int part = fixer(h) ? 60 + 40 * std::clamp(condition(h) - 35, 0, 65) / 65 : 100;
     const int64_t v = (unfurnished(h) ? emptyPriceOf(h) : priceOf(h)) * std::min(economy::homeSale(), 100 - standing::cheaper(h.district)) / 100 * part / 100 / 100 * 100;
+    const int64_t tip = h.gas ? 0 : _atoi64(g_ini.get("word." + h.id, "0").c_str());
+    if (tip > 1) return std::max<int64_t>(0, v - tip * (100 - part) / 40) + furnitureValue(h);  // a fixer-upper: what you saved counts bit by bit, as you fix it
+    if (tip == 1) return std::min(v, int64_t(_atoi64(g_ini.get("paid." + h.id, std::to_string(v)).c_str()))) + furnitureValue(h);  // (v1.31) a favor isn't money for nothing
     return (h.gas ? std::max(v, int64_t(_atoi64(g_ini.get("paid." + h.id, "0").c_str()))) : v) + furnitureValue(h);  // (the gas house should never have been sold: all your money back)
 }
-void sell(int i) {
-    jobs::post("sell home", [i] {
+// What somebody pays at the most who comes to see it (v1.31, market.cpp): nearly what it costs on that day, and three quarters of its furniture's price.
+int64_t marketWorthOf(const Home& h) {
+    const int part = fixer(h) ? 60 + 40 * std::clamp(condition(h) - 35, 0, 65) / 65 : 100, most = std::max(std::min(economy::homeSale(), 100 - standing::cheaper(h.district)), 98 - standing::cheaper(h.district));
+    int64_t v = (unfurnished(h) ? emptyPriceOf(h) : priceOf(h)) * most / 100 * part / 100;
+    const int64_t tip = _atoi64(g_ini.get("word." + h.id, "0").c_str());
+    if (tip > 1) v = std::max<int64_t>(0, v - tip * (100 - part) / 40);
+    else if (tip == 1) v = std::min(v, int64_t(_atoi64(g_ini.get("paid." + h.id, std::to_string(v)).c_str())));
+    return std::max(sellsFor(h), (v + furnitureValue(h) * 3 / 2) / 100 * 100);
+}
+bool sellNow(int i, int64_t price);  // worker fiber: true when it's sold. PRICE: 0 for what selling at once brings
+void sell(int i) { jobs::post("sell home", [i] { sellNow(i, 0); }); }
+bool sellNow(int i, int64_t price) {
         Home& h = g_homes[size_t(i)];
-        if (!owned(h) || h.rv) return;
-        if (career::rests(h.id)) return util::notify("%s", career::restsText().c_str());
-        const int64_t furn = furnitureValue(h), back = sellsFor(h);
+        if (!owned(h) || h.rv) return false;
+        if (career::rests(h.id)) return util::notify("%s", career::restsText().c_str()), false;
+        const int64_t furn = price > 0 ? 0 : furnitureValue(h), back = price > 0 ? price : sellsFor(h);
         // A loan on it is paid off out of the sale and its safe; what they don't cover comes from you, or it can't be sold.
         const int64_t owe = economy::owes("home", h.id), left = back + _atoi64(g_ini.get("safe." + h.id, "0").c_str()) - owe;
         std::string how;
-        if (left < 0 && !pay(-left, &how)) return util::notify("Can't sell %s: its loan is %s more than it brings in, and you can't cover that", h.label.c_str(), money(-left).c_str());
+        if (left < 0 && !pay(-left, &how)) return util::notify("Can't sell %s: its loan is %s more than it brings in, and you can't cover that", h.label.c_str(), money(-left).c_str()), false;
         if (party::hereId() == h.id) party::stop();
         livein::forget(h.id);
         if (!g_ini.get("done." + h.id).empty()) economy::noteFlip(h.id);  // bought as a fixer-upper, repaired or not
@@ -2782,7 +2803,7 @@ void sell(int i) {
             if (g_pieces[k].home == h.id) { game::deleteEntity(g_pieces[k].e); g_pieces.erase(g_pieces.begin() + long(k)); }
         saveFurniture();
         const int64_t safe = _atoi64(g_ini.get("safe." + h.id, "0").c_str());
-        for (const char* k : {"own.", "paid.", "scale.", "fixer.", "cond.", "done.", "safe.", "door.", "safeat.", "rent.", "ask.", "empty.", "late.", "unf.", "unf.at.", "designin.", "designmoved.", "look.", "parts.", "lookhad."}) g_ini.set(std::string(k) + h.id, "");
+        for (const char* k : {"own.", "paid.", "word.", "scale.", "fixer.", "cond.", "done.", "safe.", "door.", "safeat.", "rent.", "ask.", "empty.", "late.", "unf.", "unf.at.", "designin.", "designmoved.", "look.", "parts.", "lookhad."}) g_ini.set(std::string(k) + h.id, "");
         saveIni();  // no longer yours before the money comes: it can't be sold twice
         if (owe > 0) economy::closeLoan("home", h.id);  // after the sale is on disk: a crash in between never leaves you a home with its loan gone
         const std::string where = left > 0 ? refund(left) : "to BuckMe";
@@ -2794,11 +2815,11 @@ void sell(int i) {
         util::notify("Sold %s: %s back %s%s%s", h.label.c_str(), money(back).c_str(), where.c_str(), furn ? util::fmt(", %s of it for the furniture", money(furn).c_str()).c_str() : "",
                      safe ? util::fmt(" (and %s from its safe)", money(safe).c_str()).c_str() : "");
         if (owe > 0) util::notify("%s of it paid off the loan", money(owe).c_str());
-        tenants::forget(h.id), neighbours::movedOut(h.id, true);
+        tenants::forget(h.id), neighbours::movedOut(h.id, true), market::forget(h.id);
         if (h.lot) lots::streetAgain(h), g_ini.set("lot." + h.id, ""), saveIni(), lotRead(h);  // the land is anybody's again
         phone::touch();
         ui::refresh();
-    });
+        return true;
 }
 
 std::string photoOf(const Home& h) { return "phone\\homes\\" + h.id + ".jpg"; }
@@ -3251,7 +3272,7 @@ bool g_viewing = false;  // the lab's own camera is on (pictures of a design): n
 // ---- living in a home (2026-12-15): things in the house are used where they are, with D-pad right (E on a keyboard,
 // which the game's own bindings give D-pad right). The phone apps only shop. Tap to use; some things also take a hold.
 namespace {
-enum class Use { DoorIn, DoorOut, Through, Checkin, Safe, Bed, Job, Piece, PutDown, HouseSeat, Wardrobe, Pet, BizDoor, Deliver, Activity, Partner, Racks, Crew, Trouble, Lamp, Sale, Camp, Screen, Visitor, Trunk, Mend, Leaf, Pick, Dealer, Burglar, Cleaner, Counter };
+enum class Use { DoorIn, DoorOut, Through, Checkin, Safe, Bed, Job, Piece, PutDown, HouseSeat, Wardrobe, Pet, BizDoor, Deliver, Activity, Partner, Racks, Crew, Trouble, Lamp, Sale, Camp, Screen, Visitor, Trunk, Mend, Leaf, Pick, Dealer, Burglar, Cleaner, Counter, Night, Door };
 struct Spot { Use kind; Vector3 at; float radius; int home, arg; std::string label, tap, hold; float heading = 0; bool seen = true; int piece = -1; Entity e{}; std::string life; };  // life: something of the house's to use, known by its kind and place
 constexpr const char* kTakeOut = "Take cash out";
 std::vector<Spot> g_spots;
@@ -4987,6 +5008,7 @@ void rebuildSpots(double now) {
                                h.motel ? "One more night: " + money(stayPrice(h, 1)) : rented(h) ? "" : spawnLabel(i)});
             if (h.lot) g_spots.pop_back();  // no door: you walk off it
             else if (neighbours::knocking(h.id)) g_spots.back() = {Use::Visitor, entry(h, s), 2.2f, i, 1, "Someone's at the door", "Answer it", "Go outside"};
+            else if (market::knocking(h.id)) g_spots.back() = {Use::Visitor, entry(h, s), 2.2f, i, 3, "Somebody's here to see the home", "Let them in", "Go outside"};
             else if (neighbours::talking(h.id) && neighbours::opened()) g_spots.pop_back();  // the door stands open, and they're waiting for a word
             if (h.motel && stayNow() >= stayEnds(h)) continue;  // past checkout: out, or another night
             if (rented(h)) {  // (v1.26) your tenants', and something's broken: that job, and nothing else of the home
@@ -5157,8 +5179,10 @@ void rebuildSpots(double now) {
     }
     if (g_carrying < 0) {  // a door of a business you own (doors.cpp): E locks or unlocks the place
         Vector3 at; std::string label, tap, hold; int place = -1;
+        if (float r = 0; atdoor::spot(me, &at, &r, &label, &tap, &hold)) g_spots.push_back({Use::Door, at, r, -1, 0, label, tap, hold});  // (v1.31) before the lock of the same door
         if (doors::bizDoorSpot(me, &at, &label, &tap, &hold, &place)) g_spots.push_back({Use::BizDoor, game::vec(at.x, at.y, me.z), 2.5f, -1, place, label, tap, hold});
         if (trouble::spot(me, &at, &label, &tap)) g_spots.push_back({Use::Trouble, at, 2.6f, -1, 0, label, tap, ""});
+        if (night::spot(me, &at, &label, &tap, &place)) g_spots.push_back({Use::Night, at, 2.6f, -1, place, label, tap, ""});  // (v1.31)
         Entity car{};
         if ((in < 0 || g_homes[size_t(in)].lot) && g_ini.geti("trunk_wardrobe", 1) != 0 && garage::trunkNear(me, &car, &at, &label)) {  // (v1.26) your outfits, out of the trunk of your own car
             Spot sp{Use::Trunk, at, 1.6f, -1, 0, "", "", ""};
@@ -5166,6 +5190,7 @@ void rebuildSpots(double now) {
             if (wardrobeWords(label + "'s trunk", &sp.label, &sp.tap, &sp.hold)) g_spots.push_back(sp);
         }
         if (neighbours::spot(me, &at, &label, &tap, &hold)) g_spots.push_back({Use::Visitor, at, 3.6f, -1, 0, label, tap, hold});
+        if (market::spot(me, &at, &label, &tap, &hold)) g_spots.push_back({Use::Visitor, at, 3.0f, -1, 2, label, tap, hold});  // (v1.31)
         if (crew::spot(me, &at, &label, &tap, &place)) g_spots.push_back({Use::Crew, game::vec(at.x, at.y, at.z), 2.2f, -1, place, label, tap, ""});  // somebody who works there
         if (doors::stuckDoor(me, &at))
             for (int i = 0; i < int(g_homes.size()); ++i) {
@@ -5363,9 +5388,12 @@ void act(const Spot& sp, bool hold) {
         case Use::Cleaner: cleaner::use(sp.arg, hold); break;
         case Use::Counter: counter::use(hold); break;
         case Use::Trouble: if (!hold) trouble::tellThem(); break;
+        case Use::Night: if (!hold) night::use(sp.arg); break;
+        case Use::Door: atdoor::use(hold); break;
         case Use::Visitor:
             if (!sp.arg) neighbours::use(hold);
-            else if (!hold) neighbours::answer();
+            else if (sp.arg == 2) market::use(hold);
+            else if (!hold) sp.arg == 3 ? market::answer() : neighbours::answer();
             else if (!walkThrough(sp.home, false)) leave(sp.home);
             break;
         case Use::Bed:
@@ -8888,6 +8916,10 @@ std::string yourPlace(const Vector3& p) {
     if (biz::atYourPlace(p)) return "your business";
     return garages::yoursWithin(p, 30.f);
 }
+bool homeWithin(const Vector3& p, float r) {  // a home of yours (no motel room) within r m, seen from above: the street in front of it counts
+    for (const Home& h : g_homes) if (yours(h) && !h.motel && std::hypot(p.x - h.origin.x, p.y - h.origin.y) < r && std::fabs(p.z - h.origin.z) < 15.f) return true;
+    return false;
+}
 // The police let go of you altogether (worker fiber): the level held at 0 for a second, as a clear alone leaves them searching,
 // then what they have on file about you, your face and clothes (the red stars). Both as Kerosene's Clear Wanted Level does it.
 void policeForget() {
@@ -9189,7 +9221,7 @@ int missionPedsNear(float r, std::string* who = nullptr) {
     const Vector3 at = game::coords(me);
     for (const Ped& p : game::nearbyPeds(r, 40)) {
         if (!game::exists(p) || p == me || ENTITY::IS_ENTITY_DEAD(p) || !ENTITY::IS_ENTITY_A_MISSION_ENTITY(p)) continue;
-        if (game::spawnedByKerosene(p) || pets::isPet(p) || party::isGuest(p) || neighbours::isThem(p) || livein::isThem(p) || burglary::isThem(p) || haunt::isThem(p) || crew::isThem(p) || counter::isThem(p) || trouble::isThem(p) || crime::isThem(p) || p == partnerPed(false)) continue;
+        if (game::spawnedByKerosene(p) || pets::isPet(p) || party::isGuest(p) || neighbours::isThem(p) || livein::isThem(p) || burglary::isThem(p) || haunt::isThem(p) || crew::isThem(p) || counter::isThem(p) || atdoor::isThem(p) || trouble::isThem(p) || night::isThem(p) || crime::isThem(p) || p == partnerPed(false)) continue;
         if (streetPolice(uint64_t(game::modelOf(p)))) continue;
         ++n;
         if (who) *who += util::fmt("%s%016llX at %.0f m", who->empty() ? "" : ", ", (unsigned long long)game::modelOf(p), game::dist(at, game::coords(p)));
@@ -9375,9 +9407,10 @@ void frame(double now) {
         }
         // on your own doorstep going in is always on offer: with your back to the house the camera is squeezed against its wall
         // and the door is nowhere in the picture. Whatever you do look at comes first.
-        if ((sp.kind == Use::DoorIn || (sp.kind == Use::Burglar && !burglary::inside()) || (sp.kind == Use::Cleaner && !cleaner::inside()) || (sp.kind == Use::Counter && !counter::on())) && d < 1.0f && std::fabs(sp.at.z - me.z) <= 2.0f && 5.f < bs) bs = 5.f, best = &sp, bx = 0.5f, by = 0.55f;
+        if ((sp.kind == Use::DoorIn || (sp.kind == Use::Burglar && !burglary::inside()) || (sp.kind == Use::Cleaner && !cleaner::inside()) || (sp.kind == Use::Counter && !counter::on()) || (sp.kind == Use::Door && !atdoor::on())) && d < 1.0f && std::fabs(sp.at.z - me.z) <= 2.0f && 5.f < bs) bs = 5.f, best = &sp, bx = 0.5f, by = 0.55f;
+        if (sp.kind == Use::Door && !atdoor::on() && d < 2.4f && std::fabs(sp.at.z - me.z) <= 2.5f && 5.5f < bs) bs = 5.5f, best = &sp, bx = 0.5f, by = 0.55f;  // (v1.31) with your back to it too: you look at the street there
         // somebody you deal with, right beside you: they walked up to you, from the side as well. What you look at comes first here too
-        if (sp.kind == Use::Counter && counter::on() && 6.f < bs) bs = 6.f, best = &sp, bx = 0.5f, by = 0.55f;
+        if (((sp.kind == Use::Counter && counter::on()) || (sp.kind == Use::Door && atdoor::on())) && 6.f < bs) bs = 6.f, best = &sp, bx = 0.5f, by = 0.55f;
         if (sp.kind == Use::Dealer && d < 2.3f && std::fabs(sp.at.z - me.z) <= 1.5f && 6.f < bs) bs = 6.f, best = &sp, bx = 0.5f, by = 0.55f;
         // a clean-up: what lies at your feet is below the picture, the camera comes in close in a small room (31 Dec: litter all round, no prompt)
         if (sp.kind == Use::Cleaner && sp.arg >= 0 && sp.seen && cleaner::inside() && d < 1.3f && 6.f + d * 0.1f < bs) bs = 6.f + d * 0.1f, best = &sp, bx = 0.5f, by = 0.55f;
@@ -9407,7 +9440,7 @@ void frame(double now) {
     if (g_carrying >= 0)
         for (const Spot& sp : g_spots) if (sp.kind == Use::PutDown) best = &sp;
     for (const Spot& sp : g_spots)  // at the customer's door on a shift: Hand over, wherever the camera looks (the idle camera too)
-        if ((sp.kind == Use::Deliver || ((sp.kind == Use::Dealer || (sp.kind == Use::Counter && counter::on())) && cinematic)) && g_carrying < 0) { best = &sp; bx = 0.5f, by = 0.55f; break; }  // (somebody buys while you wait on your corner: the idle camera is on by then)
+        if ((sp.kind == Use::Deliver || ((sp.kind == Use::Dealer || (sp.kind == Use::Counter && counter::on()) || (sp.kind == Use::Door && atdoor::on())) && cinematic)) && g_carrying < 0) { best = &sp; bx = 0.5f, by = 0.55f; break; }  // (somebody buys while you wait on your corner: the idle camera is on by then)
     if (lifeActive())  // at the mirror (the camera turned round) or the like: Stop, wherever the camera looks
         for (const Spot& sp : g_spots)
             if (sp.kind == Use::Activity) { best = &sp; bx = 0.5f, by = 0.55f; break; }
@@ -9562,7 +9595,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
         for (size_t k = g_pieces.size(); k-- > 0;)
             if (g_pieces[k].home == id) { game::deleteEntity(g_pieces[k].e); g_pieces.erase(g_pieces.begin() + long(k)); }
         saveFurniture();
-        for (const char* k : {"own.", "paid.", "scale.", "fixer.", "cond.", "done.", "safe.", "door.", "test.", "safeat.", "unf.", "unf.at.", "look.", "parts.", "lookhad."}) g_ini.set(std::string(k) + id, "");
+        for (const char* k : {"own.", "paid.", "word.", "scale.", "fixer.", "cond.", "done.", "safe.", "door.", "test.", "safeat.", "unf.", "unf.at.", "look.", "parts.", "lookhad."}) g_ini.set(std::string(k) + id, "");
         saveIni();
         clearHomeThings(id);
         dropBlip(g_homes[size_t(i)]);
@@ -10026,8 +10059,8 @@ std::string lab(const std::string& sub, const std::string& arg) {
         CLOCK::SET_CLOCK_TIME(atoi(arg.c_str()) % 24, 0, 0, FALSE);
         return util::fmt("it's %02d:00", CLOCK::GET_CLOCK_HOURS());
     }
-    if (sub == "value") {  // value: what the home you're in sells for, and its furniture's part (testing)
-        const int hi = homeYouAreIn();
+    if (sub == "value") {  // value [ID]: what the home you're in sells for, and its furniture's part (testing)
+        const int hi = arg.empty() ? homeYouAreIn() : homeIndex(arg);
         if (hi < 0) return "not in a home";
         return util::fmt("%s sells for %lld, furniture %lld", g_homes[size_t(hi)].label.c_str(), (long long)sellsFor(g_homes[size_t(hi)]), (long long)furnitureValue(g_homes[size_t(hi)]));
     }
@@ -11529,7 +11562,7 @@ std::vector<Stranger> strangers(const Vector3& from, float hi) {  // with a real
 void hideThing(const Entity& e) { build::hideObj(e); }
 void showThing(const Entity& e) { build::showObj(e); }
 bool drivenByYou(const Vehicle& v) { return std::find(g_driven.begin(), g_driven.end(), v) != g_driven.end(); }
-bool ofYours(const Ped& p) { return ourGuest(p) || p == partnerPed(false) || crew::isThem(p) || trouble::isThem(p) || counter::isThem(p) || crime::isThem(p); }  // counter.cpp: not the shop's own people
+bool ofYours(const Ped& p) { return ourGuest(p) || atdoor::isThem(p) || p == partnerPed(false) || crew::isThem(p) || trouble::isThem(p) || night::isThem(p) || counter::isThem(p) || crime::isThem(p); }  // counter.cpp: not the shop's own people
 void goInto(const std::string& id) { if (const int i = homeIndex(id); i >= 0) enter(i, false); }
 void goOutOf(const std::string& id) { if (const int i = homeIndex(id); i >= 0) leave(i); }
 bool inHouse(const std::string& id) { const int i = homeIndex(id); return i >= 0 && insideHome(g_homes[size_t(i)], game::coords(game::me())); }
@@ -11738,6 +11771,55 @@ std::string parcel(const std::string& id) {  // worker fiber: one of the shop's 
         return f.label;
     }
     return "";
+}
+// auction.cpp (v1.31): a home under the hammer
+int64_t lotValue(const std::string& id) { const int i = homeIndex(id); return i >= 0 && forSale(g_homes[size_t(i)]) ? priceOf(g_homes[size_t(i)]) : 0; }
+void buyAt(const std::string& id, int64_t price) { if (const int i = homeIndex(id); i >= 0) buy(i, false, false, false, price); }
+bool ownedId(const std::string& id) { const int i = homeIndex(id); return i >= 0 && owned(g_homes[size_t(i)]); }
+// market.cpp (v1.31): a home of yours on the open market
+bool canVisit(const std::string& id) {  // a front door to knock at, and rooms to see
+    const int i = homeIndex(id);
+    if (i < 0) return false;
+    const Home& h = g_homes[size_t(i)];
+    return h.front && !h.rv && !h.motel && !h.gas && !bareInside(h) && config::may(config::People);
+}
+bool marketable(const std::string& id, std::string* name, std::string* area) {
+    const int i = homeIndex(id);
+    if (i < 0) return false;
+    const Home& h = g_homes[size_t(i)];
+    if (name) *name = h.label;
+    if (area) *area = h.district;
+    return config::part(config::Homes) && owned(h) && !h.rv && !h.motel && !h.gas && !h.mission && !rented(h) && !gone(h) && !career::rests(h.id);
+}
+int64_t marketWorth(const std::string& id, int64_t* quick) {
+    const int i = homeIndex(id);
+    *quick = i < 0 ? 0 : sellsFor(g_homes[size_t(i)]);
+    return i < 0 ? 0 : marketWorthOf(g_homes[size_t(i)]);
+}
+bool sellAt(const std::string& id, int64_t price) { const int i = homeIndex(id); return i >= 0 && price > 0 && sellNow(i, price); }
+int roomsIn(const std::string& id) { const int i = homeIndex(id); return i < 0 ? 0 : g_homes[size_t(i)].rooms; }
+int roomLook(const Vector3& at, int* mess) {  // what somebody sees who stands there: your own things near by (the home's own furniture counts a little), and how many sets of mess show
+    const int i = homeYouAreIn();
+    *mess = 0;
+    if (i < 0) return 0;
+    const Home& h = g_homes[size_t(i)];
+    *mess = messShowing(h);
+    int n = unfurnished(h) || h.lot ? 0 : 2;
+    for (const Piece& p : g_pieces)
+        if (p.home == h.id && !p.house && game::exists(p.e)) { const Vector3 q = game::coords(p.e); n += std::hypot(q.x - at.x, q.y - at.y) < 4.5f && std::fabs(q.z - at.z) < 2.6f; }
+    return n;
+}
+bool rumorHome(const std::string& area, int roll, std::string* id, std::string* name) {  // word.cpp (v1.31): one that's for sale there
+    std::vector<const Home*> can;
+    for (const Home& h : g_homes) if ((area.empty() || h.district == area) && forSale(h) && !h.rv && !h.vi && !h.gas && h.id != g_oddId) can.push_back(&h);
+    if (can.empty()) return false;
+    // one you could pay, if there is one; else one of the cheaper ones
+    std::sort(can.begin(), can.end(), [](const Home* a, const Home* b) { return priceOf(*a) < priceOf(*b); });
+    size_t n = 0;
+    while (n < can.size() && cantAfford(priceOf(*can[n]) * 85 / 100).empty()) ++n;
+    can.resize(n ? n : (can.size() + 2) / 3);
+    const Home& h = *can[size_t(roll) % can.size()];
+    return *id = h.id, *name = h.label, true;
 }
 std::string labelOf(const std::string& id) { const int i = homeIndex(id); return i >= 0 ? g_homes[size_t(i)].label : id; }  // cards.cpp
 bool insideOf(const std::string& id, const Vector3& p) {
@@ -12295,7 +12377,7 @@ std::string phoneJson() {
                        : owned(h) ? ((unfurnished(h) ? util::fmt(",\"unf\":%lld", (long long)oldFurniturePrice(h)) : std::string()) + tenants::json(h.id, rented(h), rented(h) && emptyDays(h) > 0)).c_str()
                        : h.rv || bareInside(h) || haunt::state(h.id) ? "" : util::fmt(",\"e\":[%lld,%lld,%lld,%lld,%lld]", (long long)emptyPriceOf(h), (long long)economy::downPayment(emptyPriceOf(h)), (long long)economy::loanDaily("home", emptyPriceOf(h)),
                                                                 (long long)emptyPriceOf(h, true), (long long)rentAt(h, askOf(h), true)).c_str());
-        s += (!h.lot && planDrawn(h.design) ? util::fmt(",\"plan\":%s", phone::js(h.design).c_str()) : std::string()) + (landOf(h) > 0.f && shotFromAbove(h.id) ? util::fmt(",\"above\":%.0f", landOf(h)) : std::string()) + interiors::json(h) + (haunt::state(h.id) ? util::fmt(",\"odd\":%d", haunt::state(h.id)) : std::string()) + "}";  // (v1.25) without its furniture: price, down, a day, as a fixer-upper, its rent
+        s += (!h.lot && planDrawn(h.design) ? util::fmt(",\"plan\":%s", phone::js(h.design).c_str()) : std::string()) + (landOf(h) > 0.f && shotFromAbove(h.id) ? util::fmt(",\"above\":%.0f", landOf(h)) : std::string()) + interiors::json(h) + (owned(h) ? market::json(h.id) : std::string()) + (haunt::state(h.id) ? util::fmt(",\"odd\":%d", haunt::state(h.id)) : std::string()) + "}";  // (v1.25) without its furniture: price, down, a day, as a fixer-upper, its rent
     }
     s += "]," + interiors::json() + ",\"motels\":[";
     int m = 0;
@@ -12481,7 +12563,7 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         if (!owned(h) || (rented(h) && emptyDays(h) <= 0) || homeYouAreIn() == i || party::hereId() == h.id) return "Not now";
         const std::string who = tenants::choose(h.id, atoi(act.c_str() + 7));
         if (who.empty()) return "They're gone: look again";
-        livein::forget(h.id), neighbours::movedOut(h.id, false);
+        livein::forget(h.id), neighbours::movedOut(h.id, false), market::forget(h.id);
         g_ini.seti("rent." + h.id, 1), g_ini.set("empty." + h.id, ""), g_ini.set("late." + h.id, ""), saveIni(), updateBlips();
         return who + " moves into " + h.label + ": " + money(rentNow(h)) + " a day, paid at midnight";
     }
@@ -12500,7 +12582,7 @@ std::string phoneAct(const std::string& act, const std::string& id) {
         if (party::hereId() == h.id) return "There's a party on there";
         if (condition(h) < 100) return "Finish the repairs first";
         if (tenants::on()) return tenants::advertise(h.id);  // (v1.26) you choose who
-        livein::forget(h.id), neighbours::movedOut(h.id, false);
+        livein::forget(h.id), neighbours::movedOut(h.id, false), market::forget(h.id);
         g_ini.seti("rent." + h.id, 1), saveIni(), updateBlips();
         util::log("homes: %s rented out for %lld a day", h.label.c_str(), (long long)rentOf(h));
         return "Rented out: " + money(rentOf(h)) + " a day, paid at midnight";

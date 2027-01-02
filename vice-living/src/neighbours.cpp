@@ -4,6 +4,7 @@
 //
 // Only by day, in a home of yours with a front door the mod knows, never on missions, with the police after you or during a party.
 // neighbours=0 in homes.ini turns it off. What they think of you is kept in neighbours.ini.
+#include "market.h"
 #include "standing.h"
 #include "config.h"
 #include "worlds.h"
@@ -172,7 +173,8 @@ void answer() {  // E at the door: it opens
     if (g_door) doors::setOpen(g_door, 1.f);
     open();
 }
-bool isThem(const Entity& e) { return g_e.a && g_e.a == e.a && g_e.b == e.b; }
+bool about() { return g_stage != None; }  // market.cpp: one visit at a time
+bool isThem(const Entity& e) { return (g_e.a && g_e.a == e.a && g_e.b == e.b) || market::isThem(e); }  // (v1.31) and who comes to see a home that's for sale
 bool spot(const Vector3& me, Vector3* at, std::string* label, std::string* tap, std::string* hold) {
     if (g_stage != Talking || !game::exists(g_e)) return false;
     *at = game::coords(g_e);
@@ -233,7 +235,7 @@ void tick(double now) {
         g_roll = now + 60;
         const int hour = CLOCK::GET_CLOCK_HOURS(), day = economy::dateNumber();
         const bool due = get("owes", id) > 0 && day >= get("due", id);  // they come to pay you back, visits or not
-        if ((!homes::visitsOn() && !due) || day < 0 || hour < 9 || hour >= 21 || !homes::visitFree() || story::on() || party::on() || !party::endingId().empty() || PLAYER::GET_PLAYER_WANTED_LEVEL(me) > 0 || ENTITY::IS_ENTITY_DEAD(me)) return;
+        if ((!homes::visitsOn() && !due) || day < 0 || hour < 9 || hour >= 21 || !homes::visitFree() || market::busy() || story::on() || party::on() || !party::endingId().empty() || PLAYER::GET_PLAYER_WANTED_LEVEL(me) > 0 || ENTITY::IS_ENTITY_DEAD(me)) return;
         const bool met = get("met", id) != 0;
         const int last = get("day", id, -9);  // (later than today: an older save was loaded)
         if (last == day || (met && !due && int(g_rng() % 100) >= 12)) return;  // at most once a day, and once you've met not every day

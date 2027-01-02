@@ -60,11 +60,31 @@ The city's real clothes stores have it too: at the counter of Alpha Sports, This
 - **Staff:** people come looking for work at your businesses, by name. Hire them on the business's page for the **counter** (more income), the **stockroom** (a restock lasts longer, running costs are lower) or **security**. One can work there to begin with, four in a place with all its upgrades. They get better at it with time. Each has a page of their own with their mood and what they're like: a **bonus** lifts it, a **course** teaches them faster, and a word with you in person does them good. After a while somebody asks for a raise. Say no, don't pay for three days or forget about them, and they quit. Now and then the till is short: then it's up to you, a second chance or the door.
 - **Your own manager:** somebody with four of five points of skill can run the place, for less than a manager from outside.
 - **Chains:** own two or more places of the same kind, and they buy together: 4% lower running costs for two, up to 12% for six.
+- **A night at your place:** **Tonight** on the page of a restaurant, bar or club of yours. Book **A Quiet Evening**, a **Happy Hour**, a **DJ Night** or **Live Music** before 10 PM, and it's on from 8 PM to 2 AM. Stars, the area's opinion of you, the weekend and a night they haven't just had fill the place; a big program in an empty one loses money. Be there and it makes more. Where you can walk in, your guests are in the room: up to six come in, find a place and dance or drink. Say hello with **E**, and show whoever has had too many the door before the others leave. One place a night.
+- **The same program every weekend:** under **Every Friday and Saturday** on the Tonight page you choose a program once, and it's booked and paid at noon by itself. Press it again to stop. One place at a time.
+- **Work the door:** on a night with a program, stand outside beside the entrance and press **E**. Eight parties come, one after another: **E** lets them in, holding it (or the second button) says **Not tonight**. Some are on tonight's list, and some only say so: read the names. A birthday of nine fills the place, or overfills it. Somebody who can hardly stand breaks a glass, a hundred-dollar bill goes into your pocket while the line watches, and something heavy under a shirt can end badly. One of them writes about places like yours. Do it well and your place gets better stars. Once a night; walk off, and your people take over.
 - **A back room:** in a restaurant, bar or club. See [Underworld](#a-back-room).
 - **Stock:** the page shows how full the shelves are. The bar goes down with the game's clock, and an empty place is without its extra income until the next restock.
 - **Trouble:** now and then somebody starts something at one of your places, and whoever works there sends you a message with a marker. Go there and press **E** to tell them to leave: they go, or it's a fight. Dealt with, the place's rating goes up; too late, and part of the day's takings is gone. Good security often settles it without you. `trouble=0` in `ViceLiving\businesses.ini` turns it off, and the Relaxed economy hasn't any.
 - **Something happens:** about one day in four, something happens at one of your places, in the payday message: a glowing or a bad review (high prices and empty shelves bring more bad ones), a break-in that takes half the day's takings (none at a place you've locked up), or a health inspection at a restaurant or bar (an upgraded place, or one with a manager, passes; otherwise a fine).
 - **Renting out a home:** in Real Estate, **Rent it out** finds tenants for one of your homes. They pay about 1% of what the home is worth every in-game day at midnight, with your businesses' income, and up to 30% more if you furnished it. Ask **low**, **normal** or **high** rent: low is 20% less and tenants stay long, high is 25% more and they leave sooner. Between tenants a home stands empty for a day or a few. Now and then the rent comes a day late, or something needs a repair. While they live there, you can't go in. **Stop renting it out** sends them away. Homes a story mission uses can't be rented, and a fixer-upper needs its repairs done first.
+
+### The auction house
+
+Every few days a home, a business or a good car goes under the hammer, and a message tells you the day before. **Real Estate > Auction House** shows what it is. Between 6 and 11 PM on its day, **Take a Seat**: bidding starts at about half of what it's worth, against three others, and each has a limit you don't know. **Bid** goes one step up, **Show Them** goes three, which now and then makes somebody give up. After "going twice" it's sold.
+
+- What you win is yours for that price, and sells again for no more than you paid.
+- No money just then, or nowhere to put the car? It waits two days for you on the same page.
+- Without you, it goes to one of the others.
+
+### Selling a home yourself
+
+**Sell** on a home's page is quick. **Find a Buyer Yourself** gets you more, also for your furniture: choose a low, fair or high price, and sooner or later somebody writes with an offer. The lower the price, the sooner. You can live there till it's sold.
+
+- **They want to see it:** be home between 9 AM and 9 PM, and they knock at the front door. Open with **E** and walk them through the rooms: each new one makes them like the place more or less. Their message says what counts for them: plenty of room, nice furniture, a clean place or a good street. Tidy up after a party first.
+- **Their last word:** press **E** beside them when that's all there is. They name their price, and it's **It's a deal** or **I'll think about it**.
+- **Ask for More** on the home's page works once per buyer, and sometimes they walk away.
+- An empty lot, a motorhome or a home without a front door is bought from the photos.
 
 ## The economy
 
@@ -121,6 +141,8 @@ Every area of the map has its own opinion of you. **Your Name Around Town**, in 
 | **Feared** | hideouts, protection, dealing, stolen cars, a back room | up to 40% of break-ins and troublemakers stay away, shops pay up to 30% more for protection, but tips get smaller |
 
 You can be both. People forget a little every night, and letting somebody down costs you more than a good deed brings. On the street, somebody waves where you're liked, and takes a step back where you're feared. **People know you** in Real Estate → Settings turns that part off.
+
+**Word gets around.** Where you're well known, somebody tells you things first, every few days: a home that goes up for sale tomorrow, or an owner who has had enough. It's 10 to 25% less for you, till midnight, and sells for no more than you paid. Where they fear you, somebody may offer you money to stay away for a night. Yes or no, and the area remembers it.
 
 ## Underworld
 
@@ -234,7 +256,7 @@ You don't need phone-kit. If you have it for other mods, leave it: the two run s
 | [larp-more-better](https://github.com/larp-more-better/larp-more-better) | 0.8.1, 0.9.1 (homes, the phone apps, money and menus; not our whole test) |
 | Tequila | 0.7.1 and 0.8.1, each with its classic and its native engine (the phone apps and homes, not our whole test) |
 | VODKA Continued | 1.1.3 with its normal renderer (the phone apps and homes, not our whole test); its native one with our whole test, started without its launcher (1.1.3's own launcher switches mods off for it) |
-| VISE | 0.6.0, 0.8.0, 0.9.5, 0.9.8, 0.9.9, 0.9.10, 1.0.1, 1.1.0, 1.2.0, 1.2.1, 1.2.2 |
+| VISE | 0.6.0, 0.8.0, 0.9.5, 0.9.8, 0.9.9, 0.9.10, 1.0.1, 1.1.0, 1.2.0, 1.2.1, 1.2.2, 1.2.6 |
 
 Others will most likely work. The installer says so when yours isn't on the list. A player told us it works on LarpCity too (larp-v1.4-rc.3 with VISE); we couldn't try that ourselves.
 
@@ -329,6 +351,8 @@ Inside an app, use the D-pad (or the arrows), A (or Enter or Space) and B (or R 
 **Keys of your own** for the apps go into `ViceLiving\config.ini`, under `[phone]`: `key_up = W, Num 8`, and the same for `key_down`, `key_left`, `key_right`, `key_open` and `key_back`. They work beside the ones above, as soon as you save the file. While you scroll with a key, you don't walk or drive with it.
 
 **Who draws the pages.** Usually a small program beside the game does (`ViceLivingPhone.exe`, with WebView2). Where that can't run, shows nothing for ten seconds or takes too long for each press, the game draws them itself. Real Estate > Settings > **The Phone's Pages** lets you choose. The game's own way takes less memory; homes that other players shared can only be fetched with the program.
+
+With VISE 1.2.6 or newer, all pages share one picture in the graphics card's memory instead of a new one each. If pages ever look wrong, write `pictures = files` under `[phone]` in `config.ini`.
 
 **Your language.** The phone apps and the texts in the world come in English, Portuguese (Brazil), Spanish (Latin America), German, French, Turkish, Russian, Arabic and Simplified Chinese. Vice Living takes the language of your Windows. **Language** in Real Estate > Settings lists them all, and if Windows is in English but your region isn't, Real Estate offers yours at the top. The Chinese one was written by Feng-hua-A; the others were made by machine to begin with, so better words are welcome: each language is one plain text file in `ViceLiving\phone\app\lang`, with a line for each text, and another language is a copy of such a file with a new name (`it-IT.txt`, `ru-RU.txt`, `ja-JP.txt`: Cyrillic, Japanese and Korean show correctly in the game too). The names of clothes, cars, furniture and places stay as the game has them.
 
@@ -503,6 +527,19 @@ Owned garages have a car marker on the map. A garage, home or business for sale 
 
 - **A name for it:** **Name It** on a car's page in **Cars > My Garage** gives it a name of your own, for the list and the map. Two cars of the same model get a number until you do.
 - **Any car:** a car you take off the street, or one of the story's own, parks the same as one from the Cars app, and is yours from then on.
+
+### By hand
+
+Your own car at your home, business or garage: press **E** beside it to **wash** it, and for three days it sells for a little more. With dents in it, you can **straighten it out** for the price of the parts. **Another job** switches between the two.
+
+### Renting your cars out
+
+**Rent It Out** on a car's page in **Cars > My Garage**: somebody takes it for a day, three days or a week, and brings it back to where it was. They pick it up when you aren't looking, and you get the money when it's back, from 8 AM.
+
+- A dear car earns more, a washed one 10% more, and one with dents less.
+- It may come back dirty, with a dent (they pay something for it) or a day late (they pay for that too). The longer it's away, the more can happen.
+- **What renters think of you** moves the price: washed cars get you stars, dented ones cost you some.
+- **Call It Back** any time, but then nobody pays. Three cars at once at most, road cars only.
 
 ### Project cars
 

@@ -428,6 +428,7 @@ std::string yoursWithin(const Vector3& p, float r) {
 }
 
 // ---- the cars that stand in there (v1.30; garage.cpp keeps them) ----
+bool have(const std::string& id) { if (!g_loaded) load(); const int i = find(id); return i >= 0 && owned(g_all[size_t(i)]); }  // garage.cpp: a rented car's place (v1.31)
 bool inRoom(const std::string& id, const Vector3& p) { const int i = find(id); return i >= 0 && inside(g_all[size_t(i)], p, 0.1f); }
 std::string roomAt(const Vector3& p, int* spaces) {
     if (!g_loaded) load();

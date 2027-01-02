@@ -40,6 +40,8 @@ namespace phone { void touch(); }
 namespace needs { bool great(); bool unwashed(); }  // needs.cpp
 namespace skills { void did(const std::string& kind); int worth(const char* key); }  // skills.cpp (v1.26)
 namespace trouble { int placeNow(); }  // trouble.cpp
+namespace word { int off(const std::string& id); void bought(const std::string& id); }  // word.cpp (v1.31)
+namespace night { std::string json(int i); void sold(const std::string& id); }  // night.cpp (v1.31)
 namespace backroom { std::string json(int i); void midnight(std::vector<std::string>* news); void sold(const std::string& id); }  // backroom.cpp (v1.30)
 namespace garages { std::vector<std::pair<Vector3, std::string>> houseFronts(); }  // garages.cpp: customers' driveways
 namespace homes {  // homes.cpp: the most open flat ground near a place
@@ -267,7 +269,7 @@ bool counts(const Place& p) { return owned(p) && !career::rests(p.id); }
 int shutFor(const Place& p) { const int left = g_ini.geti("shut." + p.id, 0) - economy::dateNumber(); return left > 2 ? 0 : std::max(0, left); }  // (v1.28) closed by the police, that many more days; two at most, so more than that is from a later save
 int64_t priceOfPlace(const Place& p) {
     const int64_t v = economy::priceNow(p.district, p.price);
-    return owned(p) ? v : v * career::asks(p.id) / 100 * (100 - standing::cheaper(p.district)) / 100 / 100 * 100;  // (Crane wants more for one, or less; and who's liked there pays less, v1.30)
+    return owned(p) ? v : v * career::asks(p.id) / 100 * (100 - standing::cheaper(p.district)) / 100 * (100 - word::off(p.id)) / 100 / 100 * 100;  // (Crane wants more for one, or less; and who's liked there pays less, v1.30)
 }
 // What it sells for: 80% of today's price and of what its upgrades cost, more with a good rating and less with a bad one.
 int64_t worthOf(const Place& p) {
@@ -558,18 +560,19 @@ void updateBlips() {
     }
 }
 
-void buy(int i, bool loan = false) {
-    jobs::post("Buying a business", [i, loan] {
+void buy(int i, bool loan = false, int64_t won = 0) {  // WON: at an auction, for that much (v1.31)
+    jobs::post("Buying a business", [i, loan, won] {
         Place& p = g_all[size_t(i)];
         if (owned(p)) return util::notify("You already own it");
-        const int64_t price = priceOfPlace(p), now = loan ? economy::downPayment(price) : price;
+        const int64_t price = won > 0 ? won : priceOfPlace(p), now = loan ? economy::downPayment(price) : price;
         const std::string no = loan ? economy::cantBorrow(price) : std::string();
         if (!no.empty()) return util::notify("%s", no.c_str());
         std::string how;
-        const bool cranes = career::cranes(p.id);
+        const bool cranes = career::cranes(p.id) || word::off(p.id) > 0 || won > 0;  // ("crane.": it sells for no more than was paid)
         if (!homes::charge(now, &how)) return util::notify("Can't buy %s: %s", p.name.c_str(), how.c_str());
         g_ini.seti("own." + p.id, 1), g_ini.set("paid." + p.id, std::to_string(price)), g_ini.seti("new." + p.id, 3);
         if (cranes) g_ini.seti("crane." + p.id, 1);
+        word::bought(p.id);
         if (const auto l = g_lines.find(p.id); l != g_lines.end()) g_ini.set("place." + p.id, l->second);
         if (loan) economy::borrow("biz", p.id, p.name, price);  // first: a crash in between must not leave it yours for the down payment
         saveIni();
@@ -591,7 +594,7 @@ void sell(int i) {
         std::string how;
         if (left < 0 && !homes::charge(-left, &how)) return util::notify("Can't sell %s: its loan is %s more than it brings in, and you can't cover that", p.name.c_str(), homes::moneyText(-left).c_str());
         for (const char* k : {"own.", "paid.", "lvl.", "boost.", "rep.", "price.", "mgr.", "new.", "staff.", "robbed.", "full.", "crane.", "place.", "shut.", "mgrwho."}) g_ini.set(std::string(k) + p.id, "");
-        backroom::sold(p.id);
+        backroom::sold(p.id), night::sold(p.id);
         saveIni();
         if (owe > 0) economy::closeLoan("biz", p.id);
         const std::string where = left > 0 ? homes::payBack(left) : "to BuckMe";  // a sale isn't income: BuckMe first
@@ -1219,7 +1222,7 @@ std::string lab(const std::string& sub, const std::string& arg) {
         if (sub == "untest") {
             if (g_shift.place == i) endShift(nullptr);
             for (const char* k : {"locked.", "rep.", "price.", "mgr.", "boost.", "full.", "lvl.", "new.", "staff.", "robbed.", "mgrwho."}) g_ini.set(std::string(k) + g_all[size_t(i)].id, "");
-            if (sub == "untest") backroom::sold(g_all[size_t(i)].id);
+            if (sub == "untest") backroom::sold(g_all[size_t(i)].id), night::sold(g_all[size_t(i)].id);
         }
         saveIni();
         return (sub == "test" ? "owned for testing: " : "not yours now: ") + g_all[size_t(i)].name;
@@ -1412,7 +1415,7 @@ std::string phoneJson() {
             s += util::fmt(",\"down\":%lld,\"daily\":%lld", (long long)economy::downPayment(priceOfPlace(p)), (long long)economy::loanDaily("biz", priceOfPlace(p)));
         if (owned(p) && economy::mode() != 0) s += util::fmt(",\"wage\":%lld", (long long)round100(wageOf(p)));
         if (counter::hasTill(int(i))) s += ",\"till\":true";
-        if (owned(p)) s += staffJson(p) + "," + counter::regularsJson(int(&p - g_all.data())) + backroom::json(int(i));
+        if (owned(p)) s += staffJson(p) + "," + counter::regularsJson(int(&p - g_all.data())) + backroom::json(int(i)) + night::json(int(i));
         if (const int c = chainPercent(p); c > 0) s += util::fmt(",\"chain\":[%d,%d]", chainSize(p), c);
         if (trouble::placeNow() == int(i)) s += ",\"trouble\":true";
         if (owned(p))  // level, the next upgrade's cost (0: top level), restocked days left, the run under way for it
@@ -1476,6 +1479,8 @@ void areasHeld(std::map<std::string, int>* liked) {  // (v1.30) what you own say
 int64_t placeIncome(int i) { return i >= 0 && i < int(g_all.size()) ? g_all[size_t(i)].income : 0; }
 bool placeCounts(int i) { return i >= 0 && i < int(g_all.size()) && counts(g_all[size_t(i)]); }
 int placeShut(int i) { return i >= 0 && i < int(g_all.size()) ? shutFor(g_all[size_t(i)]) : 0; }
+int placeStars(int i) { return i >= 0 && i < int(g_all.size()) ? repOf(g_all[size_t(i)]) : 0; }  // 0 to 50
+int placeBusy(int i, int weekday) { return i >= 0 && i < int(g_all.size()) ? busy(g_all[size_t(i)], weekday) : 100; }
 int placeGuard(int i) { return i >= 0 && i < int(g_all.size()) ? staff::guardPercent(staffOf(g_all[size_t(i)])) : 0; }
 void shutPlace(int i, int days) {
     if (i < 0 || i >= int(g_all.size())) return;
@@ -1485,6 +1490,23 @@ void shutPlace(int i, int days) {
 std::string placeArea(int i) { return i >= 0 && i < int(g_all.size()) ? g_all[size_t(i)].district : std::string(); }
 int64_t placeWorth(int i) { return i >= 0 && i < int(g_all.size()) ? g_all[size_t(i)].price : 0; }
 bool isBank(const std::string& name) { const std::string n = util::lower(name); return n.find("bank") != std::string::npos && n.find("wine") == std::string::npos; }  // nobody takes over a bank, or sells it protection
+int64_t lotValue(const std::string& id) { const int i = indexOf(id); return i >= 0 && !owned(g_all[size_t(i)]) ? priceOfPlace(g_all[size_t(i)]) : 0; }  // auction.cpp (v1.31)
+bool ownedId(const std::string& id) { const int i = indexOf(id); return i >= 0 && owned(g_all[size_t(i)]); }
+void buyAt(const std::string& id, int64_t price) { if (const int i = indexOf(id); i >= 0) buy(i, false, price); }
+bool rumorPlace(const std::string& area, int roll, std::string* id, std::string* name) {  // word.cpp (v1.31): one that's for sale there
+    if (!g_loaded) load();
+    std::vector<const Place*> can;
+    // (no name with a question mark: the map's list isn't sure of it)
+    for (const Place& p : g_all) if ((area.empty() || p.district == area) && !owned(p) && !isBank(p.name) && !career::cranes(p.id) && p.name.find('?') == std::string::npos) can.push_back(&p);
+    if (can.empty()) return false;
+    // one you could pay, if there is one; else one of the cheaper ones
+    std::sort(can.begin(), can.end(), [](const Place* a, const Place* b) { return priceOfPlace(*a) < priceOfPlace(*b); });
+    size_t n = 0;
+    while (n < can.size() && homes::cantAfford(priceOfPlace(*can[n]) * 85 / 100).empty()) ++n;
+    can.resize(n ? n : (can.size() + 2) / 3);
+    const Place& p = *can[size_t(roll) % can.size()];
+    return *id = p.id, *name = p.name, true;
+}
 std::vector<std::string> rivalPlaces(int n) {  // places for sale around your own, not next door to each other, the middling ones
     if (!g_loaded) load();
     Vector3 c = game::coords(game::me());

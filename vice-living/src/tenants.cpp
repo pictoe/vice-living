@@ -81,6 +81,15 @@ std::string one(const Person& p) {
 int64_t costOf(const std::string& id) { return get("cost", id, 150); }
 }  // namespace
 
+// Somebody out of the same crowd, for other parts (market.cpp): never retired, the people we have for the street are young
+void stranger(int seed, std::string* name, std::string* job, bool* she) {
+    static const char kShe[] = "fmfmfmfmfmfmffmfmfmfmfmf";  // kNames, one by one
+    static_assert(sizeof(kShe) - 1 == std::size(kNames));
+    Person p = person(seed);
+    for (int k = 1; p.job == "Retired"; ++k) p = person(seed + k * 104729);
+    *name = p.name, *job = p.job;
+    for (size_t i = 0; i < std::size(kNames); ++i) if (p.name == kNames[i]) *she = kShe[i] == 'f';
+}
 bool on() { return economy::tenantsOn(); }
 int percent(const std::string& id) {
     if (!on()) return 100;

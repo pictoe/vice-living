@@ -60,6 +60,7 @@ void keysFrom(int i, const std::string& text) {
 }
 bool g_server = false, g_locked = false, g_in = false;
 bool g_alone[kWhats], g_on[kWhats];
+bool g_asFiles = false;  // (v1.31) the phone's pages as files, a new picture for every one, as up to 1.30. ViceLivingLink.asi reads it (link\glass.cpp)
 std::string g_simple = "auto";  // who draws the phone's pages: auto, yes (the game), no (the phone program), small (as on a console). ViceLivingLink.asi reads it
 uint64_t g_stamp = 0;
 std::wstring path() { return util::dataDir() + L"config.ini"; }
@@ -83,7 +84,7 @@ void write() {
         "locked = " + std::string(g_locked ? "yes" : "no") + "\r\n";
     s += "\r\n[parts of the mod]\r\n; For when another mod does one of these. Set to no, that part isn't there from the next start of the game. What you own\r\n; of it is kept, and comes back with it.\r\n";
     for (int p = 0; p < kParts; ++p) s += "; " + std::string(kPartList[p].about) + "\r\n" + kPartList[p].name + " = " + (g_parts[p] ? "yes" : "no") + "\r\n";
-    s += "\r\n[phone]\r\n; Who draws the phone's pages. yes: the game itself, without the phone program beside it (ViceLivingPhone.exe, WebView2).\r\n; no: always the phone program. auto: the phone program, and the game where that can't run or is slow. Counts from the next app you open.\r\nsimple = " + g_simple + "\r\n";
+    s += "\r\n[phone]\r\n; Who draws the phone's pages. yes: the game itself, without the phone program beside it (ViceLivingPhone.exe, WebView2).\r\n; no: always the phone program. auto: the phone program, and the game where that can't run or is slow. Counts from the next app you open.\r\nsimple = " + g_simple + "\r\n; How a page gets to the graphics card. auto: always into the same picture, where VISE (1.2.6 and newer) can do that. files: a new picture for\r\n; every page, as before 1.31. Try files if the apps show old or mixed-up pages.\r\npictures = " + (g_asFiles ? "files" : "auto") + "\r\n";
     s += "\r\n; Keys of your own for Vice Living's phone apps, beside the arrows, Enter and R. Names as on the keyboard, several with commas between:\r\n; key_up = W, Num 8    Others: Page Up, Home, Tab, F5, Shift, Ctrl, Alt, Comma, Mouse 4.\r\n";
     for (int i = 0; i < kKeyCount; ++i) s += std::string(kKeys[i].name) + " = " + g_keyText[i] + "\r\n";
     for (int k = 0; k < 2; ++k) {
@@ -105,7 +106,7 @@ void read() {
     g_server = g_locked = false;
     for (int w = 0; w < kWhats; ++w) g_alone[w] = kAll[w].alone, g_on[w] = kAll[w].server;
     for (bool& p : g_parts) p = true;
-    g_simple = "auto";
+    g_simple = "auto", g_asFiles = false;
     std::string part;
     int known = 0;
     for (const std::string& raw : lines) {
@@ -116,14 +117,14 @@ void read() {
         if (q == std::string::npos) continue;
         const std::string k = util::lower(util::trim(l.substr(0, q))), v = l.substr(q + 1);
         if (part == "[parts of the mod]") { for (int p = 0; p < kParts; ++p) if (k == kPartList[p].name) g_parts[p] = yes(v, true), ++known; }
-        else if (part == "[phone]") { if (k == "simple") { const std::string is = util::lower(util::trim(v)); g_simple = is == "small" || is == "yes" || is == "no" ? is : "auto", ++known; } for (int i = 0; i < kKeyCount; ++i) if (k == kKeys[i].name) keysFrom(i, v), ++known; }
+        else if (part == "[phone]") { if (k == "simple") { const std::string is = util::lower(util::trim(v)); g_simple = is == "small" || is == "yes" || is == "no" ? is : "auto", ++known; } else if (k == "pictures") g_asFiles = util::lower(util::trim(v)) == "files", ++known; for (int i = 0; i < kKeyCount; ++i) if (k == kKeys[i].name) keysFrom(i, v), ++known; }
         else if (k == "server_mode") g_server = yes(v, false), ++known;
         else if (k == "locked") g_locked = yes(v, false), ++known;
         else for (int w = 0; w < kWhats; ++w) if (k == kAll[w].name) { bool& b = (part == "[on a server]" ? g_on : g_alone)[w]; b = yes(v, b), ++known; }
     }
     g_stamp = stamp();
     if (!g_partsIn) g_partsIn = true, std::copy(g_parts, g_parts + kParts, g_partsNow);
-    if (known < 3 + 2 * kWhats + kParts + kKeyCount) write();  // new, or from an older version: the lines it lacks are added
+    if (known < 4 + 2 * kWhats + kParts + kKeyCount) write();  // new, or from an older version: the lines it lacks are added
     util::log("config: %s", json().c_str());
 }
 void load() { if (!g_in) read(); }
@@ -147,7 +148,7 @@ bool simpleMay() { load(); return console() || g_simple != "no"; }
 bool serverMode() { load(); return g_server; }
 bool part(Part p) { load(); return !g_partsIn || g_partsNow[p]; }
 const char* partOff(const std::string& what) {
-    const Part p = what == "homes" ? Homes : what == "garages" ? Garages : what == "garage" || what == "shop" ? CarsPart : what == "biz" ? Businesses : what == "clothes" ? Boutique : what == "pets" ? Pets
+    const Part p = what == "homes" ? Homes : what == "garages" ? Garages : what == "garage" || what == "shop" ? CarsPart : what == "biz" || what == "eve" ? Businesses : what == "clothes" ? Boutique : what == "pets" ? Pets
                  : what == "crime" || what == "deal" || what == "burg" || what == "clean" || what == "back" ? Underworld : kParts;
     return p == kParts || part(p) ? nullptr : kPartList[p].title;
 }

@@ -11,6 +11,7 @@ void did(const char* what, int n = 1);
 
 // A career from nothing: what you owned before it rests until it's over. It earns nothing, costs nothing and can't be sold.
 bool rests(const std::string& id);        // a home's, a business's or a garage's id, or "car.<its name>"
+void alsoRests(const std::string& was, const std::string& id);  // garage.cpp: that one has another name now
 std::string restsText();                  // why it can't be sold
 
 // Crane, the rival (from chapter 5 on).

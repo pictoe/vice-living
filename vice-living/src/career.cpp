@@ -246,6 +246,13 @@ bool rests(const std::string& id) {
     load();
     return !g_before.empty() && on() && economy::freshOn() && g_before.count(id) != 0;
 }
+void alsoRests(const std::string& was, const std::string& id) {
+    load();
+    if (!g_before.count(was) || !g_before.insert(id).second) return;
+    std::string all;
+    for (const std::string& s : g_before) all += (all.empty() ? "" : "|") + s;
+    g_ini.set("before", all), save();
+}
 std::string restsText() { return "That's from before your career: it waits until you end it"; }
 bool around() {
     if (!on() || chapter() < 5 || chapter() > kChapters) return false;

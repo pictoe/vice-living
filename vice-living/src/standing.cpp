@@ -34,7 +34,7 @@ const Deed kDeeds[] = {
     {"party", 3, 0, "A party they still talk about"}, {"hideout", 2, 12, "You threw a gang out"}, {"protect", -2, 8, "A shop pays for your protection"}, {"collect", -2, 5, "You came for your money"},
     {"refused", 0, -4, "A shop owner said no to you"}, {"goods", 0, 3, "Goods that changed hands"}, {"car", -1, 2, "A car that was gone"}, {"corner", -1, 1, "What you sell on the corner"},
     {"burglar", -7, 3, "Somebody saw you in a house"}, {"arrest", -4, -3, "The police took you away"}, {"backroom", 1, 2, "A night in the back room"}, {"backlost", -2, -3, "The police closed the back room"},
-    {"bill", -3, 0, "A day nobody got paid"}};
+    {"bill", -3, 0, "A day nobody got paid"}, {"night", 4, 0, "A night out at your place"}, {"badnight", -2, 0, "A night that went wrong"}, {"stayed", 3, 0, "Money you turned down"}, {"paidoff", -1, 4, "Paid to stay away"}};
 struct Area { int liked = 0, feared = 0, gotL = 0, gotF = 0, date = -1, topL = 0, topF = 0; std::vector<std::string> last; };
 std::map<std::string, Area> g_all;  // (asked about for all 600 places each time the phone reads the lists: in memory, the file only keeps it)
 util::Ini g_ini;
@@ -139,6 +139,13 @@ void did(const std::string& area, const char* what, int times) {
     told(area, x), keep(area, x), save(), phone::touch();
 }
 void didHere(const char* what, int times) { did(crime::areaName(game::coords(game::me())), what, times); }
+
+std::vector<std::string> known(int least) {
+    begin();
+    std::vector<std::string> v;
+    for (const auto& k : g_all) if (counts(k.first) && (k.second.liked >= least || k.second.feared >= least)) v.push_back(k.first);
+    return v;
+}
 
 // People forget: a point a day where nothing of yours reminds them, fear sooner than friendship.
 void midnight(std::vector<std::string>*) {

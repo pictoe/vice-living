@@ -12,7 +12,7 @@
 
 **Only download Vice Living from this GitHub page.** We don't run or check the copies on other sites: they can be out of date or changed.
 
-**New in 1.30:** every area remembers you, and people on the street show it. Your staff have a character of their own, your bar has a card table in the back, tenants ask for things, and your cars really stand in your garage. [Everything new](CHANGELOG.md)
+**New in 1.31:** plan a night at your club and work its door. Bid at the auction house, show buyers around a home you're selling, and rent out your cars. Where people like you, they tell you first what's going up for sale. [Everything new](CHANGELOG.md)
 
 **Like it?** A ⭐ on this page or a like on [PortWatch](https://portwatch-vi.xyz/mods/#vice-living) helps other players find it.
 
@@ -96,7 +96,8 @@ Everything below is in the one download and works together: your garage belongs 
 - **Work the counter yourself:** customers come in one after the other, and not everybody is easy. Regulars come back and remember you.
 - **Your staff are people:** they have moods and talents, ask for a raise, quit, or take from the till. One of them can learn to run the place for you.
 - **Run them:** hire staff, set prices, restock, upgrade, watch the star rating, work delivery shifts yourself.
-- **Your name around town:** every area likes or fears you for what you do there. It changes what your shops earn, what things cost, and how people on the street look at you.
+- **A night at your place:** a quiet evening, a happy hour, a DJ or live music, from 8 PM to 2 AM. The guests come in, dance and drink; whoever has had too many is yours to show the door.
+- **Your name around town:** every area likes or fears you for what you do there. It changes what your shops earn, what things cost, and how people on the street look at you. And where they know you well, somebody tells you first what goes up for sale.
 - **Loans, savings, bills** and three economies: Relaxed, Normal and Hard. It's the game's own money, in cash and in BuckMe.
 - **A career** in eight chapters, from a bag and $500 to the whole city, with a rival to buy out. **Fresh Start** plays it from nothing and gives your money back when you end it.
 

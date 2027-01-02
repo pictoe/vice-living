@@ -28,6 +28,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
+#include "glass.h"
 #include "pages.h"
 #include "vise.h"
 
@@ -321,6 +322,13 @@ char simpleWish(const std::wstring& data) {  // y: always, n: never, a: where th
     for (const auto& s : settings(data, "[phone]")) if (s.first == "simple") return s.second == "yes" || s.second == "small" ? s.second[0] : s.second == "no" ? 'n' : 'a';
     return 'a';
 }
+// "pictures = files": every page as a file of its own, as up to 1.30 (v1.31; see glass.cpp)
+bool asFiles() {
+    if (onConsole()) return true;
+    bool asi = false;
+    for (const auto& s : settings(dataDir(&asi), "[phone]")) if (s.first == "pictures") return s.second == "files";
+    return false;
+}
 // The pages run in here from now on. Anything they say waits in pages.cpp until drain().
 bool toSimple(const std::wstring& data, const char* why) {
     if (data.empty()) return false;
@@ -333,6 +341,7 @@ bool toSimple(const std::wstring& data, const char* why) {
     return true;
 }
 void drain() {  // script tick thread: what the pages have to say
+    if (glass::tookBack()) pages::send("{\"t\":\"again\"}");
     std::string m;
     for (int i = 0; i < 16 && pages::next(&m); ++i) {
         if (m[0] == '{') toLuau(m);
@@ -441,7 +450,9 @@ void fromHost(const std::string& line) {
         bool asi = false;
         if (g_simple || takeOver(dataDir(&asi), "the phone program can't show its pages here (" + line + ")")) return;
     }
-    if (!g_simple) toLuau(line);
+    if (g_simple) return;
+    if (line.find("\"t\":\"frame\"") != std::string::npos && glass::frame(g_runner + L"\\scripts", line)) return;
+    toLuau(line);
 }
 // Starts the host; call with g_ph.lock held.
 bool startHost() {
@@ -518,6 +529,7 @@ void sendLine(const char* data, size_t len) {
     if (opens) { const size_t k = m.find("\"app\":\""); g_open = k == std::string::npos ? "" : m.substr(k + 7, m.find('"', k + 7) - k - 7); }
     const bool closes = m.find("\"t\":\"close\"") != std::string::npos;
     if (closes) g_open.clear();
+    if (opens || closes) glass::opened(opens);
     if (!g_simple) {
         bool asi = false;
         if (closes || opens) appClosed(dataDir(&asi));
@@ -648,7 +660,7 @@ __declspec(dllexport) vise_status_t VISE_CALL vise_plugin_init(const vise_host_a
     g_host = host;
     static const char all[] = "*";  // exact names can't cover a prefix: everything, filtered in onEvent
     if (host->subscribe_event(host->ctx, sv(all, 1), &onEvent, nullptr, &g_sub) != VISE_OK) { g_host = nullptr; return VISE_ERR_UNAVAILABLE; }
-    if (findRunner()) tidyOldInstall(), settleInstall();
+    if (findRunner()) tidyOldInstall(), settleInstall(), glass::start(host, &toLuau, &asFiles);
     else say(VISE_LOG_ERROR, "[ViceLiving] cannot find the game folder from plugins\\ViceLivingLink.asi");
     say(VISE_LOG_INFO, "ViceLivingLink 1.4: event bus up (Vice Living's phone; Vice Living <-> Leonida Account)");
     return VISE_OK;
@@ -657,6 +669,7 @@ __declspec(dllexport) void VISE_CALL vise_plugin_shutdown(const vise_host_api_v1
     if (!g_host || host != g_host) return;
     if (vise_handle_valid(g_sub) && g_host->unsubscribe_event) g_host->unsubscribe_event(g_host->ctx, g_sub);
     g_sub = vise_handle_t{};
+    glass::stop();
     pages::stop();
     {
         std::lock_guard<std::mutex> g(g_ph.lock);

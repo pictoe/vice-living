@@ -23,6 +23,7 @@ namespace crime { std::string areaName(const Vector3& p); }
 namespace needs { void fun(int by); }
 namespace phone { void touch(); void cardsFile(const std::string& json); std::string js(const std::string& s); }
 
+namespace auction { bool live(); }
 namespace cards {
 namespace {
 constexpr int64_t kStakes[] = {100, 500, 2000};  // what everybody brings; a bet is a twentieth of it
@@ -148,6 +149,7 @@ void getUp(const char* why) {  // the table is closed: what's yours goes back to
 }
 std::string openAt(const std::string& id, int stake) {
     if (!g_home.empty()) return "You have a table open already";
+    if (auction::live()) return "Finish the auction first";
     if (g_opening) return "One moment";
     if (stake < 0 || stake >= int(std::size(kStakes))) return "Unknown request";
     if (homes::homeHereId() != id) return "Go home first: they come to where you are";
@@ -157,6 +159,7 @@ std::string openAt(const std::string& id, int stake) {
     if (const std::string no = homes::cantAfford(v); !no.empty()) return no;
     const std::string said = party::cardNight(id, homes::labelOf(id), [id, v, mark = parts::held(g_opening)]() -> std::string {  // called from its job, when there's room for them: pay now
         std::string how;
+        if (auction::live()) return "Finish the auction first";
         if (!homes::payFor(v, &how)) return how;
         g_t = cardgame::Table{}, g_home = id, g_stake = v, g_hands = 0, g_met = false, g_said = "They're on their way";
         g_t.unit = std::max<int64_t>(2, v / 20);
@@ -173,6 +176,7 @@ std::string openAt(const std::string& id, int stake) {
 // In the back room: no party, nobody to wait for.
 std::string openBack(const std::string& id, int stake) {
     if (!g_home.empty()) return "You have a table open already";
+    if (auction::live()) return "Finish the auction first";
     if (g_opening) return "One moment";
     if (stake < 0 || stake >= int(std::size(kBackStakes))) return "Unknown request";
     Vector3 at; std::string name;

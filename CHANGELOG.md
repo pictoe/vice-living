@@ -2,6 +2,28 @@
 
 Each version's zips are on the [Releases](../../releases) page. Updating keeps your homes, furniture, cars and garages: they live in files the release doesn't have.
 
+## v1.31: nights out, auctions and the open market
+
+### New
+
+- **A night at your place.** Your restaurants, bars and clubs have a **Tonight** page: book a quiet evening, a happy hour, a DJ or live music before 10 PM, and it's on from 8 PM to 2 AM. Stars, what the area thinks of you, the weekend and your people decide how full it gets. Where you can walk in, the guests are really there: they come in, find a place, dance and drink. Say hello, and show whoever has had too many the door. Be there and it makes more.
+- **Work the door.** On a night with a program at a club, bar or restaurant of yours, stand outside beside the entrance and press **E**: the line is yours. People who are on the list, people who say they are, a birthday with nine guests, somebody who can hardly stand, somebody with something heavy in the waistband. Let them in, or hold for "Not tonight". A good door brings your place stars; a bad one costs you guests.
+- **The same program every weekend.** Choose it once on the Tonight page, and it books itself every Friday and Saturday.
+- **The auction house.** Every few days a home, a business or a good car goes under the hammer. Take a seat in Real Estate between 6 and 11 PM and bid against three others, who each have a limit you don't know. It starts at about half of what it's worth. What you win sells again for no more than you paid.
+- **Sell a home yourself.** Put it on the open market at a low, fair or high price. Buyers write to you, knock at your front door and want to see it: walk them through the rooms. One looks for space, one for nice furniture, one for a clean place, one for a good street, and what they see changes what they pay. Say yes, ask for more, or wait for the next one. Selling at once still works.
+- **Rent out your cars.** Somebody takes your car for a day, three days or a week, and you get the money when it's back. Now and then it comes back dirty, with a dent, or a day late. Washed cars and a good name with renters pay better. Three at once at most.
+- **Word gets around.** Where people know you well, somebody tells you things first: a home that goes up for sale tomorrow, an owner who has had enough. 10 to 25% less, till midnight. Where they fear you, somebody may pay you to stay away for a night. Yes or no, and the area remembers it.
+- **Your own car, by hand.** At your home, business or garage, press **E** beside your car to wash it or to straighten out its dents for the price of the parts. Freshly washed, it sells for a little more.
+
+### Changed
+
+- **The phone is easier on your graphics card.** With VISE 1.2.6 or newer, all pages of our apps share one picture instead of a new one for every page. In our test, a minute of fast scrolling made no new ones at all. If pages ever look wrong, `pictures = files` under `[phone]` in `config.ini` brings back the old way. ([#64](https://github.com/pictoe/vice-living/issues/64))
+- Tested with VISE 1.2.6.
+
+### Fixed
+
+- Burglaries: five trailers that stand nearly empty are no longer offered. There was nothing in them to take.
+
 ## v1.30: people know your name
 
 ### New

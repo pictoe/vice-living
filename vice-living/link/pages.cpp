@@ -1,6 +1,7 @@
 // The simple phone: a page's world around js.cpp. A few elements, an address, a history, the files the pages read: what app.js needs of a browser.
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
+#include "glass.h"
 #include "pages.h"
 
 #include <windows.h>
@@ -718,7 +719,8 @@ void sendPage() {
     if (!first && g_px == g_last) return;
     const int seq = ++g_seq;
     std::string m;
-    if (!strips) {
+    if (!strips && glass::on()) glass::page(g_px.data(), w, h, seq, true);  // (v1.31) no file, no new texture
+    else if (!strips) {
         // A size of its own for every picture (issue #33, see own_size.rs): gray beyond the page, which the script doesn't draw.
         const int n = seq + int(GetCurrentProcessId() % 97) * 7, fw = w + n % 15, fh = h + n / 15 % 139;
         const std::string name = "f" + std::to_string(seq) + ".png";
@@ -753,7 +755,7 @@ void sendPage() {
         if (used) g_files.push_back(old);
         else DeleteFileW(old.c_str());
     }
-    out("{\"t\":\"frame\"," + m + ",\"seq\":" + std::to_string(seq) + "}");
+    if (!m.empty()) out("{\"t\":\"frame\"," + m + ",\"seq\":" + std::to_string(seq) + "}");
     if (g_took.asked > 0) { const double d = msNow() - g_took.asked; g_took.sum += d, g_took.most = std::max(g_took.most, d), ++g_took.n, g_took.asked = 0; }
 }
 void firstFocus() {
@@ -907,6 +909,7 @@ void command(std::unique_ptr<World>* w, const std::string& m) {
     }
     if (t == "close" || t == "quit") { w->reset(); W = nullptr; return; }
     if (!*w) return;
+    if (t == "again") { g_last.clear(), (*w)->said = true; return; }
     if (t == "pad") {
         const std::string b = field(m, "b");
         if (b == "a") press();

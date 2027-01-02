@@ -202,7 +202,7 @@ void tell(const std::string& from, const std::string& plain, const std::string& 
     }
     util::log("phone note from %s: %s", from.c_str(), body.c_str());
     Note note{"{\"from\":\"" + esc(lang::show(from)) + "\",\"body\":\"" + esc(body) + "\",\"plain\":\"" + esc(lang::show(plain)) + "\",\"sms\":" + (text.empty() ? "false" : "true") + ",\"app\":\"" +
-                                (from == "Vice Living" ? "" : from.rfind("Tenants, ", 0) == 0 || from.rfind("Front desk, ", 0) == 0 ? "realestate" : "biz") + "\"}", plain};  // (app: whose tile gets a dot)
+                                (from == "Vice Living" ? "" : from.rfind("Tenants, ", 0) == 0 || from.rfind("Front desk, ", 0) == 0 || from == "Auction House" || from.rfind("Buyer, ", 0) == 0 ? "realestate" : from.rfind("Renter, ", 0) == 0 ? "cars" : "biz") + "\"}", plain};  // (app: whose tile gets a dot)
     if (first) g_notes.push_front(std::move(note));
     else g_notes.push_back(std::move(note));
 }

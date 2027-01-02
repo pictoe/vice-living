@@ -17,6 +17,7 @@ int cheaper(const std::string& area);    // percent off what you buy there
 int quieter(const std::string& area);    // percent of break-ins and troublemakers that don't dare
 int protection(const std::string& area); // percent more from the shops you protect
 int tips(const std::string& area);       // percent more or less for orders and at the counter: liked up, feared down
+std::vector<std::string> known(int least);  // the areas that like or fear you at least that much (word.cpp)
 int better(const std::string& area);     // better people look for work there: points on their skill roll
 
 void midnight(std::vector<std::string>* news);
