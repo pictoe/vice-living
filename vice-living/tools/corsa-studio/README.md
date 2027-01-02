@@ -29,6 +29,18 @@ Shift-drag a single wall to repeat it. Use I for item arrows, O for door
 guides and L for lights. Rotate, duplicate and delete work on one piece.
 Selection groups are temporary and do not change the TXT format.
 
+## Export changes in v0.40
+
+**Export raised copy** keeps the height suffix in custom Home Designs names.
+For example, raising Villa Corsa by 10 cm creates Villa Corsa +10cm.
+Only the copy's name is shortened if needed to fit the 40-byte limit.
+
+Both TXT export options warn above 3,500 records after slab cleanup, including
+house and moved records. Cancel to keep editing or save a backup. Vice Living
+cannot open an over-limit file. Exactly 3,500 records are allowed.
+
+## Furniture previews
+
 In v0.32, 633 catalog entries use models assembled from separate parts.
 Photo outlines now vary in depth to preserve thin details.
 VIsion v0.39 revises 411 previews, including 238 Decor pieces.

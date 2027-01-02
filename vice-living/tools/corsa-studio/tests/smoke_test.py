@@ -31,9 +31,9 @@ def check(browser):
     assert page.input_value("#lot") == "lot24"
     assert page.locator("#new").evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(255, 218, 85)"
 
-    def export():
+    def export(button="#save"):
         page.evaluate("window.saved = null")
-        page.click("#save")
+        page.click(button)
         page.wait_for_function("!!window.saved")
         return page.evaluate("window.saved")
 
@@ -100,6 +100,41 @@ def check(browser):
     assert export().count("piece|") == 3
     page.check("#cleanSlabs")
     assert export() == cleaned
+    # Raised copies preserve custom names, including at the UTF-8 byte limit.
+    page.fill("#gameTitle", "Villa Simm")
+    assert "name = Villa Simm +10cm\n" in export("#raised")
+    assert "name = Villa Simm\n" in export()
+    page.fill("#gameTitle", "é" * 20)
+    page.select_option("#rise", "30")
+    assert "name = " + "é" * 17 + " +30cm\n" in export("#raised")
+    assert page.input_value("#gameTitle") == "é" * 20
+    page.fill("#gameTitle", "")
+    page.select_option("#rise", "10")
+    assert "name = Deck +10cm\n" in export("#raised")
+
+    # Two identical slabs plus 3,499 preserved records fit only after cleanup.
+    records = "".join(f"moved|{i:x}|0|0|0\n" for i in range(1, 3500))
+    limit_sample = "name = Limit\nplan = lot24\nclear = 0\n# piece|model|name\n" + slab(1)*2 + records
+    page.set_input_files("#file", {"name": "Limit.txt", "mimeType": "text/plain", "buffer": limit_sample.encode()})
+    page.wait_for_function("document.querySelector('#items').length === 2")
+    page.evaluate("""() => {
+        window.warnings = []
+        window.originalConfirm = window.confirm
+        window.confirm = text => { window.warnings.push(text); return true }
+    }""")
+    assert export().count("moved|") == 3499
+    assert page.evaluate("warnings.length") == 0
+    page.uncheck("#cleanSlabs")
+    assert export().count("moved|") == 3499
+    assert "3,501" in page.evaluate("warnings[0]") and "3,500" in page.evaluate("warnings[0]")
+    page.evaluate("""() => {
+        window.saved = null
+        window.confirm = text => { window.warnings.push(text); return false }
+    }""")
+    page.click("#raised")
+    assert page.evaluate("warnings.length === 2 && saved === null")
+    page.evaluate("window.confirm = window.originalConfirm")
+    page.check("#cleanSlabs")
     # A 3.15 m panel on a raised deck needs a 3.25 m rise, even with a lower edge tile.
     tall = (
         "name = Tall walls\nplan = lot24\nclear = 0\n"

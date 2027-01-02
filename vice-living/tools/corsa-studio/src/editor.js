@@ -2477,7 +2477,7 @@ function cloneFloor(n) {
   const existing = D.pieces.filter((p) => story(p) === n + 1)
   if ($('copyMode').value === 'exact') {
     if (!items.length) return
-    if (D.pieces.length - existing.length + items.length + D.rest.length > 3500)
+    if (D.pieces.length - existing.length + items.length + extraRecords() > exportLimit)
       return msg('Copy exceeds the 3,500 piece limit.')
     const copies = structuredClone(items)
     for (const p of copies) p.at[2] += rise
@@ -2856,11 +2856,11 @@ function setTitle(d, name) {
   d.head = d.head.filter((l) => !key(l))
   d.head.splice(pos < 0 ? d.head.length : pos, 0, 'name = ' + name)
 }
-function menuTitle(raw) {
+function menuTitle(raw, maxBytes = 40) {
   let out = '',
     enc = new TextEncoder()
   for (const c of raw.replace(/[|<>"\\\x00-\x1f]/g, '').trim()) {
-    if (enc.encode(out + c).length > 40) break
+    if (enc.encode(out + c).length > maxBytes) break
     out += c
   }
   return out.trim()
@@ -2935,23 +2935,45 @@ function downloadDesign(body, name) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 3000)
 }
+// Vice Living counts house and moved records too, but skips comments and headers.
+function extraRecords() {
+  return D.rest.filter((line) => /^(house|moved)\|/.test(line.trimStart())).length
+}
+const exportLimit = 3500
 function exportPlan() {
   const enabled = $('cleanSlabs').checked
-  const plan = enabled ? cleanSlabs(D.pieces, PIECES, 3500 - D.rest.length) : { pieces: D.pieces }
-  const notes = [plan.pieces.length + ' pieces on export']
+  const extra = extraRecords()
+  const plan = enabled ? cleanSlabs(D.pieces, PIECES, exportLimit - extra) : { pieces: D.pieces }
+  const count = plan.pieces.length + extra
+  const notes = [count + ' pieces on export']
+  if (count > exportLimit) notes.push('Over the 3,500-piece limit')
   if (enabled) {
     notes.push(plan.removed + ' redundant slabs removed', plan.converted + ' oversized slabs split')
     if (plan.custom) notes.push(plan.custom + ' custom sizes retained for exact fit')
     if (plan.limited) notes.push(plan.limited + ' conversions skipped at the file limit')
   } else notes.push('Original slabs retained')
   $('cleanInfo').textContent = notes.join(' · ')
-  return plan
+  return { ...plan, count }
 }
 $('cleanSlabs').onchange = () => {
   exportPlan()
   copySummary()
 }
-async function saveAs(body, suggested, copy = false) {
+function raisedName(base, suffix) {
+  // The ASCII suffix takes one byte per character. Keep it intact for long UTF-8 names.
+  return menuTitle(base, 40 - suffix.length) + suffix
+}
+async function saveAs(body, suggested, count, suffix = '') {
+  if (
+    count > exportLimit &&
+    !confirm(
+      'This export has ' +
+        count.toLocaleString('en-US') +
+        ' pieces. Vice Living cannot open designs over 3,500 pieces. Save a backup anyway?',
+    )
+  )
+    return
+  const copy = Boolean(suffix)
   const source = D,
     original = designText(),
     custom = D.custom
@@ -2979,7 +3001,7 @@ async function saveAs(body, suggested, copy = false) {
     if (answer === null) return
     name = stem(answer)
   }
-  const title = custom || name,
+  const title = copy && custom ? raisedName(custom, suffix) : custom || name,
     header = 'name = ' + title
   body = /^\s*name\s*=/m.test(body)
     ? body.replace(/^[ \t]*name[ \t]*=.*$/m, () => header)
@@ -3003,21 +3025,23 @@ async function saveAs(body, suggested, copy = false) {
 }
 function save() {
   commitTitles()
-  return saveAs(designText(exportPlan().pieces), D.filename)
+  const { pieces, count } = exportPlan()
+  return saveAs(designText(pieces), D.filename, count)
 }
 $('raised').onclick = () => {
-  const { pieces } = exportPlan()
+  commitTitles()
+  const { pieces, count } = exportPlan()
   const rect = footing(pieces)[0]
   if (!rect) return msg('Add a floor or wall on an empty lot first.')
   const [a, b, c, d] = rect.split('=')[1].split(',').map(Number)
   if (!(a > -20 && b > -20 && c < 20 && d < 20 && a < c && b < d))
     return msg('Check the lot bounds before raising the house.')
   const cm = +$('rise').value,
-    name = D.filename.slice(0, 30) + ' +' + cm + 'cm'
+    suffix = ' +' + cm + 'cm',
+    name = raisedName(D.filename, suffix)
   const body = designText(pieces)
     .split('\n')
     .map((line) => {
-      if (/^\s*name\s*=/.test(line)) return 'name = ' + name
       if (!/^(piece|house)\|/.test(line)) return line
       const f = line.split('|'),
         x = +f[3],
@@ -3026,7 +3050,7 @@ $('raised').onclick = () => {
       return f.join('|')
     })
     .join('\n')
-  saveAs(body, name, true)
+  return saveAs(body, name, count, suffix)
 }
 function blank() {
   read('# Vice Living home design\nname = New villa\nplan = ' + D.plan + '\nclear = 0')
