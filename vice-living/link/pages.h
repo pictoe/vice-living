@@ -8,6 +8,7 @@ namespace pages {
 // phoneDir: <ViceLiving>\phone; scripts: the game's scripts folder, where its pictures go; strips: small ones (the PS5)
 void start(const std::wstring& phoneDir, const std::wstring& scripts, bool strips);
 void stop();
+bool hovering();  // true: the last {"t":"mouse","a":"move"} still waits for its turn. Else the next one may be sent
 void send(const std::string& json);  // what the script says: {"t":"open","app":"cars"}, {"t":"pad","b":"down"}, {"t":"close"}, {"t":"reply",...}
 bool next(std::string* json);        // what it should hear: {"t":"apps",...}, {"t":"frame",...}, {"t":"exit"}, {"t":"call",...}; a line without { is for the log
 void note(const std::string& line);  // one for the log

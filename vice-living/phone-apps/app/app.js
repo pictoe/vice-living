@@ -971,6 +971,8 @@ function settingsView(homes) {
     (C.config ? row('#server', 'Playing on a Server', C.config.server ? 'Server Mode on' : 'No') : '') +
     (C.config && C.config.parts ? row('#modparts', 'Parts of the Mod', C.config.parts.some((x) => !x[3]) ? C.config.parts.filter((x) => !x[3]).length + ' off' : 'All on') : '') +
     (C.config && C.config.simple ? row('#draws', "The Phone's Pages", window.vlSimple ? 'Drawn by the Game' : '') : '') +
+    (C.config && C.config.mouse !== undefined && !C.config.locked ? btn(C.config.mouse ? 'Mouse in the Apps: On' : 'Mouse in the Apps: Off', `ask('config','mouse','x','Changing')`, 'sv-outline') +
+      `<div class="note">${window.vlSimple ? 'It counts from the next app you open.' : "For when the game draws the pages: see The Phone's Pages."}</div>` : '') +
     (C.world && C.world.can ? row('#world', 'This Save', C.world.own ? 'Has its own homes' : 'Shares its homes') : '') +
     sec('Button Prompts', P ? flip('Button Prompts: ' + ['Like the Game', 'Like the Game, With Names', 'In a Bar'][P.style], 'prompts') +
       (P.style < 2 ? flip('Prompts Fade Away: ' + (P.fade ? 'On' : 'Off'), 'promptfade') +

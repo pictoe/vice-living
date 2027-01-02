@@ -61,6 +61,13 @@ local BLOCK = {
 -- And these while a key that moves the highlight is down (issue #63: who walks with the arrows walked along with every press):
 -- walking and, in a car, gas, brake and steering. INPUT_MOVE_LR, _UD, _UP_ONLY, _DOWN_ONLY, _LEFT_ONLY, _RIGHT_ONLY, INPUT_VEH_ACCELERATE, _BRAKE, _MOVE_LR, _MOVE_UD
 local STAND = { 0x4D8FB4C1, 0xFDA83190, 0x8FD015D8, 0xD27782E3, 0x7065027D, 0xB4E465B4, 0x5B9FD4E2, 0x6E1F639B, 0xF1E2852C, 0x8A81C00C }
+-- And these while the mouse is the apps' (issue #67), so that moving it doesn't turn the camera and a click doesn't shoot or hit:
+-- INPUT_LOOK_LR, _UD, INPUT_ATTACK, _AIM, INPUT_MELEE_ATTACK, _LIGHT, _HEAVY, INPUT_VEH_ATTACK, _AIM, INPUT_VEH_CAR_ATTACK, _AIM,
+-- INPUT_VEH_BOAT_ATTACK, _AIM, INPUT_VEH_FLY_ATTACK, INPUT_VEH_PLANE_ATTACK, _AIM, INPUT_VEH_PASSENGER_ATTACK, _AIM
+local MOUSE = {
+	0xA987235F, 0xD2047988, 0x07CE1E61, 0xF84FA74F, 0xB2F377E8, 0x215BD5F2, 0x72C288E6, 0xF4330038, 0xD7CAFCEF,
+	0x5572F386, 0x6777B840, 0x6866FA3A, 0x92F5F01E, 0x1D71D7AA, 0xE61EDB7C, 0x14543465, 0x27AD4433, 0xEE2804D0,
+}
 local ARROWS = { "UP", "DOWN", "LEFT", "RIGHT" }
 -- One button, every way it comes in: the pad, and keys. R is the phone's own Back key (its hint says EXIT R).
 local BUTTONS = {
@@ -107,6 +114,8 @@ local frames = {} -- loaded frames, oldest first: {pieces = {{key, name, path, u
 local frame_no = 0 -- names the pictures: never the same name twice
 local unreleased = {} -- picture keys VISE refused to release yet
 local newest_seq = 0
+local pointer = nil :: any -- the mouse in the apps (issue #67, link\\mouse.cpp): {x, y, on}, in the page's pixels; nil while it's switched off
+local pointer_key = nil :: any -- its picture, kept from app to app. false: it can't be had
 local trial = nil -- a small picture the plugin tries something with (v1.31, link\\glass.cpp): drawn where nobody sees it
 local black_for = 0 -- seconds an app was open without a single picture from the phone program
 local BLACK_MAX = 10
@@ -305,6 +314,19 @@ local function free_old_rts()
 	end
 end
 
+-- Over the page; its tip is 6, 5 from the picture's corner
+local function draw_pointer()
+	if not (pointer and pointer.on) then return end
+	if pointer_key == nil then
+		local ok, key, why = pcall(vise.gameui.picture_load, "vice_living/pointer.png", "vl_pointer")
+		pointer_key = ok and type(key) == "string" and key
+		if not pointer_key then log("no mouse pointer: " .. tostring(if ok then why else key)) end
+	end
+	if not pointer_key then return end
+	local k = D.width() / W
+	D.image({ key = pointer_key, name = "vl_pointer" } :: any, (pointer.x - 6) * k, (pointer.y - 5) * k, 64 * k, 96 * k)
+end
+
 local function draw_page()
 	local f = frames[#frames]
 	if trial then D.image(trial :: any, 0, 0, 2, 2) end
@@ -312,6 +334,7 @@ local function draw_page()
 		used(f)
 		local k = D.height() / f.high
 		for _, p in f.pieces do D.image(p :: any, 0, p.y * k, D.width(), p.h * k, nil, p.part) end
+		draw_pointer()
 	else
 		D.rect(0, 0, D.width(), D.height(), { 1, 1, 1, 1 })
 	end
@@ -530,6 +553,10 @@ vise.events.on(EV_FROM_HOST, function(msg)
 		register(msg.list)
 	elseif t == "simple" then
 		drawn_by(true)
+	elseif t == "mouse" then
+		pointer = if msg.on == true and open_app then { x = W / 2, y = H / 2, on = true } else nil
+	elseif t == "pointer" then
+		if pointer then pointer.x, pointer.y, pointer.on = tonumber(msg.x) or 0, tonumber(msg.y) or 0, msg.on == true end
 	elseif t == "try" then
 		trial = if type(msg.key) == "string" then { key = msg.key, name = tostring(msg.name) } else nil
 	elseif t == "call" then
@@ -663,6 +690,10 @@ local function is_down(btn): boolean
 	end
 	return false
 end
+local pointer_was = false -- the app that closed last had the mouse
+local function mouse_is_ours()
+	for _, c in MOUSE do call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, c, false) end
+end
 local function stand_still()
 	local key = asi_pad.keys and clock() - asi_pad.at < TRUST
 	for _, k in ARROWS do
@@ -773,6 +804,7 @@ local function tick(dt: number)
 	end
 	if now < block_until then
 		for _, c in BLOCK do call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, c, false) end
+		if pointer_was then mouse_is_ours() end -- the right button that left the app is still down: it isn't to aim
 	end
 	if moved then
 		retry_releases()
@@ -800,6 +832,11 @@ local function tick(dt: number)
 	end
 	for _, c in BLOCK do call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, c, false) end
 	stand_still()
+	pointer_was = pointer ~= nil
+	if pointer then
+		mouse_is_ours()
+		to_host({ t = "mouse" })
+	end
 	read_buttons()
 	for id, c in calls do
 		if now - c.at > 5 then

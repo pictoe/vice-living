@@ -17,7 +17,7 @@ cl /nologo /MP8 /std:c++17 /O2 /EHa /MT /LD /utf-8 /W3 /Brepro /D_CRT_SECURE_NO_
 if errorlevel 1 exit /b 1
 echo Built build\ViceLiving.asi
 rem ViceLivingLink.asi (plugins\): the VISE plugin that carries Vice Living's messages to Leonida Account (VISE event bus)
-cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /Brepro /D_CRT_SECURE_NO_WARNINGS /Fobuild\ link\link.cpp link\js.cpp link\jsre.cpp link\pages.cpp link\paint.cpp link\glass.cpp gdiplus.lib /link /Brepro /OUT:build\ViceLivingLink.asi
+cl /nologo /std:c++17 /O2 /EHsc /MT /LD /utf-8 /W3 /Brepro /D_CRT_SECURE_NO_WARNINGS /Fobuild\ link\link.cpp link\js.cpp link\jsre.cpp link\pages.cpp link\paint.cpp link\glass.cpp link\mouse.cpp gdiplus.lib /link /Brepro /OUT:build\ViceLivingLink.asi
 if errorlevel 1 exit /b 1
 echo Built build\ViceLivingLink.asi
 rem ViceLivingPictures.dll (ViceLiving\): gives the game the clothes packs' own pictures

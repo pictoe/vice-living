@@ -3953,6 +3953,9 @@ For when another mod does one of these. Switched off, it is gone from the next s
 Always the Game = Toujours le jeu
 Always the Phone Program = Toujours le programme du téléphone
 The Phone's Pages = Les pages du téléphone
+Mouse in the Apps: On = Souris dans les applis : activée
+Mouse in the Apps: Off = Souris dans les applis : désactivée
+For when the game draws the pages: see The Phone's Pages. = Pour quand c'est le jeu qui dessine les pages : voir Les pages du téléphone.
 Who Draws Them: {0} = Qui les dessine : {0}
 It counts from the next app you open. = Ça compte dès la prochaine appli ouverte.
 The game can draw them without a program beside it. That takes less memory, and it is quicker on many PCs. Homes other players shared can only be fetched by the phone program. = Le jeu peut les dessiner sans programme à côté. Ça prend moins de mémoire et c'est plus rapide sur beaucoup de PC. Seul le programme du téléphone peut récupérer les maisons partagées par d'autres joueurs.
