@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>VIsion — Vice Living / Home Editor by Proper</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 168 168'%3E%3Crect width='168' height='168' rx='24' fill='%23121619'/%3E%3Cpath transform='translate(5 28)' fill='%233EB489' d='M0 1H36L60 77 85 1H120L79 111H41ZM124 1H158V111H124Z'/%3E%3C/svg%3E">
+    <!-- STYLES -->
+  </head>
+  <body>
+    <header>
+      <h1 aria-label="VIsion by Proper — Vice Living / Home Editor">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 114" aria-hidden="true">
+  <path fill="#3EB489" d="M0 1H36L60 77 85 1H120L79 111H41ZM124 1H158V111H124Z"/>
+  <g fill="#f6f7fa">
+    <path d="M249 51L220 53Q218 45 207 45C194 45 193 54 203 56L229 62C263 69 258 113 208 113Q170 113 165 88L195 85Q198 96 209 96C224 96 225 85 213 83L190 78C152 69 165 28 208 28Q243 28 249 51Z"/>
+    <path d="M258 1H289V22H258ZM258 30H289V111H258ZM394 30H423V43Q434 28 452 28Q479 28 479 59V111H448V66Q448 53 438 53Q425 53 425 70V111H394Z"/>
+    <path fill-rule="evenodd" d="M342 28C404 28 404 113 342 113S280 28 342 28M342 50C321 50 321 91 342 91S363 50 342 50"/>
+  </g>
+        </svg>
+        <span class="credit">by <strong>Proper</strong></span>
+        <span class="subtitle">Vice Living <i>/</i> Home Editor</span>
+      </h1>
+      <label class="designTitle">File name<input id="name" aria-label="File name" /></label
+      ><label class="designTitle" title="Shown in Vice Living. Clear to use the filename."
+        ><span>In-game name <small id="limit"></small></span
+        ><input id="gameTitle" aria-label="In-game name" placeholder="Use filename" /></label
+      ><span id="stats"></span>
+      <div style="flex: 1"></div>
+      <button id="undo">↶</button><button id="redo">↷</button
+      ><button id="new" title="Start a blank design on this lot"><span aria-hidden="true">➜</span> New</button
+      ><button id="open">Open .txt</button><button id="save" class="hot">Export .txt ↓</button
+      ><button id="guide">?</button>
+    </header>
+    <aside>
+      <a
+        id="moreMods"
+        href="https://github.com/properrrr?tab=repositories"
+        target="_blank"
+        rel="noopener noreferrer"
+        >More mods by Proper <span>↗</span></a
+      >
+      <h3>Object library</h3>
+      <input placeholder="Search name or model…" id="q" type="search" />
+      <div class="row"><select id="cat"></select></div>
+      <button class="wide" id="photos">+ Link furniture photos</button>
+      <div id="cacheNote" role="status"></div>
+      <button id="forget" hidden>Forget photos</button>
+      <p id="count"></p>
+      <div class="grid" id="cards"></div>
+      <div class="row"><button id="prev">Previous</button><button id="next">Next</button></div>
+    </aside>
+    <section id="view">
+      <canvas id="c"></canvas>
+      <div id="peek" hidden></div>
+      <span class="endtag" id="frontTag">FRONT · ENTRY</span><span class="endtag" id="backTag">BACK</span>
+      <div id="tools">
+        <button id="orbit">3D</button><button id="plan">Plan</button><button id="front">Front</button
+        ><button id="back">Back</button
+        ><select id="level">
+          <option value="-1">Full build</option>
+          <option value="0">Ground</option>
+          <option value="1">Upper</option>
+          <option value="2">Roof</option></select
+        ><button id="fit">Fit</button><button id="focus">Focus</button>
+      </div>
+      <div id="camControls">
+        <small>Camera</small><button id="camUp" title="Camera up (R)">↑ R</button
+        ><button id="camDown" title="Camera down (F)">↓ F</button>
+      </div>
+      <div hidden id="elev">Base · <span id="elevValue"></span></div>
+      <div id="feedback"></div>
+      <div id="hint">WASD move · Shift 3× speed · Shift-click to group</div>
+      <div id="msg"></div>
+      <section hidden id="help">
+        <button id="close">Close</button>
+        <h2>VIsion by Proper</h2>
+        <p>
+          Villa Corsa opens as an example. Choose New to start with an empty lot. Export your work before
+          closing.
+        </p>
+        <p>
+          Front marks the arrival side of the lot (negative Y). Plan resets the front to the bottom. The Front
+          and Back buttons face the building from each side. Start with New or open a lot design from designs
+          or designs-ready. Switch to Ground to hide the upper floor. Upper hides the roof. Copy uses the
+          highest full-height wall or door and the main slab underside. Without a matching support it uses
+          <span id="spacing">3.1 m</span> floor spacing. The first room starts at the center of an empty lot.
+        </p>
+        <p>
+          Press I to cycle blue item arrows between selected, all and off. Arrows show rotation from the lot
+          front. The usable front varies by model. Doors and lights have separate switches. Press L to toggle
+          the gold arrow when dragging or selecting lighting. For wall lamps it estimates the outward side
+          from the mounting point. For other fixtures it shows model heading. Beam direction and spread can
+          vary in game. Flip light turns the fixture around its center.
+        </p>
+        <p>
+          Press O for door guides. Mint arrows show the facing convention used by the editor, toward the lot
+          front at 0°. Amber dots mark model pivots. Select a door for the two possible swing paths. Vice
+          Living opens it away from you. Flip door rotates the selected leaf around its center, including its
+          pivot. For paired doors check both pivots after flipping.
+        </p>
+        <p>
+          Press G to toggle the grid on Dark Floor Slabs. The grid follows the lot coordinates across slab
+          seams. Zoom in to see finer snap lines. The grid does not affect exports. Click a library tile to
+          add at the view center, or drag a tile onto a surface. Select a piece and choose Replace with to
+          compare alternatives. The swap keeps the center, base height and scale. Walls automatically align
+          their long sides. To hold one end or face fixed, choose it in the footprint preview. A and B follow
+          the original piece, independent of the camera. Use Page Up / Page Down or Ctrl + wheel (Shift also works) to raise and
+          lower the selected piece. Alt-drag it vertically and hold Ctrl for continuous movement. R and F move
+          the camera. Drag either size slider for a live preview. Release to apply. You can also type an exact
+          width or height and press Apply size. Resize proportionally keeps the center and base fixed. The
+          game stores a single scale per piece. For a wider row at the same height, extend to the left or
+          right with separate matching pieces. Each copy adds to the price and object count.
+        </p>
+        <p>
+          Hold W/A/S/D to move the camera relative to the view. Hold Shift to move 3× faster and release it to
+          return to normal speed. R/F move vertically. Shift-click pieces to add or remove them. Release Shift
+          and drag any selected piece to move the group. Ctrl + wheel, Alt-drag or Page Up/Down changes the group height.
+          Ctrl+Z undoes the whole move. Select an object, then drag to move it on its horizontal plane. Hold
+          Shift and drag a wall along its length to preview a continuous row of matching walls. For a corner,
+          start near the end you want to extend and drag perpendicular to the wall. Release the mouse to place
+          the preview. Escape cancels and Ctrl+Z undoes the entire row. The last wall is selected so you can
+          continue. The preview stops at another wall or the lot boundary. Shift-drag still moves unselected
+          furniture. The preview follows the cursor when dragging from the library. Nearby objects take
+          priority over the grid. Hold Ctrl for free placement. Turn off edge snapping and set the grid to
+          Free for manual placement. Select a floor before adding pieces inside a roofed house. Q/E rotate
+          15°, Delete removes, Ctrl+D duplicates. Walls extend along their length and try the other end if
+          blocked. Ctrl+Z undoes. Escape deselects. The position fields use object centers and bottom height.
+          In US mode a plain number means feet. Exports always use meters.
+        </p>
+        <p>
+          Link photos by choosing the installed ViceLiving/phone/furniture folder. Matching photos refresh the
+          open home automatically. Under In this home, click a thumbnail to select a piece. Click again to
+          cycle through duplicates. Hover over furniture in the scene to preview its photo. Link model folder
+          scans subfolders for matching files. List missing models gives you a checklist of names used by this
+          home. For true mesh previews, select OBJ or self-contained GLB files named by model ID, e.g.
+          prop_am_bed_king_02a.glb. Use Y-up, front toward +Z. Meshes fit the measured bounds. OBJ uses a
+          neutral material. Only use models you have permission to use. Files stay local. VIsion caches
+          matched photos and models locally. Wait for “Saved in this browser” before closing. Open this HTML
+          in the same browser profile to restore them. Relink to update changed files. Forget photos or Forget
+          models clears the corresponding browser copies. Clearing site data or leaving private browsing can
+          also remove them.
+        </p>
+        <p>
+          Shapes are approximations, bounds are placeholders. A custom model only changes the preview. Export
+          writes Vice Living identifiers, positions, headings and sizes. Check stairs, collision, doors and
+          orientation in game. Save to ViceLiving/designs, then use Rearrange House → Home Designs on a
+          matching lot.
+        </p>
+        <p>
+          Export before closing. No autosave. Start the demo again with the button below. Based on pictoe’s
+          Vice Living Room Viewer and catalog. Independent house editor for Vice Living.
+        </p>
+        <button id="demo">Load Villa Corsa</button>
+      </section>
+    </section>
+    <aside>
+      <h3>Inspector</h3>
+      <div id="title">Select a piece</div>
+      <div id="asset"></div>
+      <div hidden id="groupPanel">
+        <p>
+          Drag any selected piece to move the group. Alt-drag to change height. Shift-click to add or remove
+          pieces.
+        </p>
+        <button class="wide" id="clearGroup">Clear selection · Esc</button>
+      </div>
+      <div hidden id="props">
+        <label title="Affects every copy of this model in the editor only"><input type="checkbox" id="sizeBlock" /> Show as size block</label>
+        <div
+          id="lampPanel"
+          hidden
+          style="padding: 9px; background: #29261f; border-radius: 8px; margin: 8px 0"
+        >
+          <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px">
+            <svg
+              width="48"
+              height="48"
+              style="flex: none"
+              viewBox="0 0 48 48"
+              aria-label="Item orientation with lot front at bottom"
+            >
+              <circle cx="24" cy="24" r="23" fill="#161819" stroke="#78613a" />
+              <path id="lampCompass" fill="#ffcf62" d="M21 8H27V26H35L24 41L13 26H21Z" />
+            </svg>
+            <div><b style="color: #ffcf62" id="lampDirection"></b><br /><small id="lampNote"></small></div>
+          </div>
+          <button class="wide" id="lampFlip">Flip light 180°</button>
+        </div>
+        <div id="doorPanel" hidden>
+          <div class="row">
+            <svg
+              viewBox="0 0 110 110"
+              style="max-width: 68px; min-width: 68px; background: #111619; border-radius: 50%"
+              aria-label="Door facing relative to lot, front at bottom"
+            >
+              <g id="doorPlan">
+                <rect x="21" y="51" width="68" height="8" rx="2" fill="#d3dfdf" />
+                <path d="M51 62H59V77H68L55 94L42 77H51Z" fill="#71ffde" />
+                <circle id="doorPin" cy="55" r="7" fill="#ffb444" stroke="#141619" stroke-width="2" />
+              </g>
+            </svg>
+            <div><b id="doorSide"></b><br /><small>Relative to lot</small></div>
+          </div>
+          <button class="wide" id="doorFlip">Flip door 180°</button>
+          <p>
+            Mint shows facing. Amber marks the pivot and both possible swings. The door opens away from you.
+          </p>
+        </div>
+        <button id="replace" class="wide hot" style="margin-bottom: 10px">Replace with…</button>
+        <div class="row">
+          <button id="lower" title="Page Down">↓ Lower</button
+          ><button id="lift" title="Page Up">↑ Raise</button>
+        </div>
+        <div class="row">
+          <small>Step</small
+          ><select id="zStep" aria-label="Vertical step">
+            <option>¼ in</option>
+            <option selected>1 in</option>
+            <option>6 in</option>
+            <option>1 ft</option>
+          </select>
+        </div>
+        <button id="floorDrop" class="wide">Set on floor</button>
+        <small style="display: block; margin: 6px 0">Page Up / Down or Ctrl + wheel (Shift also works)</small>
+        <details open>
+          <summary>Resize proportionally</summary>
+          <div class="sizePair">
+            <label for="newWidth">Width<input id="newWidth" type="text" /></label>
+            <input id="widthBar" aria-label="Width slider" type="range" min="0.2" max="2" step="0.01" />
+            <label for="newHeight">Height<input id="newHeight" type="text" /></label>
+            <input id="heightBar" aria-label="Height slider" type="range" min="0.2" max="2" step="0.01" />
+          </div>
+          <small id="sizeResult"></small><button class="wide" id="resizeApply">Apply size</button>
+          <div id="extend">
+            <p>Keep height and add one matching panel</p>
+            <div class="row"><button id="extendL">← Left</button><button id="extendR">Right →</button></div>
+          </div>
+        </details>
+        <div id="fields" class="grid"></div>
+        <div class="row"><button id="turn">Rotate 90°</button><button id="copy">Duplicate</button></div>
+        <button class="wide" id="del">Remove piece</button>
+      </div>
+      <div id="inHome" hidden>
+        <h3>In this home</h3>
+        <p id="matches" aria-live="polite"></p>
+        <div id="strip"></div>
+        <label><input type="checkbox" id="previews" checked />Hover for photo previews</label>
+      </div>
+      <h3>Build settings</h3>
+      <label><input type="checkbox" id="photoFit" checked /> Use photo-based colors</label>
+      <small
+        >Includes catalog color estimates. Linked photos refine selected pieces. Linked models take
+        priority.</small
+      >
+
+      <select id="units" aria-label="Measurements">
+        <option value="us">US · Feet &amp; inches</option>
+        <option value="metric">Metric · Meters</option>
+      </select>
+      <p id="unitHint"></p>
+      <div class="row"><small>Lot side</small><small>Snap</small></div>
+      <div class="row">
+        <select id="lot">
+          <option value="lot10">10 m</option>
+          <option value="lot16">16 m</option>
+          <option value="lot24">24 m</option></select
+        ><select id="snap">
+          <option value=".0254">1 in</option>
+          <option value=".0762">3 in</option>
+          <option value=".1524">6 in</option>
+          <option value=".3048">1 ft</option>
+          <option value=".25">25 cm</option>
+          <option value=".05">5 cm</option>
+          <option value="1">1 m</option>
+          <option value="0">Free</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="itemArrows">Item arrows (I)</label>
+        <select id="itemArrows" style="width: 105px">
+          <option value="selected">Selected</option>
+          <option value="all">All</option>
+          <option value="off">Off</option>
+        </select>
+      </div>
+      <label><input type="checkbox" checked id="lampToggle" /> Light direction (L)</label
+      ><label><input type="checkbox" checked id="doorToggle" /> Door direction (O)</label
+      ><label><input type="checkbox" checked id="slabGrid" /> Floor slab grid (G)</label
+      ><small id="gridLegend" style="display: block; margin-bottom: 6px"></small
+      ><label><input type="checkbox" checked id="magnet" /> Snap to nearby edges</label>
+      <div class="row">
+        <small>Reach</small
+        ><select id="reach">
+          <option value=".075">Fine</option>
+          <option value=".2" selected>Normal</option>
+          <option value=".35">Strong</option>
+        </select>
+      </div>
+      <small
+        >Drag a dark slab from the library to a slab edge or near its final center. Ctrl bypasses snapping.
+        Amber outlines mark the target.</small
+      ><label><input type="checkbox" id="lock" /> Lock placed slabs when dragging</label>
+      <details open>
+        <summary>Build a room</summary>
+        <p id="roomInfo">3 m stucco walls, tiled floor and a 2 m entry. Centered on the view.</p>
+        <div class="row"><small>Width</small><small>Depth</small></div>
+        <div class="row">
+          <select id="width"></select
+          ><select id="depth"></select>
+        </div>
+        <button class="wide" id="room">+ Add room</button>
+        <h3>Copy a floor</h3>
+        <select id="copyMode" aria-label="What to copy">
+          <option value="exact">Exact copy · replace destination</option>
+          <option value="all">Merge all pieces</option>
+          <option value="shell">Structure only</option>
+          <option value="tiles">Floor slabs only</option>
+        </select>
+        <label><input type="checkbox" id="fitWalls" checked /> Match wall tops</label>
+        <label id="replaceLabel"
+          ><input id="replaceDeck" type="checkbox" /> Replace destination dark slabs</label
+        >
+        <button class="wide" id="clone">Ground → Upper</button>
+        <button class="wide" id="toRoof">Upper → Roof</button>
+        <small id="copyNote"></small>
+      </details>
+      <h3>Upper floor</h3>
+      <button class="wide" id="alignUpper">Align Upper to walls</button>
+      <button class="wide" id="alignRoof">Align Roof to walls</button>
+      <label><input type="checkbox" id="lowerRoof" /> Lower roof by one story</label>
+      <button class="wide" id="removeUpper" style="color: #ffd37a">Remove upper floor</button>
+      <small id="removeHint"></small>
+      <h3>Export settings</h3>
+      <label><input id="cleanSlabs" type="checkbox" checked /> Clean up dark floor slabs</label>
+      <p id="cleanInfo" aria-live="polite" style="color: #a0f4ce"></p>
+      <small
+        >Removes duplicates and covered filler. Splits oversized slabs where standard tiles fit exactly. Exact
+        copies keep original slabs until export.</small
+      >
+      <h3>Lot clearance</h3>
+      <p id="levels"></p>
+      <select id="rise" class="wide" aria-label="Extra ground clearance">
+        <option value="5">+5 cm (≈ 2 in)</option>
+        <option value="10" selected>+10 cm (≈ 4 in)</option>
+        <option value="20">+20 cm (≈ 8 in)</option>
+        <option value="30">+30 cm (≈ 12 in)</option>
+      </select>
+      <button id="raised" class="wide">Export raised copy</button>
+      <p>
+        Raises the house and its contents together. Outside the footprint, yard items stay put. Use the
+        original for each test.
+      </p>
+      <h3>Scene</h3>
+      <select size="5" id="items"></select>
+      <div id="issues"></div>
+      <h3>Local models</h3>
+      <button id="models" class="wide">+ Load GLB / OBJ</button
+      ><button id="modelDir" class="wide">Link model folder</button>
+      <p id="coverage"></p>
+      <button id="missing" class="wide">List missing models ↓</button
+      ><button id="forgetModels" hidden>Forget models</button>
+      <p id="linked">Uses built-in preview shapes</p>
+      <small>VICE LIVING &nbsp; / &nbsp; V0.42</small>
+    </aside>
+    <input hidden type="file" id="file" accept=".txt" /><input
+      hidden
+      type="file"
+      id="folder"
+      webkitdirectory
+      multiple
+    /><input hidden type="file" id="modelFiles" webkitdirectory multiple /><input
+      hidden
+      type="file"
+      id="mesh"
+      multiple
+      accept=".obj,.glb"
+    />
+    <dialog id="swapDialog" aria-labelledby="swapHeading">
+      <div class="swapBar">
+        <strong id="swapHeading">Replace with</strong><button id="cancelSwap">Cancel</button>
+      </div>
+      <div class="grid">
+        <div>
+          <h3>Current piece</h3>
+          <div class="compare" id="swapOld"></div>
+        </div>
+        <div>
+          <h3>Replacement</h3>
+          <div class="compare" id="swapNext"></div>
+        </div>
+      </div>
+      <div id="swapPosition" hidden>
+        <div id="anchorRow">
+          <div>
+            <label for="swapEnd">Keep fixed</label
+            ><select id="swapEnd">
+              <option value="0">Center</option>
+              <option value="-1">End A</option>
+              <option value="1">End B</option>
+            </select>
+          </div>
+          <div>
+            <label for="swapFace">Wall depth</label
+            ><select id="swapFace">
+              <option value="0">Centerline</option>
+              <option value="1">Upper edge in preview</option>
+              <option value="-1">Lower edge in preview</option>
+            </select>
+          </div>
+          <div>
+            <canvas
+              id="swapPlan"
+              width="680"
+              height="130"
+              aria-label="Old and new footprints along the original piece"
+            ></canvas
+            ><small><span style="color: #ffbe71">Old</span> / <i>New</i> · <span id="aligned"></span></small>
+          </div>
+        </div>
+      </div>
+      <p id="swapWarning" aria-live="polite"></p>
+      <div class="row">
+        <input
+          id="swapQuery"
+          type="search"
+          placeholder="Search by name or model…"
+          aria-label="Search replacements"
+        /><select id="swapScope" aria-label="Replacement category">
+          <option value="kind">Same type</option>
+          <option value="dept">Department</option>
+          <option value="all">All objects</option>
+        </select>
+      </div>
+      <div class="swapBar"><small>Closest dimensions first</small><small id="swapCount"></small></div>
+      <div id="swapCards"></div>
+      <div class="swapBar">
+        <div><button id="swapPrev">Previous</button> <button id="swapMore">Next</button></div>
+        <button class="hot" id="applySwap">Replace selected piece</button>
+      </div>
+    </dialog>
+    <!-- SCRIPT -->
+  </body>
+</html>
